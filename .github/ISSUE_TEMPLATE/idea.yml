@@ -1,0 +1,10 @@
+name: Idea / Idee
+description: Suggest something / Etwas vorschlagen
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea / Idee
+    validations:
+      required: true

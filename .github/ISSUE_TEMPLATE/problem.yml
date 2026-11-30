@@ -1,0 +1,35 @@
+name: Problem / Fehler
+description: Something does not work / Etwas funktioniert nicht
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "English or German. Please create a report in the game first: **Settings > Tikiz-Mods > Create report**. Deutsch oder Englisch. Bitte zuerst im Spiel einen Bericht erstellen: **Einstellungen > Tikiz-Mods > Bericht erstellen**."
+  - type: dropdown
+    id: mod
+    attributes:
+      label: Mod
+      options: [Tikiz Bench Autopilot, Tikiz Screw Helper, Tikiz Quick Sell, Tikiz Skip Intro, Settings tab / Reiter]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Was ist passiert?
+      description: What did you do, what did you expect, which message appeared? / Was hast du gemacht, was sollte passieren, welche Meldung kam?
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report file / Bericht
+      description: Drag the file from BepInEx/Tikiz-Reports here. Have a look at it first, it is plain text. / Datei aus BepInEx/Tikiz-Reports hierher ziehen. Vorher gern ansehen, es ist reiner Text.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Game version / Spielversion
+      placeholder: "1.3.0"
+    validations:
+      required: true
