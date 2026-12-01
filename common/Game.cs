@@ -36,6 +36,17 @@ namespace Tikiz.Common
     // State shared between the separate mods. Only framework types, so every DLL can read it.
     internal static class Shared
     {
+        // Parts an unfinished repair is waiting for, by job. Written by the bench autopilot, read by the office clerk.
+        internal static Dictionary<int, int[]> Needs
+        {
+            get
+            {
+                var d = AppDomain.CurrentDomain.GetData("tikiz.needs") as Dictionary<int, int[]>;
+                if (d == null) { d = new Dictionary<int, int[]>(); AppDomain.CurrentDomain.SetData("tikiz.needs", d); }
+                return d;
+            }
+        }
+
         internal static HashSet<object> Busy
         {
             get
@@ -71,7 +82,7 @@ namespace Tikiz.Common
             return Host(a) ? a : null;
         }
 
-        internal static string KeyText(UnityEngine.InputSystem.Key k) { string t = k.ToString(); return t.StartsWith("Digit") ? t.Substring(5) : t; }
+        internal static string KeyText(UnityEngine.InputSystem.Key k) { string t = k.ToString(); if (t == "NumpadPlus") return "Num +"; if (t == "NumpadMinus") return "Num -"; return t.StartsWith("Digit") ? t.Substring(5) : t.StartsWith("Numpad") ? "Num " + t.Substring(6) : t; }
 
         internal static string Cut(string t, int n) { return t.Length <= n ? t : t.Substring(0, n - 1).TrimEnd() + "…"; }
 

@@ -74,6 +74,7 @@ namespace Tikiz.BenchAutopilot
             made.transform.SetSiblingIndex(remove.GetSiblingIndex() + 1);
             bar.sizeDelta = new Vector2(bar.sizeDelta.x + 172f, bar.sizeDelta.y);
             tile = made; tileNext = 0f;
+            if (!enabled) made.gameObject.SetActive(false);
             L.LogInfo("Umbau-Kachel eingebaut");
         }
 
@@ -83,7 +84,7 @@ namespace Tikiz.BenchAutopilot
             if (a != null && benchUi != null && Keyboard.current != null && Keyboard.current[planKey.Value].wasPressedThisFrame
                 && !benchUi.TextEntryFocused && !benchUi.InventoryOpen && !PcStore.Frontend.SettingsPanel.BlocksInput)
             {
-                if (Keyboard.current.shiftKey.isPressed) NextPlan(a); else PressTile();
+                if (Keyboard.current.shiftKey.isPressed && !IsRepair(a)) NextPlan(a); else PressTile();
             }
             if (tile == null || Time.unscaledTime < tileNext) return;
             tileNext = Time.unscaledTime + 0.15f;
@@ -91,7 +92,8 @@ namespace Tikiz.BenchAutopilot
             if (a != null)
             {
                 Rebuild r = Running(a), last = Last(a);
-                if (r != null) { on = true; can = true; t = Cut(r.Text, 40); }
+                if (r != null) { on = true; can = true; t = Cut(r.Text, 34); }
+                else if (IsRepair(a)) { Look(a); t = RepairTile(a, last, out can); }
                 else
                 {
                     Look(a);
@@ -126,10 +128,11 @@ namespace Tikiz.BenchAutopilot
             {
                 if (Time.unscaledTime < startedAt + 1f) return;
                 r.Stop = true;
-                Tell(T("Umbau angehalten. Weiter geht es mit ", "Rebuild stopped. Continue with ") + KeyName + ".");
+                Tell((r is Repair ? T("Reparatur angehalten. Weiter geht es mit ", "Repair stopped. Continue with ") : T("Umbau angehalten. Weiter geht es mit ", "Rebuild stopped. Continue with ")) + KeyName + ".");
                 return;
             }
             planNext = 0f; Look(a);
+            if (IsRepair(a)) { PressRepair(a); return; }
             if (planMissing > 0 && planReason.Length == 0) { PressOrder(a); return; }
             if (planBlock.Length > 0) { Tell(planBlock); return; }
             if (planOpen == 0 && a.ReadyForSale) { Tell(T("Der PC ist schon fertig umgebaut und kann in den Verkauf.", "This PC is already finished and ready for sale.")); return; }

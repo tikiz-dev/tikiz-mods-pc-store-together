@@ -1,35 +1,64 @@
 # Tikiz Mods for PC Store Together
 
-Four small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
+Ten small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
 
 *[Deutsche Anleitung weiter unten](#deutsch)*
 
-| Mod | What it does |
-|---|---|
-| **Tikiz Bench Autopilot** | Rebuilds the PC on your workbench from a saved build plan with one key press, installs the system, and runs the stress test |
-| **Tikiz Screw Helper** | Finishes the remaining screws for you, tightens all screws, removes parts from a checklist |
-| **Tikiz Quick Sell** | Two buttons in the workshop storage to sell all broken or all used parts |
-| **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them |
+| Mod | What it does | |
+|---|---|---|
+| **Tikiz Bench Autopilot** | Builds, rebuilds and repairs PCs on your workbench with one key press, down to the system install and the stress test | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/18) |
+| **Tikiz Stock Manager** | A new app on the shop computer: best sellers, reorder list, price help and lost sales | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/19) |
+| **Tikiz Branch Manager** | An employee to hire: accepts repair jobs, buys trade-in PCs with haggling, orders parts and stock, and always leaves your cash buffer | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/20) |
+| **Tikiz Crate** | A carry crate for ten different items, next to your normal hotbar | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/21) |
+| **Tikiz Auto Day** | Opens the shop in the morning, ends the day after the last customer, and changes the speed of the clock | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/22) |
+| **Tikiz Screw Helper** | Finishes the remaining screws for you, tightens all screws, removes parts from a checklist | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/23) |
+| **Tikiz Real Names** | Real brand and product names for 214 products, plus real socket names | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/24) |
+| **Tikiz Quick Sell** | Two buttons in the workshop storage to sell all broken or all used parts | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/25) |
+| **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
+| **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 
-Version numbers start with the game version they were made for: `1.3.0.1` is the first release for game version 1.3.0 (Steam build 27037810).
+Version numbers start with the game version they were made for: `1.3.0.2` was made for game version 1.3.0 (Steam build 27037810).
 
 ## Tikiz Bench Autopilot
-- Adds a tile **[3] Rebuild** to the bar at the bottom of the workbench. One press starts it, another press stops it, the next one continues.
-- Uses the build plans you save in the game. **Shift + 3** switches to the next plan. The case always stays.
+- Adds a tile **[3]** to the bar at the bottom of the workbench. One press starts it, another press stops it, the next one continues.
+- Own PCs: rebuilds them from the build plans you save in the game. **Shift + 3** switches to the next plan. The case always stays.
+- Customer PCs: build from list, upgrade, fix a fault, thermal paste, cleaning and viruses. Thermal paste is only replaced if the stress test fails.
 - Trade-in PCs keep their trade-in status: the new drive goes in first, then everything else is swapped. At least one part always stays fitted.
-- Dirty trade-in PCs are cleaned first (can be switched off).
-- Thermal paste, standoffs, screws, levers, dust and the case panel are done for you. Then the USB stick, the operating system and the stress test, all visible on the bench monitor. The PC stays on so you can see the result (can be changed in the settings).
+- Screws, standoffs, levers, thermal paste, dust, case panel, USB stick, operating system and stress test, all visible on the bench and its monitor.
+- Takes as long as by hand by default, can be set faster.
 - You can walk away, even outside the shop. Several benches can work at the same time. The PC only has to stay on its bench.
 - Missing parts? The tile shows the number and the price including delivery. Press 3 to order them.
-- An unfinished rebuild is recognised, even after a restart: the tile then says **Continue rebuild**.
-- Customer PCs and your shop PC are never touched.
+- Unfinished work is recognised, even after a restart. The customer is notified when the job is done (can be switched off).
+
+## Tikiz Stock Manager
+- Overview: what sells, what does not, profit per product. Reorder: what is missing on the shelves, straight into the cart. Prices: suggestions, new products can get theirs automatically. Lost sales: what customers wanted and did not find.
+- By default the reorder page needs the game's stock planner upgrade.
+
+## Tikiz Branch Manager
+- A new employee on the Employees page: $500 once, then $40 per day with work done. No figure in the shop yet.
+- Accepts repair jobs (every kind can be switched on or off), buys PCs from the Tradeyard with a least profit you set and haggles first, orders the parts your jobs still need, reorders stock.
+- Always leaves a cash buffer, plus rent, wages and loan of the week if you want. Nothing is added to your save.
+
+## Tikiz Crate
+- **T** selects the crate, T again opens its contents. While it is selected, everything you pick up goes into it, and you can shelve straight out of it.
+- Bought once in the store improvements (can be switched off). Without the mod the items simply lie on the floor after loading.
+
+## Tikiz Auto Day
+- Two ticks on the daily report: open the shop automatically, end the day automatically.
+- Plus and minus change the speed of the clock from 0.25x to 20x. Only the clock changes, customers, staff and walking keep their pace.
 
 ## Tikiz Screw Helper
 - Take out or drive in the first screw of a part, the rest follows.
 - **F7** opens a window at the workbench: tick what should come out, anything in the way is removed too.
 
+## Tikiz Real Names
+- Can be switched on and off while playing. Your own names: `BepInEx/config/tikiz.realnames.txt`. All brand names belong to their owners and are used only to name the products.
+
+## Tikiz Rack Signs
+- Look at a PC storage shelf and press **O**: type a text, choose one of twelve colours.
+
 ## Settings
-All keys and options are in the game's own settings menu under **Tikiz-Mods**.
+All keys and options are in the game's own settings menu under **Tikiz-Mods**. Every mod has its own on/off switch there.
 
 ## Report a problem
 **Settings > Tikiz-Mods > Create report** writes a text file to `BepInEx/Tikiz-Reports`: versions, settings, log and the exact state of a PC whose rebuild stopped. Your Windows user name is removed. Nothing is sent by itself. Attach the file to a [new issue](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose).
@@ -42,9 +71,10 @@ All keys and options are in the game's own settings menu under **Tikiz-Mods**.
 To remove a mod, delete its DLL.
 
 ## Good to know
-- Solo or as host only. As a guest in someone else's shop the workshop mods do nothing.
-- Everything goes through the game's own rules: parts come from your storage, orders cost the normal price. Three actions that normally require you to stand next to the PC also work from further away, so does selling the removed parts.
+- Solo or as host only. As a guest in someone else's shop most of the mods do nothing.
+- Everything goes through the game's own rules: parts come from your storage, orders cost the normal price. Some actions that normally require you to stand next to the PC also work from further away.
 - A game update can break the mods. Make a backup of your save first: `%USERPROFILE%\AppData\LocalLow\Sykes Games, Nightmare Studios\PC Store Simulator Together\StoreCareers`.
+- The code and the texts were written with the help of an AI (Claude).
 - Unofficial, not affiliated with the developers of the game. No game files are included.
 
 ## Build
@@ -57,33 +87,23 @@ Needs the .NET SDK and BepInEx in the game folder.
 
 # Deutsch
 
-Vier kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
+Zehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
 
-**Tikiz Bench Autopilot**
-- Neue Kachel **[3] Umbauen** unten an der Werkbank. Ein Druck startet, ein weiterer hält an, der nächste macht weiter.
-- Nimmt die Vorlagen, die du im Spiel speicherst. **Umschalt + 3** wechselt die Vorlage. Das Gehäuse bleibt immer.
-- Ankauf-PCs behalten ihren Status: Das neue Laufwerk kommt zuerst rein, dann wird der Rest getauscht.
-- Schmutzige Ankauf-PCs reinigt er zuerst (abschaltbar).
-- Wärmeleitpaste, Abstandshalter, Schrauben, Hebel, Staub und Seitenteil macht die Mod. Danach Stick, Betriebssystem und Stresstest, sichtbar auf dem Monitor. Der PC bleibt an, damit du das Ergebnis siehst (abschaltbar).
-- Du kannst weggehen, auch aus dem Laden. Mehrere Werkbänke laufen gleichzeitig. Der PC muss nur auf der Werkbank bleiben.
-- Fehlen Teile, zeigt die Kachel Anzahl und Preis samt Lieferung. Ein Druck auf 3 bestellt sie.
-- Einen angefangenen Umbau erkennt er, auch nach einem Neustart: Dann steht auf der Kachel **Umbau fortsetzen**.
-- Kunden-PCs und der Laden-PC bleiben unberührt.
+- **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
+- **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen.
+- **Tikiz Branch Manager:** eine Filialleitung zum Einstellen. Nimmt Aufträge an, kauft PCs an und handelt dabei, bestellt Teile und Ware und lässt immer deinen Geldpuffer übrig. Noch ohne Figur im Laden.
+- **Tikiz Crate:** Tragekiste für zehn verschiedene Artikel (**T**).
+- **Tikiz Auto Day:** öffnet morgens den Laden, beendet abends den Tag, Plus und Minus ändern das Tempo der Uhr.
+- **Tikiz Screw Helper:** Die erste Schraube machst du, der Rest folgt. **F7** öffnet ein Fenster zum Ausbauen per Haken.
+- **Tikiz Real Names:** echte Marken- und Produktnamen für 214 Produkte, im Spiel an- und abschaltbar.
+- **Tikiz Quick Sell:** zwei Knöpfe im Werkstattlager, alle defekten oder alle gebrauchten Teile verkaufen.
+- **Tikiz Rack Signs:** eigene Schilder über den PC-Regalen (**O**).
+- **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
-**Tikiz Screw Helper**
-- Die erste Schraube machst du, der Rest folgt von selbst.
-- **F7** öffnet an der Werkbank ein Fenster: anhaken, was raus soll. Was im Weg ist, kommt mit raus.
-
-**Tikiz Quick Sell**
-- Zwei Knöpfe im Werkstattlager: alle defekten oder alle gebrauchten Teile verkaufen.
-
-**Tikiz Skip Intro**
-- Überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
-
-**Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**.
+**Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.
 
 **Problem melden:** Einstellungen > Tikiz-Mods > Bericht erstellen. Die Textdatei liegt in `BepInEx/Tikiz-Reports`, dein Windows-Name wird entfernt, gesendet wird nichts von selbst. Häng sie an eine [neue Meldung](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose).
 
 **Installation:** [BepInEx 5 (x64, Mono)](https://github.com/BepInEx/BepInEx/releases) in den Spielordner, Spiel einmal starten, dann die gewünschte Mod in den Spielordner entpacken. Erscheint kein Protokoll in `BepInEx/LogOutput.log`, in `BepInEx/config/BepInEx.cfg` den Wert `HideManagerGameObject` auf `true` setzen. Zum Entfernen die DLL löschen.
 
-**Wichtig:** nur solo oder als Host. Spielupdates können die Mods stören, sichere vorher deinen Spielstand. Inoffiziell, ohne Verbindung zu den Entwicklern, ohne Spieldateien.
+**Wichtig:** nur solo oder als Host. Spielupdates können die Mods stören, sichere vorher deinen Spielstand. Code und Texte sind mit Hilfe einer KI (Claude) entstanden. Inoffiziell, ohne Verbindung zu den Entwicklern, ohne Spieldateien.

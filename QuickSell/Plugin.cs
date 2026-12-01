@@ -17,12 +17,12 @@ using static Tikiz.Common.Game;
 namespace Tikiz.QuickSell
 {
     // Two buttons in the workshop storage window: sell all broken or all used parts.
-    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.3.0.1")]
+    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.3.0.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
         internal static ManualLogSource L;
-        private ConfigEntry<bool> show, confirm;
+        private ConfigEntry<bool> confirm;
         private static readonly AccessTools.FieldRef<WorkshopInventoryUI, ShopProgress> SaleShop = AccessTools.FieldRefAccess<WorkshopInventoryUI, ShopProgress>("saleShop");
         private static readonly AccessTools.FieldRef<WorkshopInventoryUI, RectTransform> Panel = AccessTools.FieldRefAccess<WorkshopInventoryUI, RectTransform>("panel");
         private WorkshopInventoryUI store;
@@ -35,17 +35,21 @@ namespace Tikiz.QuickSell
         private void Awake()
         {
             I = this; L = Logger;
-            show = Config.Entry("General", "ShowButtons", true, "Verkaufsknöpfe im Werkstattlager", "Sell buttons in workshop storage");
             confirm = Config.Entry("General", "AskFirst", true, "Vor dem Verkauf nachfragen", "Ask before selling");
-            show.SettingChanged += delegate { nextText = 0f; };
             var h = new Harmony("tikiz.quicksell");
             try { h.Patch(AccessTools.Method(typeof(WorkshopInventoryUI), "SetStorageMode"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterStorageMode))); }
             catch (Exception e) { L.LogWarning("Sell buttons not possible: " + e.Message); }
-            SettingsTab.Install(h, L);
+            SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Quick Sell ready");
         }
 
         private void Update() { UpdateStore(); }
+
+        private void OnSwitch(bool on)
+        {
+            nextText = 0f;
+            if (!on && bBroken != null && bUsed != null) { bBroken.gameObject.SetActive(false); bUsed.gameObject.SetActive(false); }
+        }
 
         private static void AfterStorageMode(WorkshopInventoryUI __instance)
         {
@@ -96,7 +100,7 @@ namespace Tikiz.QuickSell
             if (Time.unscaledTime < nextText) return;
             nextText = Time.unscaledTime + 0.2f;
             ShopProgress s = SaleShop(store);
-            bool ok = show.Value && Server(s);
+            bool ok = Server(s);
             bBroken.gameObject.SetActive(ok); bUsed.gameObject.SetActive(ok);
             if (!ok) return;
             Write(s, true, bBroken, tBroken, askBroken); Write(s, false, bUsed, tUsed, askUsed);

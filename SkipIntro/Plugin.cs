@@ -10,7 +10,7 @@ using Tikiz.Common;
 namespace Tikiz.SkipIntro
 {
     // The three logos before the main menu take 9 seconds. Skips them, or lets any key skip them.
-    [BepInPlugin("tikiz.skipintro", "Tikiz Skip Intro", "1.3.0.1")]
+    [BepInPlugin("tikiz.skipintro", "Tikiz Skip Intro", "1.3.0.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -25,7 +25,7 @@ namespace Tikiz.SkipIntro
             var h = new Harmony("tikiz.skipintro");
             try { h.Patch(AccessTools.Method(typeof(StoreSessionMenu), "Update"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeUpdate))); }
             catch (Exception e) { L.LogWarning("Skipping the intro is not possible: " + e.Message); }
-            SettingsTab.Install(h, L);
+            SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Skip Intro ready");
         }
 

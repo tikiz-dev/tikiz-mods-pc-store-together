@@ -1,0 +1,511 @@
+// Customer PCs: does the job from the mail on the bench. Works on the same steps as the rebuild, the customer's own parts always go back in.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+using PcStore.Bench;
+using PcStore.Parts;
+using PcStore.Shop;
+using PcStore.World;
+using UnityEngine;
+using Tikiz.Common;
+using static Tikiz.Common.Lang;
+using static Tikiz.Common.Game;
+
+namespace Tikiz.BenchAutopilot
+{
+    public sealed partial class Plugin
+    {
+        // Hardware faults whose cause the autopilot has already looked for. Only then are the missing parts known.
+        private readonly HashSet<int> found = new HashSet<int>();
+
+        private bool IsRepair(PcAssembly a) { return repair.Value && a != null && a.RepairJobId > 0; }
+
+        private static bool Job(PcAssembly a, out RepairJob job)
+        {
+            job = default(RepairJob);
+            return a.WorkshopLedger != null && a.WorkshopLedger.IsReady && a.WorkshopLedger.TryRepair(a.RepairJobId, out job);
+        }
+
+        private static string JobText(RepairJob job)
+        {
+            switch (job.Kind)
+            {
+                case RepairKind.VirusRemoval: return T("Viren entfernen", "Remove viruses");
+                case RepairKind.Upgrade: return T("Aufrüsten", "Upgrade");
+                case RepairKind.HardwareFault: return T("Fehler beheben", "Fix the fault");
+                case RepairKind.ExactPartsCommission: return T("PC nach Liste bauen", "Build from list");
+                case RepairKind.ThermalPaste: return T("Wärmeleitpaste", "Thermal paste");
+                case RepairKind.Cleaning: return T("Reinigen", "Cleaning");
+                default: return T("Reparieren", "Repair");
+            }
+        }
+
+        // The part the job asks for. With a budget the cheapest one that still meets the request.
+        private static int Wanted(ShopProgress s, RepairJob job)
+        {
+            if (job.Contract != WorkshopContract.BudgetUpgrade || s.ReplacementMeetsRequest(job, s.Parts.GetOrNull(job.ReplacementPartId))) return job.ReplacementPartId;
+            PartDefinition best = null;
+            foreach (PartDefinition d in s.Parts.Parts)
+                if (d != null && d.IsWorkshopProduct && s.ReplacementMeetsRequest(job, d) && (best == null || s.WholesaleCents(d) < s.WholesaleCents(best))) best = d;
+            return best != null ? best.partId : job.ReplacementPartId;
+        }
+
+        private static Dictionary<int, int> Built(PcAssembly a, RepairJob job)
+        {
+            var l = new Dictionary<int, int>();
+            PcBuildDefinition b = a.WorkshopLedger.Parts.GetBuildOrNull(job.BuildId);
+            if (b != null) foreach (PcAssembly.InitialPart q in b.parts) if (q.partId > 0 && !a.WorkshopLedger.IsServiceTool(q.partId)) l[q.slotId] = q.partId;
+            return l;
+        }
+
+        private static bool Swaps(RepairJob job) { return job.Kind == RepairKind.Upgrade || (job.Kind == RepairKind.HardwareFault && job.Style != FaultStyle.Nothing && job.Style != FaultStyle.Paste); }
+
+        // The requested part is already in and good enough
+        private static bool Fitted(PcAssembly a, RepairJob job)
+        {
+            PartDefinition d = a.GetInstalledIn(job.TargetSlot);
+            if (d == null || !a.IsPartWorking(job.TargetSlot) || !a.WorkshopLedger.ReplacementMeetsRequest(job, d)) return false;
+            if (job.Kind == RepairKind.Upgrade) return PcAssembly.OriginCondition(a.InstalledOrigin(job.TargetSlot)) == PartCondition.New;
+            return true;
+        }
+
+        // In which condition a part is at hand for this PC: the customer's own first, then the workshop
+        private static bool AtHand(PcAssembly a, RepairJob job, int part, bool ownToo, out PartCondition c)
+        {
+            foreach (PartCondition k in new[] { PartCondition.New, PartCondition.Used })
+            {
+                c = k;
+                if (ownToo && a.CustomerPartStock(part).Count(k) > 0) return true;
+            }
+            foreach (PartCondition k in new[] { PartCondition.New, PartCondition.Used })
+            {
+                c = k;
+                if (a.WorkshopLedger.JobAllowsPartCondition(job.Id, part, k) && a.WorkshopLedger.AvailablePartCount(part, k, job.Id) > 0) return true;
+            }
+            c = PartCondition.New;
+            return false;
+        }
+
+        // What the job needs from the workshop, as far as it may already be known
+        private List<int> Needs(PcAssembly a, RepairJob job)
+        {
+            var l = new List<int>();
+            if (job.Kind == RepairKind.ExactPartsCommission)
+            {
+                if (!job.IsPerformanceContract) foreach (KeyValuePair<int, int> q in a.WorkshopLedger.RequiredJobParts(job))
+                    for (int i = 0; i < q.Value; i++) { PartDefinition d = a.Catalog.GetOrNull(q.Key); if (d != null && Order(d.Category) < 99) l.Add(q.Key); }
+                return l;
+            }
+            if (job.Kind == RepairKind.HardwareFault && !job.Diagnosed && !found.Contains(job.Id)) return l;
+            if (Swaps(job) && !Fitted(a, job)) l.Add(Wanted(a.WorkshopLedger, job));
+            if (job.Kind == RepairKind.HardwareFault)
+                foreach (SlotInfo s in a.Slots)
+                {
+                    int id = a.GetInstalledPartId(s.Id);
+                    if (id > 0 && s.Id != job.TargetSlot && Order(s.Category) < 99 && !a.IsPartWorking(s.Id)) l.Add(id);
+                }
+            return l;
+        }
+
+        private void LookRepair(PcAssembly a)
+        {
+            ShopProgress s = a.WorkshopLedger;
+            if (!Job(a, out RepairJob job)) { planBlock = planReason = T("Der Auftrag ist noch nicht geladen.", "The job is not loaded yet."); return; }
+            planParts = Needs(a, job);
+            string gaps = "";
+            foreach (int id in new HashSet<int>(planParts))
+            {
+                int need = Times(planParts, id), inside = job.Kind == RepairKind.ExactPartsCommission ? Math.Min(need, Inside(a, id)) : 0, open = need - inside;
+                int have = s.AvailablePartCount(id, PartCondition.New, job.Id) + (job.Kind == RepairKind.HardwareFault ? s.AvailablePartCount(id, PartCondition.Used, job.Id) : 0);
+                if (s.FreeBuildActive) have = open;
+                int gap = Math.Max(0, open - have);
+                planOpen += open; planInside += inside; planMissing += gap;
+                if (gap > 0)
+                {
+                    var d = s.GetComponent<DeliveryService>();
+                    int road = d != null ? d.IncomingUnits(id) : 0, box = s.PhysicalUnitsForJob(id);
+                    int buy = Math.Max(0, gap - Math.Max(0, road + box - Promised(id, a) - Claimed(id, a)));
+                    if (buy > 0) { orderIds.Add(id); orderCounts.Add(buy); orderUnits += buy; }
+                    comingUnits += gap - buy;
+                    if (gap - buy > 0 && box < gap - buy) comingOnTheRoad = true;
+                    gaps += (gaps.Length > 0 ? ", " : "") + (gap > 1 ? gap + "x " : "") + a.Catalog.GetOrNull(id).displayName;
+                }
+            }
+            PriceOrder(s);
+            if (job.Kind == RepairKind.GameCompatibility || job.Kind == RepairKind.Benchmark) planBlock = T("Diese Auftragsart gibt es im Spiel nicht mehr.", "The game no longer has this kind of job.");
+            else if (!job.SoftwareServiceable) planBlock = T("An diesem PC ist gerade nichts zu tun.", "There is nothing to do on this PC right now.");
+            else if (job.IsPerformanceContract) planBlock = T("Wunsch-PC ohne feste Teileliste: Die Teile suchst du selbst aus.", "Custom PC without a parts list: you choose the parts yourself.");
+            else if (job.Kind == RepairKind.VirusRemoval && !viruses.Value) planBlock = T("Viren entfernen ist in den Einstellungen aus.", "Removing viruses is off in the settings.");
+            planReason = planBlock;
+            if (planBlock.Length == 0 && planMissing > 0) planBlock = T("Fehlt im Werkstattlager: ", "Missing in workshop storage: ") + gaps;
+        }
+
+        private static bool Finished(PcAssembly a, RepairJob job)
+        {
+            if (!a.RepairResultIsValid) return false;
+            return job.Kind == RepairKind.VirusRemoval || (job.Kind == RepairKind.Cleaning && !job.CleaningPasteFound) || a.LoadTestAfterPassed;
+        }
+
+        private string RepairTile(PcAssembly a, Rebuild last, out bool can)
+        {
+            can = false;
+            if (!Job(a, out RepairJob job)) return T("Reparieren", "Repair");
+            if (planReason.Length > 0) return JobText(job);
+            if (Finished(a, job))
+            {
+                can = job.Status == RepairStatus.InWorkshop;
+                return T("Auftrag fertig", "Job done") + (can ? "\n" + T("Kunde benachrichtigen", "Notify customer") : "");
+            }
+            if (planMissing > 0) { can = orderUnits > 0; return OrderTile(); }
+            can = true;
+            if (last != null && !last.Ok) return T("Reparatur fortsetzen", "Continue repair") + "\n" + Cut(JobText(job), 22);
+            return T("Reparieren", "Repair") + "\n" + Cut(JobText(job), 22);
+        }
+
+        private void PressRepair(PcAssembly a)
+        {
+            if (!Job(a, out RepairJob job)) { Tell(T("Der Auftrag ist noch nicht geladen.", "The job is not loaded yet.")); return; }
+            if (planReason.Length > 0) { Tell(planReason); return; }
+            if (Finished(a, job))
+            {
+                if (job.Status != RepairStatus.InWorkshop) { Tell(T("Der Kunde weiß Bescheid und holt den PC ab.", "The customer knows and collects the PC.")); return; }
+                if (Notify(a, job.Id, out string no)) { planNext = 0f; tileNext = 0f; Tell(T("Kunde benachrichtigt.", "Customer notified.")); }
+                else Tell(no.Length > 0 ? Why(no) : T("Im Werkstattlager ist kein Platz für die alten Teile des Kunden.", "Workshop storage has no room for the customer's old parts."));
+                return;
+            }
+            if (planMissing > 0) { PressOrder(a); return; }
+            startedAt = Time.unscaledTime;
+            rebuilds.RemoveAll(x => x.Done && x.A == a);
+            var n = new Repair(this, a, job, new List<int>(planParts));
+            claims.Remove(a);
+            rebuilds.Add(n); StartCoroutine(n.Run());
+            Tell(JobText(job) + T(" läuft. Du kannst weggehen.", " started. You can walk away."));
+        }
+
+        // The virus games are only drawn while somebody sits at the PC. While the autopilot works and the player stands next to it, the monitor shows them too.
+        private static bool showing;
+
+        private void InitViruses(Harmony h)
+        {
+            try
+            {
+                h.Patch(AccessTools.Method(typeof(CustomerPcInfections), "Present"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforePresent)), finalizer: new HarmonyMethod(typeof(Plugin), nameof(AfterPresent)));
+                h.Patch(AccessTools.PropertyGetter(typeof(ShopTerminalScreen), "OsActive"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterOsActive)));
+                h.Patch(AccessTools.Method(typeof(CustomerPcInfections), "LockTick"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeLockTick)));
+            }
+            catch (Exception e) { L.LogWarning("Viruses on the monitor not possible: " + e.Message); }
+        }
+
+        private static void BeforePresent(PcAssembly pc)
+        {
+            showing = false;
+            if (I == null || pc == null) return;
+            Rebuild r = I.Running(pc);
+            showing = r is Repair && Host(pc) && r.Near();
+        }
+
+        private static void AfterPresent() { showing = false; }
+
+        private static void AfterOsActive(ref bool __result) { if (showing) __result = true; }
+
+        // Number keys of the player must not type into the lock code
+        private static bool BeforeLockTick() { return !showing; }
+
+        private sealed class Repair : Rebuild
+        {
+            private readonly int jobId;
+            private static readonly MethodInfo SetState = AccessTools.PropertySetter(typeof(PcAssembly), "VirusState");
+            private static readonly MethodInfo SetProgress = AccessTools.PropertySetter(typeof(PcAssembly), "VirusProgress");
+
+            internal Repair(Plugin plugin, PcAssembly a, RepairJob job, List<int> want) : base(plugin, a, JobText(job), want, true) { jobId = job.Id; }
+
+            protected override bool Sells { get { return false; } }
+            protected override bool Guard { get { return false; } }
+            protected override bool Tested { get { return A.LoadTestAfterPassed; } }
+            protected override string Head { get { return Ok ? T("Reparatur fertig", "Repair finished") : T("Reparatur angehalten", "Repair stopped"); } }
+
+            private RepairJob Now()
+            {
+                if (A.RepairJobId != jobId || !Job(A, out RepairJob j)) throw new Halt(T("Der Auftrag ist nicht mehr da.", "The job is gone."));
+                if (!j.SoftwareServiceable) throw new Halt(T("Der Auftrag ist nicht mehr in Arbeit.", "The job is no longer being worked on."));
+                return j;
+            }
+
+            protected override IEnumerator Main()
+            {
+                RepairJob job = Now();
+                if (job.Kind == RepairKind.VirusRemoval) yield return Viruses();
+                else if (job.Kind == RepairKind.ExactPartsCommission) yield return Body();
+                else yield return Hardware();
+                yield return Pause(0.3f);
+                if (A.RepairResultIsValid && A.CanReleaseCustomerParts) 
+                {
+                    Ok = true;
+                    string why = "";
+                    if (!p.notifyAuto.Value) p.told.Add(jobId);
+                    if (Now().Status != RepairStatus.InWorkshop) Say(T("Auftrag fertig, der Kunde weiß Bescheid.", "Job done, the customer knows."));
+                    else if (!p.notifyAuto.Value) Say(T("Auftrag fertig. Der Kunde ist noch nicht benachrichtigt.", "Job done. The customer has not been notified yet."));
+                    else if (Notify(A, jobId, out why)) Say(T("Auftrag fertig, Kunde benachrichtigt.", "Job done, customer notified."));
+                    else Say(T("Auftrag fertig, aber der Kunde ließ sich nicht benachrichtigen: ", "Job done, but the customer could not be notified: ") + Clear(why));
+                }
+
+                else if (A.RepairResultIsValid) Say(T("Fertig, aber im Werkstattlager ist kein Platz für die alten Teile des Kunden.", "Done, but workshop storage has no room for the customer's old parts."));
+                else Say(T("Noch nicht fertig: ", "Not finished yet: ") + Clear(A.RepairIssue));
+            }
+
+            private List<SlotInfo> Panels() { List<SlotInfo> l = Copy(); l.RemoveAll(s => s.Category != PartCategory.CasePanel); return l; }
+
+            private bool Loose()
+            {
+                // Loose screws on the panel are tightened at the end, nothing has to come off for them
+                foreach (SlotInfo s in Copy()) if (s.Category != PartCategory.CasePanel && A.GetInstalledPartId(s.Id) != 0 && ((s.PostFastenerCount > 0 && A.GetFastenerMask(s.Id) != s.FullPostFastenerMask) || (s.HasLatch && A.IsLatchOpen(s.Id)))) return true;
+                return false;
+            }
+
+            // Look inside with the panel off and the PC running, like by hand. Then the cause is named.
+            private IEnumerator Diagnose(RepairJob job)
+            {
+                foreach (SlotInfo s in Panels()) yield return TakeOut(s.Id);
+                Say(T("Fehlersuche: PC wird offen eingeschaltet.", "Looking for the fault: switching on with the panel off."));
+                // A dead PC may switch itself off again at once, so nothing is expected here
+                p.ownPower = true;
+                try { A.RequestSetPower(true); } finally { p.ownPower = false; }
+                yield return Pause(4f);
+                yield return Power(false);
+                string list = "";
+                foreach (SlotInfo s in Copy())
+                {
+                    if (Order(s.Category) >= 99 || A.GetInstalledPartId(s.Id) <= 0) continue;
+                    if (!A.IsPartWorking(s.Id)) list += (list.Length > 0 ? ", " : "") + Label(A, s);
+                }
+                p.found.Add(jobId);
+                Say(list.Length > 0 ? T("Fehler gefunden: ", "Fault found: ") + list : T("Kein Teil ist defekt. Jetzt kommt der Stresstest.", "No part is broken. The stress test comes next."));
+                yield return Pause(1.5f);
+                p.planNext = 0f;
+            }
+
+            // What belongs into this slot when the job is done, 0 = nothing
+            private int Target(RepairJob job, Dictionary<int, int> built, SlotInfo s, out bool replacement)
+            {
+                replacement = Swaps(job) && s.Id == job.TargetSlot;
+                if (replacement) return Wanted(A.WorkshopLedger, job);
+                return built.TryGetValue(s.Id, out int id) ? id : 0;
+            }
+
+            private IEnumerator Hardware()
+            {
+                yield return Power(false);
+                RepairJob job = Now();
+                Dictionary<int, int> built = Built(A, job);
+                if (built.Count == 0) throw new Halt(T("Die Teileliste dieses PCs fehlt.", "The parts list of this PC is missing."));
+                if (job.Kind == RepairKind.HardwareFault && !job.Diagnosed && !p.found.Contains(jobId)) yield return Diagnose(job);
+
+                // Nothing is taken apart before the new part is here
+                string gaps = "";
+                foreach (int id in p.Needs(A, job))
+                    if (!A.WorkshopLedger.FreeBuildActive && !AtHand(A, job, id, false, out _)) gaps += (gaps.Length > 0 ? ", " : "") + A.Catalog.GetOrNull(id).displayName;
+                if (gaps.Length > 0) Shared.Needs[jobId] = p.Needs(A, job).ToArray(); else Shared.Needs.Remove(jobId);
+                if (gaps.Length > 0) throw new Halt(T("Fehlt im Werkstattlager: ", "Missing in workshop storage: ") + gaps + ". " + T("Bestellen mit ", "Order with ") + p.KeyName + ".");
+
+                pasteLater = job.Kind != RepairKind.ThermalPaste && !(job.Kind == RepairKind.Cleaning && job.CleaningPasteFound);
+                // A test that already failed counts, also one the player ran
+                bool paste = !pasteLater || (A.LastLoadTest.Recorded && !A.LastLoadTest.Passes);
+                if (paste) pasteLater = false;
+                pasteFailed = false;
+                yield return Parts(built, paste);
+                if (pasteFailed) { pasteLater = pasteFailed = false; yield return Parts(built, true); }
+
+                job = Now();
+                if (job.Kind == RepairKind.HardwareFault && job.Style == FaultStyle.Nothing && !job.Diagnosed)
+                {
+                    if (!A.ValidateCallNothing(out string why)) throw new Halt(T("Befund: ", "Finding: ") + Clear(why));
+                    Say(T("Befund: Es ist nichts defekt.", "Finding: nothing is broken."));
+                    A.RequestCallNothing();
+                    yield return Until(() => Job(A, out RepairJob j) && j.Diagnosed, 3f, T("Der Befund wurde nicht übernommen.", "The finding was not accepted."));
+                }
+            }
+
+            // Out, in, closed up and tested
+            private IEnumerator Parts(Dictionary<int, int> built, bool paste)
+            {
+                RepairJob job = Now();
+                // 1. What has to come out
+                var takeOut = new List<int>();
+                bool gone = false;
+                foreach (SlotInfo s in Copy())
+                {
+                    if (Order(s.Category) >= 99) continue;
+                    int id = A.GetInstalledPartId(s.Id);
+                    Target(job, built, s, out bool replacement);
+                    if (id <= 0) { if (built.ContainsKey(s.Id) || replacement) gone = true; continue; }
+                    if (replacement ? !Fitted(A, job) && job.OriginalPartId != 0 || !A.IsPartWorking(s.Id) : !A.IsPartWorking(s.Id)) takeOut.Add(s.Id);
+                    // Our own part in a place that belongs to the customer's part
+                    else if (!replacement && built.TryGetValue(s.Id, out int own) && own != id && PcAssembly.ShopOrigin(A.InstalledOrigin(s.Id)) && A.CustomerPartStock(own).Total > 0) takeOut.Add(s.Id);
+                    else if (s.Category == PartCategory.CpuCooler && paste && PasteJob(job) && !PasteGood(s)) takeOut.Add(s.Id);
+                }
+                if (takeOut.Count > 0 || gone || A.HasDust || Loose()) foreach (SlotInfo s in Panels()) yield return TakeOut(s.Id);
+                takeOut.Sort((x, y) => Rank(y).CompareTo(Rank(x)));
+                foreach (int id in takeOut) if (A.GetInstalledPartId(id) > 0) yield return TakeOut(id);
+
+                // 2. Everything back in, the new part in its place
+                yield return Settle();
+                for (int round = 0; round < 60; round++)
+                {
+                    job = Now();
+                    SlotInfo next = default(SlotInfo); int part = 0; bool isNew = false;
+                    foreach (SlotInfo s in Copy())
+                    {
+                        if (Order(s.Category) >= 99 || A.GetInstalledPartId(s.Id) != 0) continue;
+                        int id = Target(job, built, s, out bool replacement);
+                        if (id <= 0 || (!replacement && Elsewhere(job, built, s.Id, id))) continue;
+                        if (part == 0 || Order(s.Category) < Order(next.Category)) { next = s; part = id; isNew = replacement; }
+                    }
+                    if (part == 0) break;
+                    if (round == 59) throw new Halt(T("Einbau hängt fest.", "Fitting is stuck."));
+                    PartCondition c;
+                    if (!AtHand(A, job, part, !isNew, out c) && !A.WorkshopLedger.FreeBuildActive) throw new Halt(A.Catalog.GetOrNull(part).displayName + T(" fehlt im Werkstattlager.", " is missing in workshop storage."));
+                    yield return InstallAt(next, part, c);
+                }
+                yield return Settle();
+                yield return CloseUp();
+
+                // 3. System and stress test
+                job = Now();
+                if (job.Kind != RepairKind.Cleaning || job.CleaningPasteFound) yield return Software();
+            }
+
+            private static bool PasteJob(RepairJob job) { return job.Kind != RepairKind.Cleaning || job.CleaningPasteFound; }
+
+            private int Rank(int slot) { return A.TryGetSlot(slot, out SlotInfo s) ? Order(s.Category) : 0; }
+
+            // The customer's part may sit in another slot of the same kind, the game accepts that
+            private bool Elsewhere(RepairJob job, Dictionary<int, int> built, int slot, int part)
+            {
+                int want = 0, have = 0;
+                foreach (KeyValuePair<int, int> b in built) if (b.Value == part && !(Swaps(job) && b.Key == job.TargetSlot)) want++;
+                foreach (SlotInfo s in Copy()) if (!(Swaps(job) && s.Id == job.TargetSlot) && A.GetInstalledPartId(s.Id) == part) have++;
+                return have >= want;
+            }
+
+            // ---- Viruses
+            private IEnumerator Stick()
+            {
+                int slot = -1;
+                foreach (SlotInfo s in Copy()) if (s.Category == PartCategory.Usb) { slot = s.Id; if (A.GetInstalledPartId(s.Id) > 0) yield break; }
+                if (slot < 0) throw new Halt(T("Kein USB-Anschluss gefunden.", "No USB port found."));
+                int stick = 0;
+                foreach (PartDefinition d in A.WorkshopLedger.Parts.Parts) if (d is UsbDefinition) { stick = d.partId; break; }
+                Say(T("Werkstattstick rein.", "Plugging in the workshop stick."));
+                if (!p.CanInstall(A, slot, stick, out string why)) throw new Halt(T("Stick: ", "Stick: ") + Clear(why));
+                yield return Hold();
+                p.DoInstall(A, slot, stick);
+                yield return Until(() => A.GetInstalledPartId(slot) == stick, 3f, T("Der Stick ging nicht rein.", "The stick did not go in."));
+                yield return Pause(PartGap);
+            }
+
+            private IEnumerator StickOut()
+            {
+                foreach (SlotInfo s in Copy())
+                {
+                    if (s.Category != PartCategory.Usb || A.GetInstalledPartId(s.Id) <= 0) continue;
+                    Say(T("Werkstattstick ab.", "Removing the workshop stick."));
+                    int id = s.Id;
+                    if (!A.ValidateRemove(id, Me, out string why)) throw new Halt(T("Stick abziehen: ", "Remove stick: ") + Clear(why));
+                    yield return Hold();
+                    A.RequestRemove(id);
+                    yield return Until(() => A.GetInstalledPartId(id) == 0, 3f, T("Der Stick ging nicht ab.", "The stick did not come out."));
+                    yield return Pause(PartGap);
+                }
+            }
+
+            private static int NextStep(int state, int progress)
+            {
+                int type = VirusRules.Active(state);
+                switch ((Infection)type)
+                {
+                    case Infection.Hog: return VirusRules.HogId(state, progress);
+                    case Infection.Lock: return VirusRules.LockCode(state);
+                    case Infection.Wizard: return VirusRules.WizardAnswer(VirusRules.WizardPage(state, progress));
+                    case Infection.Junk:
+                        for (int i = 0; i < VirusRules.JunkIcons(state); i++) if (VirusRules.IsJunk(state, i) && (progress & (1 << i)) == 0) return i;
+                        return -1;
+                    default:
+                        for (int i = 0; i < VirusRules.Goal(state, Infection.Ads); i++) if ((progress & (1 << i)) == 0) return i;
+                        return -1;
+                }
+            }
+
+            private IEnumerator Operation(PcSoftwareOperation op, Func<bool> done, float seconds, string text)
+            {
+                if (done()) yield break;
+                Say(text);
+                if (!A.ValidateSoftware(op, out string why)) throw new Halt(text + " " + Clear(why));
+                if (Near()) { if (op == PcSoftwareOperation.Scanning) A.RequestVirusScan(); else A.RequestInstallVirusRemover(); }
+                else { StartTimer.Invoke(A, new object[] { op, seconds }); Bump(SetDocument, A, A.DocumentVersion); }
+                yield return Until(() => A.SoftwareOperation == op || done(), 3f, text + " " + T("Startet nicht.", "Does not start."));
+                yield return Until(done, 60f, text + " " + T("Wurde nicht fertig.", "Did not finish."));
+                yield return Pause(PartGap);
+            }
+
+            private IEnumerator Viruses()
+            {
+                RepairJob job = Now();
+                if (A.TryGetMissingOriginal(out _, out int lost)) throw new Halt(T("Es fehlt ein Teil des Kunden: ", "A part of the customer is missing: ") + A.Catalog.GetOrNull(lost).displayName);
+                bool openCase = Loose();
+                foreach (SlotInfo s in Panels()) if (A.GetInstalledPartId(s.Id) == 0 || A.GetFastenerMask(s.Id) != s.FullPostFastenerMask) openCase = true;
+                if (openCase) { yield return Power(false); foreach (SlotInfo s in Panels()) if (Loose()) yield return TakeOut(s.Id); yield return Settle(); yield return CloseUp(); }
+                if (!(bool)A.VirusesRemoved)
+                {
+                    if (!A.DesktopReady)
+                    {
+                        Say(T("PC startet.", "PC is starting."));
+                        yield return StickOut();
+                        yield return Power(true);
+                        yield return Until(() => A.DesktopReady, 15f, null);
+                        if (!A.DesktopReady) throw new Halt(T("Der PC startet nicht: ", "The PC does not start: ") + Symptom(A.LastBootSymptom));
+                    }
+                    int last = -1;
+                    for (int i = 0; i < 80 && A.InfectionOnScreen; i++)
+                    {
+                        int type = A.ActiveInfection, state = A.VirusState, progress = A.VirusProgress, step = NextStep(state, progress);
+                        if (type != last) { last = type; Say(T("Virus ", "Virus ") + (VirusRules.Bits(VirusRules.Beaten(state)) + 1) + T(" von ", " of ") + VirusRules.Count(state) + T(" wird entfernt.", " is being removed.")); yield return Pause(1f); }
+                        if (!VirusRules.TryStep(state, progress, (Infection)type, step, out int after, out bool beaten)) throw new Halt(T("Der Virus ließ sich nicht entfernen.", "The virus could not be removed."));
+                        if (Near()) { if (!A.RequestVirusStep(type, step)) throw new Halt(T("Der Virus ließ sich nicht entfernen.", "The virus could not be removed.")); }
+                        else
+                        {
+                            SetProgress.Invoke(A, new object[] { beaten ? 0 : after });
+                            if (beaten) SetState.Invoke(A, new object[] { VirusRules.Beat(state, (Infection)type) });
+                            Bump(SetDocument, A, A.DocumentVersion);
+                        }
+                        yield return Until(() => A.VirusState != state || A.VirusProgress != progress, 3f, T("Der Virus reagiert nicht.", "The virus does not react."));
+                        yield return Pause(0.6f);
+                    }
+                    if (A.InfectionOnScreen) throw new Halt(T("Es ist noch ein Virus da.", "There is still a virus."));
+                    if (!(bool)A.VirusRemoverInstalled)
+                    {
+                        // The "all clear" of the game covers the desktop for about three seconds
+                        yield return Pause(3.4f);
+                        yield return Stick();
+                        view = 1;
+                        yield return Pause(2f);
+                        view = 3;
+                        yield return Pause(0.6f);
+                        yield return Operation(PcSoftwareOperation.Installing, () => (bool)A.VirusRemoverInstalled, A.UsbInstallSeconds(1.5f), T("Virus Remover wird installiert.", "Installing Virus Remover."));
+                        yield return Pause(1.5f);
+                    }
+                    view = 0;
+                    yield return Pause(0.6f);
+                    yield return StickOut();
+                    view = 4;
+                    yield return Pause(1.5f);
+                    yield return Operation(PcSoftwareOperation.Scanning, () => (bool)A.VirusesRemoved, 4f, T("Virenscan läuft.", "Virus scan running."));
+                    yield return Pause(2.5f);
+                }
+                yield return StickOut();
+                if (!p.leaveOn.Value) yield return Power(false);
+            }
+        }
+    }
+}

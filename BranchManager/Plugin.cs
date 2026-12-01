@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using PcStore.Shop;
+using UnityEngine;
+using Tikiz.Common;
+using static Tikiz.Common.Lang;
+using static Tikiz.Common.Game;
+
+namespace Tikiz.BranchManager
+{
+    // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
+    // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.2")]
+    public sealed partial class Plugin : BaseUnityPlugin
+    {
+        internal static Plugin I;
+        internal static ManualLogSource L;
+        private static readonly MethodInfo HudAnnounce = AccessTools.Method(typeof(StoreCareerHud), "Announce", new[] { typeof(string), typeof(string), typeof(Color) });
+        private static readonly MethodInfo InfoRow = AccessTools.Method(typeof(StoreManagementApp), "Info");
+        private ConfigEntry<int> fee, wage;
+        private ConfigEntry<string> buffer, pace;
+        private ConfigEntry<bool> bills, onlyOpen, notices;
+        private float since;
+
+        // ---- State of this career
+        private string path;
+        private bool hired, shift;
+        private int paidDay, today, jobs, bought, orders, version;
+        private long spent;
+        private string last = "";
+
+        private static string[] List(params string[] a) { return a; }
+
+        private static readonly string[] Amounts = { "$0", "$250", "$500", "$1000", "$2500", "$5000", "$10000", "$25000", "$50000", "$100000", "$250000" };
+        private static readonly string[] Paces = { "3 s", "5 s", "10 s", "20 s", "40 s" };
+
+        private static long Cents(string t) { return long.TryParse(t.Trim('$'), NumberStyles.Integer, CultureInfo.InvariantCulture, out long n) ? n * 100L : 0L; }
+
+        private static int Number(string t) { int n = 0; foreach (char c in t) { if (c < '0' || c > '9') break; n = n * 10 + (c - '0'); } return n; }
+
+        private ConfigEntry<string> Choice(string section, string key, string value, string de, string en, string[] all)
+        {
+            Func<string[]> f = () => all;
+            return Config.Entry(section, key, value, de, en, null, f);
+        }
+
+        private void Awake()
+        {
+            I = this; L = Logger;
+            buffer = Choice("Money", "Buffer", "$2500", "Geldpuffer, der immer bleibt", "Cash buffer that always stays", Amounts);
+            bills = Config.Entry("Money", "BillsToo", true, "Miete, Löhne und Raten der Woche dazu", "Plus rent, wages and loan of the week");
+            onlyOpen = Config.Entry("Work", "OnlyWhileOpen", true, "Arbeitet nur bei geöffnetem Laden", "Works only while the shop is open");
+            pace = Choice("Work", "Pace", "10 s", "Zeit je Vorgang", "Time per task", Paces);
+            notices = Config.Entry("Work", "Notices", true, "Einblendung bei jedem Vorgang", "Notice for every task");
+            InitJobs();
+            InitTrade();
+            InitOrders();
+            fee = Config.Bind("Pay", "HireFee", 500, new ConfigDescription("Hiring fee in dollars.", null, "hidden"));
+            wage = Config.Bind("Pay", "Wage", 40, new ConfigDescription("Wage per productive day in dollars.", null, "hidden"));
+            var h = new Harmony("tikiz.branchmanager");
+            try
+            {
+                h.Patch(AccessTools.Method(typeof(StoreCareer), "Capture"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterCapture)));
+                h.Patch(AccessTools.Method(typeof(StoreManagementApp), "Employees"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterEmployees)));
+                h.Patch(AccessTools.Method(typeof(StoreManagementApp), "StaffSignature"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterSignature)));
+            }
+            catch (Exception e) { L.LogWarning("Employees page not possible: " + e.Message); }
+            SettingsTab.Install(this, L);
+            L.LogInfo("Tikiz Branch Manager ready");
+        }
+
+        private static StoreCareer Career { get { return StoreCareer.Instance; } }
+
+        private static ShopProgress Shop { get { return Stock.Shop; } }
+
+        // Host, career loaded, no free build, the cashier lesson is behind us
+        private static bool Ready { get { StoreCareer c = Career; return c != null && c.Initialized && c.Clock != null && c.Clock.IsReady && Stock.Ready && Server(c.Shop) && c.ActiveSlot > 0; } }
+
+        private static bool Unlocked { get { return Career.Cashier != null && Career.Cashier.IsReady && Career.Cashier.Hired && Shop.RetailTutorialComplete; } }
+
+        // ---------------------------------------------------------------- File
+        private static string FileOf { get { return Path.Combine(Paths.ConfigPath, "tikiz.branchmanager.slot" + Career.ActiveSlot + ".txt"); } }
+
+        private void Load()
+        {
+            string p = FileOf;
+            if (p == path) return;
+            path = p; hired = shift = false; paidDay = today = jobs = bought = orders = 0; spent = 0L; last = ""; since = 0f; version++;
+            asked.Clear(); refused.Clear();
+            if (!File.Exists(p)) return;
+            try
+            {
+                foreach (string line in File.ReadAllLines(p))
+                {
+                    string[] f = line.Split(' ');
+                    if (f.Length != 2) continue;
+                    if (f[0] == "hired") hired = f[1] == "1";
+                    else if (f[0] == "shift") shift = f[1] == "1";
+                    else if (f[0] == "paid") paidDay = int.Parse(f[1]);
+                }
+            }
+            catch (Exception e) { L.LogWarning("File: " + e.Message); }
+        }
+
+        // Together with the save, so nothing is kept that the save does not know
+        private static void AfterCapture(StoreCareer __instance, StoreSaveData __result)
+        {
+            if (__result == null || I == null || I.path == null || __instance != Career) return;
+            try
+            {
+                if (I.path != FileOf || (!I.hired && !File.Exists(I.path))) return;
+                string t = "hired " + (I.hired ? 1 : 0) + "\nshift " + (I.shift ? 1 : 0) + "\npaid " + I.paidDay + "\n";
+                if (!File.Exists(I.path) || File.ReadAllText(I.path) != t) File.WriteAllText(I.path, t);
+            }
+            catch (Exception e) { L.LogWarning("File: " + e.Message); }
+        }
+
+        private void OnSwitch(bool on) { since = 0f; version++; }
+
+        // ---------------------------------------------------------------- Money
+        // What may be spent right now
+        private long Free
+        {
+            get
+            {
+                long n = Shop.AvailableCashCents - Cents(buffer.Value);
+                if (!bills.Value) return n;
+                int day = Career.Clock.Day;
+                for (int d = day; d < day + 7; d++)
+                {
+                    if (!Career.CalendarAmounts(d, out long rent, out long wages, out long loan, out long overdue)) continue;
+                    n -= Math.Max(0L, rent) + Math.Max(0L, wages) + Math.Max(0L, loan) + Math.Max(0L, overdue);
+                }
+                return n;
+            }
+        }
+
+        private void Worked()
+        {
+            int day = Career.Clock.Day;
+            if (paidDay == day) return;
+            paidDay = day;
+            Shop.MasterAccrueCashierWages(wage.Value * 100L);
+            Shop.MasterPayCashierWages(wage.Value * 100L);
+        }
+
+        private void Did(string text)
+        {
+            Worked();
+            last = text; version++;
+            L.LogInfo("Day " + Career.Clock.Day + ": " + text);
+            if (!notices.Value) return;
+            try { if (StoreCareerHud.Instance != null && HudAnnounce != null) HudAnnounce.Invoke(StoreCareerHud.Instance, new object[] { T("Filialleitung", "Branch manager"), text, new Color(0.55f, 0.85f, 0.6f) }); }
+            catch (Exception e) { L.LogWarning("Notice: " + e.Message); }
+        }
+
+        // ---------------------------------------------------------------- Work
+        private void Update()
+        {
+            try
+            {
+                if (!Ready) { since = 0f; path = Career == null || !Career.Initialized ? null : path; return; }
+                Load();
+                int day = Career.Clock.Day;
+                if (day != today) { today = day; jobs = bought = orders = 0; spent = 0L; version++; }
+                if (!hired || !shift || !Unlocked) return;
+                ShopPhase ph = Career.Clock.Phase;
+                if (ph == ShopPhase.DailyReport || (onlyOpen.Value && ph != ShopPhase.Open)) { since = 0f; return; }
+                since += Time.deltaTime;
+                if (since < Number(pace.Value)) return;
+                since = 0f;
+                if (DoJob()) return;
+                if (DoParts()) return;
+                if (DoTrade()) return;
+                DoStock();
+            }
+            catch (Exception e) { since = -20f; L.LogWarning("Work: " + e); }
+        }
+
+        // ---------------------------------------------------------------- Employees page
+        private static void AfterSignature(ref string __result)
+        {
+            if (I != null && I.enabled) __result += "/branch" + I.version + I.hired + I.shift;
+        }
+
+        private static void AfterEmployees(StoreManagementApp __instance)
+        {
+            if (I == null || !I.enabled || !Ready) return;
+            try { I.Page(__instance); } catch (Exception e) { L.LogWarning("Employees page: " + e.Message); }
+        }
+
+        private void Page(StoreManagementApp app)
+        {
+            Load();
+            string what = Money(wage.Value * 100L) + T(" pro Tag mit erledigter Arbeit. Nimmt Aufträge an, kauft PCs an und bestellt Ware und Teile. Was genau, stellst du unter Einstellungen, Tikiz-Mods ein.", " per productive day. Accepts jobs, buys trade-in PCs and orders stock and parts. Choose what exactly under Settings, Tikiz-Mods.");
+            string action, state = "";
+            Action click;
+            bool can = Career.Cashier.LocalCanManage;
+            if (!hired)
+            {
+                can = can && Unlocked && Shop.AvailableCashCents >= fee.Value * 100L;
+                action = !Unlocked ? T("Erst einen Kassierer einstellen", "Hire a cashier first") : T("Filialleitung einstellen: ", "Hire branch manager: ") + Money(fee.Value * 100L);
+                click = Hire;
+            }
+            else
+            {
+                action = shift ? T("Schicht beenden", "End shift") : T("Schicht beginnen", "Start shift");
+                click = delegate { shift = !shift; version++; };
+                long free = Free;
+                state = T("Heute: ", "Today: ") + jobs + T(jobs == 1 ? " Auftrag" : " Aufträge", jobs == 1 ? " job" : " jobs") + ", " + bought + T(bought == 1 ? " Ankauf" : " Ankäufe", bought == 1 ? " purchase" : " purchases") + ", " + orders + T(orders == 1 ? " Bestellung" : " Bestellungen", orders == 1 ? " order" : " orders") + T(", ausgegeben ", ", spent ") + Money(spent) + T(". Darf noch ausgeben: ", ". May still spend: ") + Money(Math.Max(0L, free)) + "." + TradeFull() + (last.Length > 0 ? "\n" + T("Zuletzt: ", "Last: ") + last : "");
+            }
+            InfoRow.Invoke(app, new object[] { T("Filialleitung", "Branch manager"), what, action, click, can, state });
+        }
+
+        private void Hire()
+        {
+            if (!Ready || hired || !Unlocked || !Shop.MasterDebit(fee.Value * 100L, "staff_hire")) return;
+            Shop.MasterRecordPurchase(StoreExpense.Other, fee.Value * 100L);
+            hired = shift = true; version++;
+            L.LogInfo("Hired");
+        }
+    }
+}

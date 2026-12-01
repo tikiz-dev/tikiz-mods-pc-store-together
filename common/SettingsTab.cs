@@ -42,10 +42,13 @@ namespace Tikiz.Common
         // Fixed keys of the game at the workbench
         private static readonly Key[] Taken = { Key.Digit1, Key.Digit2, Key.P, Key.F, Key.W, Key.A, Key.S, Key.D, Key.F2, Key.F3, Key.F9, Key.Enter, Key.LeftShift, Key.RightShift, Key.LeftCtrl, Key.LeftAlt };
 
-        internal static void Install(Harmony h, ManualLogSource logger)
+        // Every mod calls this at the end of its Awake: builds the tab once and applies its own on/off switch.
+        internal static void Install(BaseUnityPlugin plugin, ManualLogSource logger)
         {
-            if (AppDomain.CurrentDomain.GetData(Mark) != null) return;
             log = logger;
+            try { if (!Switch.IsOn(plugin)) Switch.Set(plugin, false); } catch (Exception e) { log.LogWarning("Switch: " + e.Message); }
+            if (AppDomain.CurrentDomain.GetData(Mark) != null) return;
+            var h = new Harmony("tikiz.settings");
             try
             {
                 h.Patch(AccessTools.Method(typeof(SettingsPanel), "BuildSidebar"), postfix: Own(nameof(AfterSidebar)));
@@ -121,27 +124,75 @@ namespace Tikiz.Common
             return (TMP_Text)Text.Invoke(null, new object[] { parent, name, value, size, x, y, w, h, bold, (Color?)c });
         }
 
+        private static readonly HashSet<string> unfolded = new HashSet<string>();
+        private static string notice = "", noticeFor = "";
+
+        private static List<ConfigEntryBase> Options(PluginInfo m)
+        {
+            var l = new List<ConfigEntryBase>();
+            foreach (ConfigDefinition d in m.Instance.Config.Keys) if (Shown(m.Instance.Config[d])) l.Add(m.Instance.Config[d]);
+            return l;
+        }
+
+        private static bool Unfolded(PluginInfo m) { return unfolded.Contains(m.Metadata.GUID) && Switch.IsOn(m.Instance); }
+
+        // One line per mod. The options only show when it is unfolded, and a mod that is off cannot be unfolded.
+        private static void Header(SettingsPanel owner, RectTransform area, PluginInfo m, float y, bool hasOptions)
+        {
+            string id = m.Metadata.GUID;
+            bool on = Switch.IsOn(m.Instance), open = Unfolded(m);
+            RectTransform row = SettingsPanel.Rect(area, id + " mod row", 0f, y, 1032f, 76f);
+            Face.Invoke(null, new object[] { row, on ? Color.white : Well, false });
+            Put(row, id + " name", m.Metadata.Name.StartsWith("Tikiz ") ? m.Metadata.Name.Substring(6) : m.Metadata.Name, 24, 24f, 4f, 440f, 68f, true, on ? Ink : Muted);
+            Put(row, id + " version", noticeFor == id ? notice : m.Metadata.Version.ToString(), noticeFor == id ? 18 : 19, 480f, 4f, 250f, 68f, false, Muted);
+            if (on && hasOptions)
+            {
+                Action fold = delegate { noticeFor = ""; if (!unfolded.Remove(id)) unfolded.Add(id); Focus.SetValue(owner, id + " fold"); Rebuild.Invoke(owner, null); };
+                var f = (Button)Press.Invoke(null, new object[] { row, id + " fold", "", 952f, 10f, 64f, 56f, fold });
+                // Arrow down: unfold, arrow up: fold
+                for (int i = 0; i < 2; i++)
+                {
+                    RectTransform bar = SettingsPanel.Rect(f.transform, "Arrow", 32f + (i == 0 ? -5f : 5f), 28f, 16f, 3f);
+                    bar.pivot = new Vector2(0.5f, 0.5f);
+                    bar.localRotation = Quaternion.Euler(0f, 0f, (i == 0 ? -45f : 45f) * (open ? -1f : 1f));
+                    Image line = bar.gameObject.AddComponent<Image>();
+                    line.color = Ink; line.raycastTarget = false;
+                }
+            }
+            Action flip = delegate
+            {
+                noticeFor = "";
+                string why = on ? Switch.Block(m.Instance) : null;
+                if (why != null) { noticeFor = id; notice = why; }
+                else try { Switch.Set(m.Instance, !on); } catch (Exception e) { log.LogError(e); }
+                Focus.SetValue(owner, id + " switch");
+                Rebuild.Invoke(owner, null);
+            };
+            var b = (Button)Press.Invoke(null, new object[] { row, id + " switch", on ? T("An", "On") : T("Aus", "Off"), 752f, 10f, 176f, 56f, flip });
+            if (on) Style.Invoke(null, new object[] { b, Lavender, (Color)new Color32(218, 210, 236, 255), Ink });
+        }
+
         private static void Draw(SettingsPanel owner)
         {
-            float height = 84f;
+            float height = 96f;
             List<PluginInfo> mods = Mods();
-            foreach (PluginInfo m in mods) { height += 56f; foreach (ConfigDefinition d in m.Instance.Config.Keys) if (Shown(m.Instance.Config[d])) height += 84f; height += 12f; }
+            foreach (PluginInfo m in mods) { height += 84f; if (Unfolded(m)) height += Options(m).Count * 84f + 12f; }
             var area = (RectTransform)Scroll.Invoke(owner, new object[] { Content.GetValue(owner), "Tikiz mods", 0f, 600f, height });
             float y = 0f;
             foreach (PluginInfo m in mods)
             {
-                Put(area, m.Metadata.GUID + " heading", m.Metadata.Name + "   " + m.Metadata.Version, 23, 4f, y, 1000f, 48f, true, Muted);
-                y += 56f;
-                foreach (ConfigDefinition d in m.Instance.Config.Keys)
+                List<ConfigEntryBase> options = Options(m);
+                Header(owner, area, m, y, options.Count > 0);
+                y += 84f;
+                if (!Unfolded(m)) continue;
+                foreach (ConfigEntryBase e in options)
                 {
-                    ConfigEntryBase e = m.Instance.Config[d];
-                    if (!Shown(e)) continue;
-                    Row(owner, area, m.Metadata.GUID + "." + d.Key, e, y);
+                    Row(owner, area, m.Metadata.GUID + "." + e.Definition.Key, e, y);
                     y += 84f;
                 }
                 y += 12f;
             }
-            Problem(area, y, mods);
+            Problem(area, y + 12f, mods);
         }
 
         // "Report a problem": only writes a file and opens the page, the player sends it
@@ -164,7 +215,7 @@ namespace Tikiz.Common
         {
             RectTransform row = SettingsPanel.Rect(area, id + " row", 0f, y, 1032f, 76f);
             Face.Invoke(null, new object[] { row, Color.white, false });
-            Put(row, id + " label", Name(e), 23, 20f, 4f, 448f, 68f, false, Ink);
+            Put(row, id + " label", Name(e), 22, 60f, 4f, 408f, 68f, false, Ink);
             if (e.SettingType == typeof(Key))
             {
                 Action press = delegate

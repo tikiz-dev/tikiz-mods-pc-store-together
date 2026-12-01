@@ -19,7 +19,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.ScrewHelper
 {
-    [BepInPlugin("tikiz.screwhelper", "Tikiz Screw Helper", "1.3.0.1")]
+    [BepInPlugin("tikiz.screwhelper", "Tikiz Screw Helper", "1.3.0.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -63,7 +63,7 @@ namespace Tikiz.ScrewHelper
                 var h = new Harmony("tikiz.screwhelper");
                 h.Patch(AccessTools.Method(typeof(PcAssembly), "RequestSetFastener"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeScrew)), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterScrew)));
                 h.Patch(AccessTools.Method(typeof(BenchInteractor), "UpdateHover"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeHover)));
-                SettingsTab.Install(h, L);
+                SettingsTab.Install(this, L);
                 L.LogInfo("Tikiz Screw Helper ready");
             }
             catch (Exception e) { L.LogError("Tikiz Screw Helper could not attach: " + e); enabled = false; }
@@ -96,6 +96,8 @@ namespace Tikiz.ScrewHelper
             Vector2 p = Mouse.current.position.ReadValue();
             return win.Contains(new Vector2(p.x, Screen.height - p.y) / Scale);
         }
+
+        private void OnSwitch(bool on) { if (!on) { open = false; cancel = true; } }
 
         private void Update()
         {

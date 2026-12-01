@@ -103,6 +103,7 @@ namespace Tikiz.BenchAutopilot
             planFor = a; planNext = Time.unscaledTime + 0.4f;
             planNames.Clear(); planBlock = ""; planReason = ""; planMissing = planOpen = planInside = 0; orderIds.Clear(); orderCounts.Clear(); orderUnits = comingUnits = 0; comingOnTheRoad = false; planParts = new List<int>();
             string gaps = "";
+            if (IsRepair(a)) { LookRepair(a); return; }
             foreach (KeyValuePair<string, List<int>> p in Plans(a)) planNames.Add(p.Key);
             if (planNames.Count == 0) { planBlock = T("Noch keine Vorlage gespeichert.", "No build plan saved yet."); return; }
             if (!planNames.Contains(planName.Value)) planName.Value = planNames[0];
@@ -128,7 +129,7 @@ namespace Tikiz.BenchAutopilot
             }
             PriceOrder(s);
             if (a.IsTheShopPc) planBlock = T("Das ist dein Laden-PC, der bleibt, wie er ist.", "This is your shop PC, it stays as it is.");
-            else if (a.RepairJobId != 0) planBlock = T("Kunden-PCs werden nicht umgebaut.", "Customer PCs are not rebuilt.");
+            else if (a.RepairJobId != 0) planBlock = T("Kunden-PCs werden nicht umgebaut. Reparieren ist in den Einstellungen aus.", "Customer PCs are not rebuilt. Repairing is off in the settings.");
             else if (PcAssembly.OriginCondition(a.CaseOrigin) == PartCondition.Broken) planBlock = T("Das Gehäuse ist defekt, so wäre der PC unverkäuflich.", "The case is broken, so the PC could not be sold.");
             else if (!board || !cpu) planBlock = T("Der Vorlage fehlt Mainboard oder CPU.", "The plan has no motherboard or CPU.");
             planReason = planBlock; planMissing = missing;
@@ -150,15 +151,15 @@ namespace Tikiz.BenchAutopilot
             try { return a.ValidateInstall(slot, part, a.Runner.LocalPlayer, out why); } finally { handsFree = false; }
         }
 
-        private void DoInstall(PcAssembly a, int slot, int part)
+        private void DoInstall(PcAssembly a, int slot, int part, PartCondition condition = PartCondition.New)
         {
             handsFree = true;
-            try { a.RequestInstall(slot, part, PartCondition.New); } finally { handsFree = false; }
+            try { a.RequestInstall(slot, part, condition); } finally { handsFree = false; }
         }
 
         private sealed class Halt : Exception { public Halt(string m) : base(m) { } }
 
-        private sealed class Rebuild
+        private partial class Rebuild
         {
             internal readonly PcAssembly A;
             internal readonly List<int> Want;
@@ -167,17 +168,17 @@ namespace Tikiz.BenchAutopilot
             internal string Text = T("Startet.", "Starting.");
             internal bool Stop, Done, Ok;
             internal float ShowUntil;
-            private readonly Plugin p;
-            private readonly bool test;
-            private readonly int trade;
-            private int soldCount;
-            private long soldCents;
-            private static readonly MethodInfo StartTimer = AccessTools.Method(typeof(PcAssembly), "StartSoftwareTimer");
-            private static readonly MethodInfo SetDocument = AccessTools.PropertySetter(typeof(PcAssembly), "DocumentVersion");
-            private static readonly MethodInfo SetThermal = AccessTools.PropertySetter(typeof(PcAssembly), "ThermalVersion");
-            private static readonly MethodInfo SetTest = AccessTools.PropertySetter(typeof(PcAssembly), "LoadTestTimer");
-            private static readonly FieldInfo Heat = AccessTools.Field(typeof(PcAssembly), "masterTemperature");
-            private static readonly FieldInfo Peak = AccessTools.Field(typeof(PcAssembly), "testPeak");
+            protected readonly Plugin p;
+            protected readonly bool test;
+            protected readonly int trade;
+            protected int soldCount;
+            protected long soldCents;
+            protected static readonly MethodInfo StartTimer = AccessTools.Method(typeof(PcAssembly), "StartSoftwareTimer");
+            protected static readonly MethodInfo SetDocument = AccessTools.PropertySetter(typeof(PcAssembly), "DocumentVersion");
+            protected static readonly MethodInfo SetThermal = AccessTools.PropertySetter(typeof(PcAssembly), "ThermalVersion");
+            protected static readonly MethodInfo SetTest = AccessTools.PropertySetter(typeof(PcAssembly), "LoadTestTimer");
+            protected static readonly FieldInfo Heat = AccessTools.Field(typeof(PcAssembly), "masterTemperature");
+            protected static readonly FieldInfo Peak = AccessTools.Field(typeof(PcAssembly), "testPeak");
 
             internal Rebuild(Plugin plugin, PcAssembly a, string plan, List<int> want, bool withTest)
             {
@@ -185,9 +186,14 @@ namespace Tikiz.BenchAutopilot
                 Name = a.DisplayBuildName + " > " + plan;
             }
 
-            private PlayerRef Me { get { return A.Runner.LocalPlayer; } }
+            protected PlayerRef Me { get { return A.Runner.LocalPlayer; } }
+            // What a repair does differently from a rebuild
+            protected virtual bool Sells { get { return true; } }
+            protected virtual bool Guard { get { return true; } }
+            protected virtual bool Tested { get { return A.SaleLoadTested; } }
+            protected virtual string Head { get { return Ok ? T("Umbau fertig", "Rebuild finished") : T("Umbau angehalten", "Rebuild stopped"); } }
 
-            private void Say(string t)
+            protected void Say(string t)
             {
                 Text = t; L.LogInfo("[" + Name + "] " + t);
                 Log.Insert(0, t); if (Log.Count > 14) Log.RemoveAt(14);
@@ -215,12 +221,13 @@ namespace Tikiz.BenchAutopilot
                     yield return next;
                 }
                 Shared.Busy.Remove(A);
+                Quiet();
                 Done = true; ShowUntil = Time.unscaledTime + 30f; p.tileNext = 0f;
-                if (!Stop) p.Announce(Ok ? T("Umbau fertig", "Rebuild finished") : T("Umbau angehalten", "Rebuild stopped"), Name + ": " + Text, Ok);
+                if (!Stop) p.Announce(Head, Name + ": " + Text, Ok);
             }
 
             // Genauer Zustand ins Protokoll, damit sich ein Fehler auch aus der Ferne nachvollziehen laesst
-            private void Dump()
+            protected void Dump()
             {
                 try
                 {
@@ -237,13 +244,13 @@ namespace Tikiz.BenchAutopilot
                 catch (Exception e) { L.LogWarning("State: " + e.Message); }
             }
 
-            private IEnumerator Pause(float sec)
+            protected IEnumerator Pause(float sec)
             {
                 float end = Time.time + Mathf.Max(0.05f, sec);
                 while (Time.time < end) yield return null;
             }
 
-            private IEnumerator Until(Func<bool> ready, float sec, string error)
+            protected IEnumerator Until(Func<bool> ready, float sec, string error)
             {
                 float end = Time.time + sec;
                 while (!ready())
@@ -253,16 +260,16 @@ namespace Tikiz.BenchAutopilot
                 }
             }
 
-            private static string Clear(string why)
+            protected static string Clear(string why)
             {
                 string t = Why(why);
                 if (t.Length > 0 && t.IndexOf(' ') < 0) try { t = StoreText.Resolve(t); } catch (Exception) { }
                 return t;
             }
 
-            private static bool On(PcAssembly a) { return (bool)a.IsPoweredOn || (bool)a.PowerSwitchOn; }
+            protected static bool On(PcAssembly a) { return (bool)a.IsPoweredOn || (bool)a.PowerSwitchOn; }
 
-            private IEnumerator Power(bool on)
+            protected IEnumerator Power(bool on)
             {
                 if (on ? On(A) : !On(A)) yield break;
                 p.ownPower = true;
@@ -271,7 +278,7 @@ namespace Tikiz.BenchAutopilot
                 yield return Pause(0.2f);
             }
 
-            private IEnumerator Screws(int id, FastenerPhase phase, bool fit)
+            protected IEnumerator Screws(int id, FastenerPhase phase, bool fit)
             {
                 if (!A.TryGetSlot(id, out SlotInfo s)) yield break;
                 int n = phase == FastenerPhase.PreInstall ? s.PreFastenerCount : s.PostFastenerCount;
@@ -280,30 +287,33 @@ namespace Tikiz.BenchAutopilot
                     float g = A.GetFastenerProgress(id, k, phase);
                     if (fit ? g >= 1f : g <= 0f) continue;
                     if (!A.ValidateFastener(id, k, phase, fit, Me, out string why)) throw new Halt(Kind(s.Category) + T(", Schraube: ", ", screw: ") + Clear(why));
+                    yield return HoldScrew(id, k, phase, fit, g);
                     A.RequestSetFastener(id, k, phase, fit);
                     int kk = k;
                     yield return Until(() => fit ? A.GetFastenerProgress(id, kk, phase) >= 1f : A.GetFastenerProgress(id, kk, phase) <= 0f, 3f, Kind(s.Category) + T(": Schraube bewegt sich nicht.", ": the screw does not move."));
-                    yield return Pause(p.screwTime.Value);
+                    EndHold();
+                    yield return Pause(ScrewGap);
                 }
             }
 
-            private IEnumerator Latch(int id, bool openIt)
+            protected IEnumerator Latch(int id, bool openIt)
             {
                 if (!A.TryGetSlot(id, out SlotInfo s) || !s.HasLatch || A.IsLatchOpen(id) == openIt) yield break;
                 if (!A.ValidateLatch(id, openIt, Me, out string why)) throw new Halt(Kind(s.Category) + T(", Hebel: ", ", lever: ") + Clear(why));
+                yield return Pause(p.byHand.Value ? 0.25f : 0.05f);
                 A.RequestSetLatch(id, openIt);
                 yield return Until(() => A.IsLatchOpen(id) == openIt, 3f, Kind(s.Category) + T(": Hebel bewegt sich nicht.", ": the lever does not move."));
-                yield return Pause(p.screwTime.Value);
+                yield return Pause(ScrewGap);
             }
 
-            private bool OtherPart(int id)
+            protected bool OtherPart(int id)
             {
                 foreach (SlotInfo s in A.Slots) if (s.Id != id && A.GetInstalledPartId(s.Id) > 0) return true;
                 return false;
             }
 
             // Gleich nach dem Ausbau verkaufen, damit auch bei einem abgebrochenen Umbau nichts liegen bleibt
-            private IEnumerator SellNow(int part, PartCondition c)
+            protected IEnumerator SellNow(int part, PartCondition c)
             {
                 if (c == PartCondition.Broken ? !p.sellBroken.Value : c != PartCondition.Used || !p.sellUsed.Value) yield break;
                 if (!Server(A.WorkshopLedger)) yield break;
@@ -314,7 +324,7 @@ namespace Tikiz.BenchAutopilot
             }
 
             // Nach einer Unterbrechung kann ein Hebel offen oder eine Schraube lose sein. Erst alles Eingebaute fertig machen.
-            private IEnumerator Settle()
+            protected IEnumerator Settle()
             {
                 foreach (SlotInfo s in Copy())
                 {
@@ -324,7 +334,7 @@ namespace Tikiz.BenchAutopilot
                 }
             }
 
-            private IEnumerator TakeOut(int id)
+            protected IEnumerator TakeOut(int id)
             {
                 int tries = 0;
                 while (A.GetInstalledPartId(id) != 0)
@@ -333,7 +343,7 @@ namespace Tikiz.BenchAutopilot
                     int first = Before(A, s);
                     if (first >= 0) { yield return TakeOut(first); continue; }
                     int part = A.GetInstalledPartId(id);
-                    if (part > 0 && !OtherPart(id)) throw new Halt(T("Sicherheitsstopp: ", "Safety stop: ") + Label(A, s) + T(" ist das letzte Teil, der Ankauf-Status ginge verloren.", " is the last part, the trade-in status would be lost."));
+                    if (Guard && part > 0 && !OtherPart(id)) throw new Halt(T("Sicherheitsstopp: ", "Safety stop: ") + Label(A, s) + T(" ist das letzte Teil, der Ankauf-Status ginge verloren.", " is the last part, the trade-in status would be lost."));
                     Say(T("Baue aus: ", "Removing: ") + Label(A, s));
                     if (!A.ValidateRemovalAccess(id, Me, out string why)) throw new Halt(Label(A, s) + ": " + Clear(why));
                     yield return Screws(id, FastenerPhase.PostInstall, false);
@@ -341,15 +351,16 @@ namespace Tikiz.BenchAutopilot
                     if (!A.ValidateRemove(id, Me, out why)) throw new Halt(Label(A, s) + ": " + Clear(why));
                     PartCondition c = A.IsPartWorking(id) ? PcAssembly.OriginCondition(A.InstalledOrigin(id)) : PartCondition.Broken;
                     string label = Label(A, s);
+                    yield return Hold();
                     A.RequestRemove(id);
                     yield return Until(() => A.GetInstalledPartId(id) == 0, 3f, label + T(" ging nicht raus. Ist das Werkstattlager voll?", " did not come out. Is the workshop storage full?"));
-                    if (part > 0 && s.Category != PartCategory.Usb) yield return SellNow(part, c);
-                    yield return Pause(p.partTime.Value);
+                    if (Sells && part > 0 && s.Category != PartCategory.Usb) yield return SellNow(part, c);
+                    yield return Pause(PartGap);
                 }
             }
 
             // Was schon richtig und neu eingebaut ist, bleibt drin.
-            private HashSet<int> Keeps(List<int> open)
+            protected HashSet<int> Keeps(List<int> open)
             {
                 open.Clear(); open.AddRange(Want);
                 var keep = new HashSet<int>(); int boardSlot = -1; bool boardOk = false;
@@ -373,14 +384,14 @@ namespace Tikiz.BenchAutopilot
                 return keep;
             }
 
-            private bool PasteGood(SlotInfo cooler)
+            protected bool PasteGood(SlotInfo cooler)
             {
                 foreach (int q in cooler.PrereqIds)
                     if (A.TryGetSlot(q, out SlotInfo c) && c.Category == PartCategory.Cpu && !A.HasGoodPaste(q)) return false;
                 return true;
             }
 
-            private IEnumerator Paste(SlotInfo cooler)
+            protected IEnumerator Paste(SlotInfo cooler)
             {
                 foreach (int q in cooler.PrereqIds)
                 {
@@ -391,19 +402,21 @@ namespace Tikiz.BenchAutopilot
                     {
                         Say(T("Alte Wärmeleitpaste weg.", "Cleaning off old thermal paste."));
                         if (!A.ValidateCleanPaste(q, Me, out why)) throw new Halt(T("Paste reinigen: ", "Clean paste: ") + Clear(why));
+                        yield return Hold();
                         A.RequestCleanPaste(q);
                         yield return Until(() => A.GetPasteState(q) == PasteState.None, 3f, T("Alte Wärmeleitpaste ging nicht ab.", "Old thermal paste did not come off."));
-                        yield return Pause(p.partTime.Value);
+                        yield return Pause(PartGap);
                     }
                     Say(T("Neue Wärmeleitpaste drauf.", "Applying new thermal paste."));
                     if (!A.ValidateApplyPaste(q, Me, out why)) throw new Halt(T("Wärmeleitpaste: ", "Thermal paste: ") + Clear(why));
+                    yield return Hold();
                     A.RequestApplyPaste(q);
                     yield return Until(() => A.HasGoodPaste(q), 3f, T("Wärmeleitpaste wurde nicht aufgetragen.", "Thermal paste was not applied."));
-                    yield return Pause(p.partTime.Value);
+                    yield return Pause(PartGap);
                 }
             }
 
-            private IEnumerator Mounting(SlotInfo s, MotherboardDefinition board)
+            protected IEnumerator Mounting(SlotInfo s, MotherboardDefinition board)
             {
                 if (!board.HasSameMountingLayout(A.GetMountingBoard(s.Id)))
                 {
@@ -411,7 +424,7 @@ namespace Tikiz.BenchAutopilot
                     if (!A.ValidateMountingBoard(board.partId, Me, out string why)) throw new Halt(T("Mainboard-Halterung: ", "Motherboard mounting: ") + Clear(why));
                     A.RequestMountingBoard(board.partId);
                     yield return Until(() => A.MountingBoardPartId == board.partId, 3f, T("Mainboard-Halterung wurde nicht übernommen.", "Motherboard mounting was not accepted."));
-                    yield return Pause(p.partTime.Value);
+                    yield return Pause(PartGap);
                 }
                 if (A.TryGetSlot(s.Id, out SlotInfo now) && A.GetPreFastenerMask(now.Id) != now.FullPreFastenerMask)
                 {
@@ -421,7 +434,7 @@ namespace Tikiz.BenchAutopilot
             }
 
             // RAM-Paare gehoeren in den 2. und 4. Steckplatz
-            private List<SlotInfo> Places(PartCategory c, int count)
+            protected List<SlotInfo> Places(PartCategory c, int count)
             {
                 var l = new List<SlotInfo>();
                 foreach (SlotInfo s in A.Slots) if (s.Category == c) l.Add(s);
@@ -430,7 +443,7 @@ namespace Tikiz.BenchAutopilot
                 return l;
             }
 
-            private IEnumerator Install(int part)
+            protected IEnumerator Install(int part)
             {
                 PartDefinition d = A.Catalog.GetOrNull(part);
                 int count = 0;
@@ -438,21 +451,29 @@ namespace Tikiz.BenchAutopilot
                 SlotInfo slot = default(SlotInfo); bool found = false;
                 foreach (SlotInfo s in Places(d.Category, count)) if (A.GetInstalledPartId(s.Id) == 0) { slot = s; found = true; break; }
                 if (!found) throw new Halt(T("Kein freier Platz für ", "No free slot for ") + Kind(d.Category) + " " + d.displayName + ".");
+                yield return InstallAt(slot, part, PartCondition.New);
+            }
+
+            protected IEnumerator InstallAt(SlotInfo slot, int part, PartCondition condition)
+            {
+                PartDefinition d = A.Catalog.GetOrNull(part);
                 Say(T("Baue ein: ", "Fitting: ") + Kind(d.Category) + " " + d.displayName);
                 if (d is MotherboardDefinition board) { yield return Mounting(slot, board); A.TryGetSlot(slot.Id, out slot); }
                 if (d.Category == PartCategory.CpuCooler) yield return Paste(slot);
                 yield return Latch(slot.Id, true);
                 int id = slot.Id;
                 if (!p.CanInstall(A, id, part, out string why)) throw new Halt(d.displayName + ": " + Clear(why));
-                if (!A.ValidateOwnedPart(part, PartCondition.New, out why)) throw new Halt(d.displayName + T(" fehlt im Werkstattlager.", " is missing in workshop storage."));
-                p.DoInstall(A, id, part);
+                if (!A.ValidateOwnedPart(part, condition, out why)) throw new Halt(d.displayName + T(" fehlt im Werkstattlager.", " is missing in workshop storage."));
+                yield return Hold();
+                p.DoInstall(A, id, part, condition);
                 yield return Until(() => A.GetInstalledPartId(id) == part, 3f, T("Das Spiel hat den Einbau abgelehnt: ", "The game refused the part: ") + d.displayName);
-                yield return Pause(p.partTime.Value);
+                yield return Pause(PartGap);
                 yield return Latch(id, false);
+                if (slot.PostFastenerCount > 0) Say(T("Schrauben fest: ", "Tightening screws: ") + Kind(d.Category));
                 yield return Screws(id, FastenerPhase.PostInstall, true);
             }
 
-            private IEnumerator InstallOpen(PartCategory only)
+            protected IEnumerator InstallOpen(PartCategory only)
             {
                 var open = new List<int>();
                 for (int i = 0; i < 40; i++)
@@ -466,7 +487,46 @@ namespace Tikiz.BenchAutopilot
                 throw new Halt(T("Einbau hängt fest.", "Fitting is stuck."));
             }
 
-            private IEnumerator Main()
+            protected virtual IEnumerator Main()
+            {
+                yield return Body();
+                string sold = soldCount > 0 ? " " + soldCount + (soldCount == 1 ? T(" Teil", " part") : T(" Teile", " parts")) + T(" verkauft: ", " sold: ") + Money(soldCents) + "." : "";
+                Ok = true;
+                Say((!test ? T("Fertig umgebaut.", "Rebuild done.") : A.ReadyForSale ? T("Fertig, kann in den Verkauf.", "Done, ready for sale.") : T("Umgebaut, aber noch nicht verkaufsbereit: ", "Rebuilt, but not ready for sale yet: ") + Clear(A.SaleReadinessIssue)) + sold);
+                if (test && !A.ReadyForSale) Ok = false;
+            }
+
+            protected IEnumerator CloseUp()
+            {
+                // 4. Staub
+                var dusty = new List<int>(); A.GetDustKeys(dusty);
+                bool blown = dusty.Count > 0;
+                foreach (int q in dusty)
+                {
+                    Say(T("Staub: ", "Dust: ") + (A.TryGetSlot(q, out SlotInfo part) ? Kind(part.Category) : "PC"));
+                    yield return Blow(q);
+                }
+                if (blown) Quiet();
+                if (A.HasDust) throw new Halt(T("Es liegt noch Staub im PC.", "There is still dust in the PC."));
+                // 5. Deckel
+                foreach (SlotInfo s in Copy())
+                {
+                    if (s.Category != PartCategory.CasePanel) continue;
+                    if (A.GetInstalledPartId(s.Id) == 0)
+                    {
+                        Say(T("Gehäusedeckel drauf.", "Refitting the case panel."));
+                        if (!p.CanInstall(A, s.Id, -1, out string why)) throw new Halt(T("Deckel: ", "Panel: ") + Clear(why));
+                        int id = s.Id;
+                        yield return Hold();
+                        p.DoInstall(A, id, -1);
+                        yield return Until(() => A.GetInstalledPartId(id) == -1, 3f, T("Der Deckel ging nicht drauf.", "The panel did not go on."));
+                        yield return Pause(PartGap);
+                    }
+                    yield return Screws(s.Id, FastenerPhase.PostInstall, true);
+                }
+            }
+
+            protected IEnumerator Body()
             {
                 yield return Power(false);
 
@@ -487,7 +547,7 @@ namespace Tikiz.BenchAutopilot
                 bool work = open.Count > 0;
                 foreach (SlotInfo s in Copy()) if (Order(s.Category) < 99 && A.GetInstalledPartId(s.Id) > 0 && !keep.Contains(s.Id)) work = true;
                 bool dust = A.HasDust, loose = false;
-                foreach (SlotInfo s in Copy()) if (A.GetInstalledPartId(s.Id) != 0 && ((s.PostFastenerCount > 0 && A.GetFastenerMask(s.Id) != s.FullPostFastenerMask) || (s.HasLatch && A.IsLatchOpen(s.Id)))) loose = true;
+                foreach (SlotInfo s in Copy()) if (s.Category != PartCategory.CasePanel && A.GetInstalledPartId(s.Id) != 0 && ((s.PostFastenerCount > 0 && A.GetFastenerMask(s.Id) != s.FullPostFastenerMask) || (s.HasLatch && A.IsLatchOpen(s.Id)))) loose = true;
 
                 if (work || dust || loose)
                     foreach (SlotInfo s in Copy()) if (s.Category == PartCategory.CasePanel) yield return TakeOut(s.Id);
@@ -519,47 +579,34 @@ namespace Tikiz.BenchAutopilot
                 yield return InstallOpen(PartCategory.None);
                 yield return Settle();
 
-                // 4. Staub
-                var dusty = new List<int>(); A.GetDustKeys(dusty);
-                foreach (int q in dusty)
-                {
-                    Say(T("Staub wird ausgeblasen.", "Blowing out dust."));
-                    for (int i = 0; i < 4 && A.GetDust(q) > 0; i++) { A.RequestBlowDust(q, 255); yield return Pause(0.3f); }
-                }
-                if (A.HasDust) throw new Halt(T("Es liegt noch Staub im PC.", "There is still dust in the PC."));
-                // 5. Deckel
-                foreach (SlotInfo s in Copy())
-                {
-                    if (s.Category != PartCategory.CasePanel) continue;
-                    if (A.GetInstalledPartId(s.Id) == 0)
-                    {
-                        Say(T("Gehäusedeckel drauf.", "Refitting the case panel."));
-                        if (!p.CanInstall(A, s.Id, -1, out string why)) throw new Halt(T("Deckel: ", "Panel: ") + Clear(why));
-                        p.DoInstall(A, s.Id, -1);
-                        int id = s.Id;
-                        yield return Until(() => A.GetInstalledPartId(id) == -1, 3f, T("Der Deckel ging nicht drauf.", "The panel did not go on."));
-                        yield return Pause(p.partTime.Value);
-                    }
-                    yield return Screws(s.Id, FastenerPhase.PostInstall, true);
-                }
+                yield return CloseUp();
                 if (test) yield return Software();
-                string sold = soldCount > 0 ? " " + soldCount + (soldCount == 1 ? T(" Teil", " part") : T(" Teile", " parts")) + T(" verkauft: ", " sold: ") + Money(soldCents) + "." : "";
-                Ok = true;
-                Say((!test ? T("Fertig umgebaut.", "Rebuild done.") : A.ReadyForSale ? T("Fertig, kann in den Verkauf.", "Done, ready for sale.") : T("Umgebaut, aber noch nicht verkaufsbereit: ", "Rebuilt, but not ready for sale yet: ") + Clear(A.SaleReadinessIssue)) + sold);
-                if (test && !A.ReadyForSale) Ok = false;
             }
 
-            // Fenster auf dem Monitor der Werkbank: 1 = Stick, 2 = Stresstest. Je Abschnitt einmal, damit man sie auch zumachen kann.
-            private static readonly FieldInfo MonitorDesktop = AccessTools.Field(typeof(CustomerPcMonitor), "desktop");
-            private static readonly FieldInfo DeskMachine = AccessTools.Field(typeof(CustomerPcDesktop), "machine");
-            private static readonly FieldInfo UsbWindow = AccessTools.Field(typeof(CustomerPcDesktop), "usbWindow");
-            private static readonly FieldInfo LoadWindow = AccessTools.Field(typeof(CustomerPcDesktop), "loadWindow");
-            private static readonly MethodInfo OpenTest = AccessTools.Method(typeof(CustomerPcDesktop), "OpenLoadTest");
-            private int view, viewed;
-            private float viewNext;
+            // Fenster auf dem Monitor der Werkbank: 1 = Stick, 2 = Stresstest, 3 = Virus Remover wird installiert, 4 = Virenscanner. Je Abschnitt einmal, damit man sie auch zumachen kann.
+            protected static readonly FieldInfo MonitorDesktop = AccessTools.Field(typeof(CustomerPcMonitor), "desktop");
+            protected static readonly FieldInfo DeskMachine = AccessTools.Field(typeof(CustomerPcDesktop), "machine");
+            protected static readonly FieldInfo UsbWindow = AccessTools.Field(typeof(CustomerPcDesktop), "usbWindow");
+            protected static readonly FieldInfo InstallWindow = AccessTools.Field(typeof(CustomerPcDesktop), "installerWindow");
+            protected static readonly FieldInfo ScanWindow = AccessTools.Field(typeof(CustomerPcDesktop), "scannerWindow");
+            protected static readonly FieldInfo LoadWindow = AccessTools.Field(typeof(CustomerPcDesktop), "loadWindow");
+            protected static readonly MethodInfo OpenTest = AccessTools.Method(typeof(CustomerPcDesktop), "OpenLoadTest");
+            // Repair: first the stress test, new thermal paste only if the PC does not get through it
+            protected bool pasteLater, pasteFailed;
+
+            private bool BadPaste()
+            {
+                foreach (SlotInfo s in Copy()) if (s.Category == PartCategory.Cpu && A.GetInstalledPartId(s.Id) > 0 && !A.HasGoodPaste(s.Id)) return true;
+                return false;
+            }
+
+            protected int view, viewed;
+            protected float viewNext;
 
             internal void Show()
             {
+                // The game closes all windows while there is no desktop
+                if (viewed != 0 && Host(A) && !A.DesktopReady) viewed = 0;
                 if (view == viewed || Time.unscaledTime < viewNext) return;
                 viewNext = Time.unscaledTime + 0.2f;
                 try
@@ -573,25 +620,27 @@ namespace Tikiz.BenchAutopilot
                     var load = LoadWindow.GetValue(desk) as Michsky.DreamOS.WindowManager;
                     if (usb == null || load == null || !usb.transform.parent.gameObject.activeInHierarchy) return;
                     viewed = view;
-                    if (view == 1) { if (!usb.isOn) usb.OpenWindow(); }
-                    else if (usb.isOn) usb.CloseWindow();
+                    var windows = new[] { usb, InstallWindow.GetValue(desk) as Michsky.DreamOS.WindowManager, ScanWindow.GetValue(desk) as Michsky.DreamOS.WindowManager };
+                    Michsky.DreamOS.WindowManager wanted = view == 1 ? windows[0] : view == 3 ? windows[1] : view == 4 ? windows[2] : null;
+                    foreach (Michsky.DreamOS.WindowManager w in windows) if (w != null && w != wanted && w.isOn) w.CloseWindow();
+                    if (wanted != null && !wanted.isOn) wanted.OpenWindow();
                     if (view == 2 && !load.isOn) OpenTest.Invoke(desk, null);
-                    L.LogInfo("[" + Name + "] Monitor zeigt " + (view == 1 ? "Stick" : view == 2 ? "Stresstest" : "Desktop"));
+                    L.LogInfo("[" + Name + "] Monitor zeigt " + (view == 1 ? "Stick" : view == 2 ? "Stresstest" : view == 3 ? "Installation" : view == 4 ? "Virenscanner" : "Desktop"));
                 }
                 catch (Exception e) { viewed = view; L.LogWarning("Monitor: " + e.Message); }
             }
 
-            private List<SlotInfo> Copy() { return new List<SlotInfo>(A.Slots); }
+            protected List<SlotInfo> Copy() { return new List<SlotInfo>(A.Slots); }
 
-            private bool Near()
+            internal bool Near()
             {
                 NetworkObject o;
                 return A.Runner.TryGetPlayerObject(Me, out o) && o != null && Vector3.Distance(o.transform.position, A.transform.position) < 4.5f;
             }
 
-            private static void Bump(MethodInfo set, PcAssembly a, int now) { set.Invoke(a, new object[] { now + 1 }); }
+            protected static void Bump(MethodInfo set, PcAssembly a, int now) { set.Invoke(a, new object[] { now + 1 }); }
 
-            private IEnumerator Software()
+            protected IEnumerator Software()
             {
                 int usbSlot = -1;
                 if (!(A.HasSystem && (bool)A.LoadTestInstalled))
@@ -604,9 +653,10 @@ namespace Tikiz.BenchAutopilot
                         foreach (PartDefinition d in A.WorkshopLedger.Parts.Parts) if (d is UsbDefinition) { stick = d.partId; break; }
                         Say(T("Werkstattstick rein.", "Plugging in the workshop stick."));
                         if (!p.CanInstall(A, usbSlot, stick, out string why)) throw new Halt(T("Stick: ", "Stick: ") + Clear(why));
+                        yield return Hold();
                         p.DoInstall(A, usbSlot, stick);
                         yield return Until(() => A.GetInstalledPartId(usbSlot) == stick, 3f, T("Der Stick ging nicht rein.", "The stick did not go in."));
-                        yield return Pause(p.partTime.Value);
+                        yield return Pause(PartGap);
                     }
                 }
                 Say(T("PC startet.", "PC is starting."));
@@ -645,12 +695,13 @@ namespace Tikiz.BenchAutopilot
                     Say(T("Werkstattstick ab.", "Removing the workshop stick."));
                     int id = s.Id;
                     if (!A.ValidateRemove(id, Me, out string why)) throw new Halt(T("Stick abziehen: ", "Remove stick: ") + Clear(why));
+                    yield return Hold();
                     A.RequestRemove(id);
                     yield return Until(() => A.GetInstalledPartId(id) == 0, 3f, T("Der Stick ging nicht ab.", "The stick did not come out."));
-                    yield return Pause(p.partTime.Value);
+                    yield return Pause(PartGap);
                 }
                 // 25 Sekunden unter Last
-                if (!A.SaleLoadTested)
+                if (!Tested)
                 {
                     view = 2;
                     yield return Pause(1.5f);
@@ -669,8 +720,17 @@ namespace Tikiz.BenchAutopilot
                     yield return Until(() => !A.LoadTestRunning, 90f, T("Der Stresstest wurde nicht fertig.", "The stress test did not finish."));
                     yield return Pause(0.3f);
                     // Ohne gueltiges Ergebnis wurde der Test unterbrochen, zum Beispiel durch Ausschalten von Hand
-                    if (!A.SaleLoadTested && !On(A) && !A.LastStop.Happened) throw new Halt(T("Stresstest unterbrochen: Der PC wurde ausgeschaltet. Mit ", "Stress test interrupted: the PC was switched off. Press ") + p.KeyName + T(" geht es weiter.", " to continue."));
-                    if (!A.SaleLoadTested && A.LastLoadTest.Passes) throw new Halt(T("Stresstest unterbrochen. Mit ", "Stress test interrupted. Press ") + p.KeyName + T(" geht es weiter.", " to continue."));
+                    if (!Tested && !On(A) && !A.LastStop.Happened) throw new Halt(T("Stresstest unterbrochen: Der PC wurde ausgeschaltet. Mit ", "Stress test interrupted: the PC was switched off. Press ") + p.KeyName + T(" geht es weiter.", " to continue."));
+                    if (!Tested && A.LastLoadTest.Passes) throw new Halt(T("Stresstest unterbrochen. Mit ", "Stress test interrupted. Press ") + p.KeyName + T(" geht es weiter.", " to continue."));
+                    if (!A.LastLoadTest.Passes && pasteLater && BadPaste())
+                    {
+                        Say(T("Stresstest nicht bestanden (Spitze ", "Stress test failed (peak ") + A.LastLoadTest.PeakC + T(" Grad). Die Wärmeleitpaste wird erneuert.", " °C). The thermal paste is being renewed."));
+                        pasteFailed = true;
+                        yield return Pause(3f);
+                        view = 0;
+                        yield return Power(false);
+                        yield break;
+                    }
                     if (!A.LastLoadTest.Passes) throw new Halt(T("Stresstest nicht bestanden (Spitze ", "Stress test failed (peak ") + A.LastLoadTest.PeakC + T(" Grad).", " °C)."));
                     Say(T("Stresstest bestanden (Spitze ", "Stress test passed (peak ") + A.LastLoadTest.PeakC + T(" Grad).", " °C)."));
                     yield return Pause(4f);
@@ -681,7 +741,7 @@ namespace Tikiz.BenchAutopilot
                 yield return Pause(0.5f);
             }
 
-            private static string Symptom(BootSymptom b)
+            protected static string Symptom(BootSymptom b)
             {
                 switch (b)
                 {
