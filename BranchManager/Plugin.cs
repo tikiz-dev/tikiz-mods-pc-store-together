@@ -17,7 +17,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.2")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.3")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -72,6 +72,8 @@ namespace Tikiz.BranchManager
                 h.Patch(AccessTools.Method(typeof(StoreManagementApp), "StaffSignature"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterSignature)));
             }
             catch (Exception e) { L.LogWarning("Employees page not possible: " + e.Message); }
+            InitFigure(h);
+            InitWork(h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Branch Manager ready");
         }
@@ -92,7 +94,7 @@ namespace Tikiz.BranchManager
         {
             string p = FileOf;
             if (p == path) return;
-            path = p; hired = shift = false; paidDay = today = jobs = bought = orders = 0; spent = 0L; last = ""; since = 0f; version++;
+            path = p; hired = shift = false; paidDay = today = jobs = bought = orders = 0; spent = stockSpent = 0L; last = ""; since = 0f; version++;
             asked.Clear(); refused.Clear();
             if (!File.Exists(p)) return;
             try
@@ -104,6 +106,8 @@ namespace Tikiz.BranchManager
                     if (f[0] == "hired") hired = f[1] == "1";
                     else if (f[0] == "shift") shift = f[1] == "1";
                     else if (f[0] == "paid") paidDay = int.Parse(f[1]);
+                    else if (f[0] == "day") today = int.Parse(f[1]);
+                    else if (f[0] == "stock") stockSpent = long.Parse(f[1]);
                 }
             }
             catch (Exception e) { L.LogWarning("File: " + e.Message); }
@@ -116,13 +120,13 @@ namespace Tikiz.BranchManager
             try
             {
                 if (I.path != FileOf || (!I.hired && !File.Exists(I.path))) return;
-                string t = "hired " + (I.hired ? 1 : 0) + "\nshift " + (I.shift ? 1 : 0) + "\npaid " + I.paidDay + "\n";
+                string t = "hired " + (I.hired ? 1 : 0) + "\nshift " + (I.shift ? 1 : 0) + "\npaid " + I.paidDay + "\nday " + I.today + "\nstock " + I.stockSpent + "\n";
                 if (!File.Exists(I.path) || File.ReadAllText(I.path) != t) File.WriteAllText(I.path, t);
             }
             catch (Exception e) { L.LogWarning("File: " + e.Message); }
         }
 
-        private void OnSwitch(bool on) { since = 0f; version++; }
+        private void OnSwitch(bool on) { since = 0f; version++; Stop(); if (!on) Dismiss(); }
 
         // ---------------------------------------------------------------- Money
         // What may be spent right now
@@ -166,13 +170,29 @@ namespace Tikiz.BranchManager
         {
             try
             {
-                if (!Ready) { since = 0f; path = Career == null || !Career.Initialized ? null : path; return; }
+                if (!Ready) { since = 0f; if (Career == null || !Career.Initialized) path = null; if (body != null) { Stop(); Dismiss(); } return; }
                 Load();
                 int day = Career.Clock.Day;
-                if (day != today) { today = day; jobs = bought = orders = 0; spent = 0L; version++; }
-                if (!hired || !shift || !Unlocked) return;
+                if (day != today) { today = day; jobs = bought = orders = 0; spent = stockSpent = 0L; version++; }
+                if (!hired || !shift || !Unlocked) { if (body != null) { Stop(); Dismiss(); } return; }
                 ShopPhase ph = Career.Clock.Phase;
-                if (ph == ShopPhase.DailyReport || (onlyOpen.Value && ph != ShopPhase.Open)) { since = 0f; return; }
+                if (ph == ShopPhase.DailyReport) { since = 0f; if (task.Count > 0) Stop(); return; }
+                bool figure = Figure();
+                if (task.Count > 0) { Step(); return; }
+                // What was started is finished, even after closing time
+                if (onlyOpen.Value && ph != ShopPhase.Open)
+                {
+                    since = 0f;
+                    if (figure && Time.time >= pickNext) { pickNext = Time.time + 1f; if (AnyWork()) Resume(); }
+                    return;
+                }
+                if (Time.time >= pickNext)
+                {
+                    pickNext = Time.time + 1f;
+                    if (Pick()) return;
+                    if (figure && !atDesk) { Begin(ToOffice(), ""); return; }
+                }
+                if (figure && !atDesk) return;
                 since += Time.deltaTime;
                 if (since < Number(pace.Value)) return;
                 since = 0f;
@@ -214,7 +234,7 @@ namespace Tikiz.BranchManager
                 action = shift ? T("Schicht beenden", "End shift") : T("Schicht beginnen", "Start shift");
                 click = delegate { shift = !shift; version++; };
                 long free = Free;
-                state = T("Heute: ", "Today: ") + jobs + T(jobs == 1 ? " Auftrag" : " Aufträge", jobs == 1 ? " job" : " jobs") + ", " + bought + T(bought == 1 ? " Ankauf" : " Ankäufe", bought == 1 ? " purchase" : " purchases") + ", " + orders + T(orders == 1 ? " Bestellung" : " Bestellungen", orders == 1 ? " order" : " orders") + T(", ausgegeben ", ", spent ") + Money(spent) + T(". Darf noch ausgeben: ", ". May still spend: ") + Money(Math.Max(0L, free)) + "." + TradeFull() + (last.Length > 0 ? "\n" + T("Zuletzt: ", "Last: ") + last : "");
+                state = T("Heute: ", "Today: ") + jobs + T(jobs == 1 ? " Auftrag" : " Aufträge", jobs == 1 ? " job" : " jobs") + ", " + bought + T(bought == 1 ? " Ankauf" : " Ankäufe", bought == 1 ? " purchase" : " purchases") + ", " + orders + T(orders == 1 ? " Bestellung" : " Bestellungen", orders == 1 ? " order" : " orders") + T(", ausgegeben ", ", spent ") + Money(spent) + T(". Darf noch ausgeben: ", ". May still spend: ") + Money(Math.Max(0L, free)) + "." + TradeFull() + (doing.Length > 0 ? T(" Gerade: ", " Now: ") + doing + "." : "") + (last.Length > 0 ? "\n" + T("Zuletzt: ", "Last: ") + last : "");
             }
             InfoRow.Invoke(app, new object[] { T("Filialleitung", "Branch manager"), what, action, click, can, state });
         }

@@ -55,7 +55,8 @@ namespace Tikiz.BenchAutopilot
             {
                 try
                 {
-                    Camera cam = Viewer();
+                    Camera eye = Viewer();
+                    Transform cam = p.hand != null ? p.hand : eye != null ? eye.transform : null;
                     if (cam == null || view == null || !view.TryGetAimVolume(key, out Matrix4x4 f, out Bounds b)) return;
                     if (tool == null)
                     {
@@ -74,12 +75,12 @@ namespace Tikiz.BenchAutopilot
                     }
                     // Small sweeps over the part, like a hand would move
                     Vector3 aim = b.center + Vector3.Scale(b.extents, new Vector3(Mathf.Sin(Time.time * 2.3f), Mathf.Sin(Time.time * 3.1f), Mathf.Sin(Time.time * 1.7f)) * 0.55f);
-                    Vector3 target = f.MultiplyPoint3x4(aim), from = cam.transform.position;
+                    Vector3 target = f.MultiplyPoint3x4(aim), from = cam.position;
                     var ray = new Ray(from, (target - from).normalized);
                     Matrix4x4 back = f.inverse;
                     var local = new Ray(back.MultiplyPoint3x4(from), back.MultiplyVector(ray.direction));
                     if (b.IntersectRay(local, out float at)) target = f.MultiplyPoint3x4(local.origin + local.direction * at);
-                    if (jet != null) jet.Spray(cam.transform, ray, target, blowing, strong);
+                    if (jet != null) jet.Spray(cam, ray, target, blowing, strong);
                 }
                 catch (Exception e) { L.LogWarning("Air duster: " + e.Message); }
             }

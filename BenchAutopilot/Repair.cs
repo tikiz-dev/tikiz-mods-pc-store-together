@@ -176,12 +176,17 @@ namespace Tikiz.BenchAutopilot
                 return;
             }
             if (planMissing > 0) { PressOrder(a); return; }
+            StartRepair(a, job);
+            Tell(JobText(job) + T(" läuft. Du kannst weggehen.", " started. You can walk away."));
+        }
+
+        private void StartRepair(PcAssembly a, RepairJob job)
+        {
             startedAt = Time.unscaledTime;
             rebuilds.RemoveAll(x => x.Done && x.A == a);
             var n = new Repair(this, a, job, new List<int>(planParts));
             claims.Remove(a);
             rebuilds.Add(n); StartCoroutine(n.Run());
-            Tell(JobText(job) + T(" läuft. Du kannst weggehen.", " started. You can walk away."));
         }
 
         // The virus games are only drawn while somebody sits at the PC. While the autopilot works and the player stands next to it, the monitor shows them too.
@@ -307,7 +312,7 @@ namespace Tikiz.BenchAutopilot
                 foreach (int id in p.Needs(A, job))
                     if (!A.WorkshopLedger.FreeBuildActive && !AtHand(A, job, id, false, out _)) gaps += (gaps.Length > 0 ? ", " : "") + A.Catalog.GetOrNull(id).displayName;
                 if (gaps.Length > 0) Shared.Needs[jobId] = p.Needs(A, job).ToArray(); else Shared.Needs.Remove(jobId);
-                if (gaps.Length > 0) throw new Halt(T("Fehlt im Werkstattlager: ", "Missing in workshop storage: ") + gaps + ". " + T("Bestellen mit ", "Order with ") + p.KeyName + ".");
+                if (gaps.Length > 0) throw new Halt(T("Fehlt im Werkstattlager: ", "Missing in workshop storage: ") + gaps + "." + (p.KeyName.Length > 0 ? T(" Bestellen mit ", " Order with ") + p.KeyName + "." : ""));
 
                 pasteLater = job.Kind != RepairKind.ThermalPaste && !(job.Kind == RepairKind.Cleaning && job.CleaningPasteFound);
                 // A test that already failed counts, also one the player ran

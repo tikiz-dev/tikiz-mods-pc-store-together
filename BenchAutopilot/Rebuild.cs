@@ -206,6 +206,8 @@ namespace Tikiz.BenchAutopilot
                 var stack = new Stack<IEnumerator>(); stack.Push(Main());
                 while (stack.Count > 0)
                 {
+                    // The branch manager is not at this PC right now
+                    if (!Stop && Host(A) && p.Away != null && p.Away(A)) { yield return null; continue; }
                     object next = null; bool more = false;
                     try
                     {

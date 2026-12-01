@@ -1,0 +1,56 @@
+# Uploads the ZIPs of a release to Nexus Mods as new file versions. Needs the repository secret NEXUSMODS_API_KEY.
+name: Nexus Mods
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v1.3.0.2
+        required: true
+permissions:
+  contents: read
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { mod: BenchAutopilot, name: Tikiz Bench Autopilot, file: 8497995 }
+          - { mod: StockManager, name: Tikiz Stock Manager, file: 8498016 }
+          - { mod: BranchManager, name: Tikiz Branch Manager, file: 8498031 }
+          - { mod: Crate, name: Tikiz Crate, file: 8498040 }
+          - { mod: AutoDay, name: Tikiz Auto Day, file: 8498046 }
+          - { mod: ScrewHelper, name: Tikiz Screw Helper, file: 8498049 }
+          - { mod: RealNames, name: Tikiz Real Names, file: 8498058 }
+          - { mod: QuickSell, name: Tikiz Quick Sell, file: 8498064 }
+          - { mod: RackSigns, name: Tikiz Rack Signs, file: 8498067 }
+          - { mod: SkipIntro, name: Tikiz Skip Intro, file: 8498085 }
+    steps:
+      - name: Get the ZIP from the release
+        id: zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          MOD: ${{ matrix.mod }}
+        run: |
+          gh release download "$TAG" --pattern "Tikiz$MOD-*.zip"
+          f=$(ls Tikiz$MOD-*.zip)
+          v=${f#Tikiz$MOD-}
+          echo "file=$f" >> "$GITHUB_OUTPUT"
+          echo "version=${v%.zip}" >> "$GITHUB_OUTPUT"
+      - name: Upload to Nexus Mods
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ matrix.file }}
+          filename: ${{ steps.zip.outputs.file }}
+          version: ${{ steps.zip.outputs.version }}
+          display_name: ${{ matrix.name }}
+          category: main
+          archive_existing_version: true
+          primary_mod_manager_download: true
+          update_mod_version: true

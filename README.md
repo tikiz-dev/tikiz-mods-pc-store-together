@@ -17,7 +17,7 @@ Ten small, separate BepInEx mods for [PC Store Together](https://store.steampowe
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 
-Version numbers start with the game version they were made for: `1.3.0.2` was made for game version 1.3.0 (Steam build 27037810).
+Version numbers start with the game version they were made for: `1.3.0.3` was made for game version 1.3.0 (Steam build 27037810).
 
 ## Tikiz Bench Autopilot
 - Adds a tile **[3]** to the bar at the bottom of the workbench. One press starts it, another press stops it, the next one continues.
@@ -35,7 +35,8 @@ Version numbers start with the game version they were made for: `1.3.0.2` was ma
 - By default the reorder page needs the game's stock planner upgrade.
 
 ## Tikiz Branch Manager
-- A new employee on the Employees page: $500 once, then $40 per day with work done. No figure in the shop yet.
+- A new employee on the Employees page: $500 once, then $40 per day with work done. Needs no other mod.
+- Walks around in the shop: takes in customer PCs, carries them to the workbench, repairs them step by step, hands them over and takes the money, fetches delivered components. Customers come first, and while a stress test runs she does something else.
 - Accepts repair jobs (every kind can be switched on or off), buys PCs from the Tradeyard with a least profit you set and haggles first, orders the parts your jobs still need, reorders stock.
 - Always leaves a cash buffer, plus rent, wages and loan of the week if you want. Nothing is added to your save.
 
@@ -91,7 +92,7 @@ Zehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was
 
 - **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
 - **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen.
-- **Tikiz Branch Manager:** eine Filialleitung zum Einstellen. Nimmt Aufträge an, kauft PCs an und handelt dabei, bestellt Teile und Ware und lässt immer deinen Geldpuffer übrig. Noch ohne Figur im Laden.
+- **Tikiz Branch Manager:** eine Filialleitung zum Einstellen. Nimmt Aufträge an, kauft PCs an und handelt dabei, bestellt Teile und Ware und lässt immer deinen Geldpuffer übrig. Läuft selbst durch den Laden, nimmt PCs an, repariert sie an der Werkbank und gibt sie heraus.
 - **Tikiz Crate:** Tragekiste für zehn verschiedene Artikel (**T**).
 - **Tikiz Auto Day:** öffnet morgens den Laden, beendet abends den Tag, Plus und Minus ändern das Tempo der Uhr.
 - **Tikiz Screw Helper:** Die erste Schraube machst du, der Rest folgt. **F7** öffnet ein Fenster zum Ausbauen per Haken.

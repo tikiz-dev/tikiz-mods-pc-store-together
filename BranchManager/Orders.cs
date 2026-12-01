@@ -17,7 +17,8 @@ namespace Tikiz.BranchManager
     public sealed partial class Plugin
     {
         private ConfigEntry<bool> orderParts, orderStock, soldOut;
-        private ConfigEntry<string> minCartons;
+        private ConfigEntry<string> minCartons, perDay;
+        private long stockSpent;
         private readonly Dictionary<int, int> reserve = new Dictionary<int, int>();
         private int reserveAll;
         private float stockNext, partsNext;
@@ -27,6 +28,7 @@ namespace Tikiz.BranchManager
             orderParts = Config.Entry("Orders", "Parts", true, "Teile für Aufträge bestellen", "Order parts for jobs");
             orderStock = Config.Entry("Orders", "Stock", true, "Ware für die Regale bestellen", "Order stock for the shelves");
             minCartons = Choice("Orders", "MinCartons", "5", "Ware: erst ab so vielen Kartons", "Stock: only from this many cartons", List("1", "3", "5", "10", "15", "20"));
+            perDay = Choice("Orders", "StockPerDay", "$2500", "Ware: höchstens je Tag", "Stock: at most per day", List("$500", "$1000", "$2500", "$5000", "$10000", "$25000", "$50000", "∞"));
             soldOut = Config.Entry("Orders", "SoldOutAtOnce", true, "Ware: Ausverkauftes sofort bestellen", "Stock: order sold out products at once");
             Stock.ReserveOf = part => reserve.TryGetValue(part, out int n) ? n : reserveAll;
         }
@@ -115,6 +117,7 @@ namespace Tikiz.BranchManager
             var cart = new StoreCart();
             if (!Stock.Collect(d, cart)) return false;
             long free = Free - d.FeeForCartons(Shop.DeliveryCartonCap);
+            if (perDay.Value != "∞") free = Math.Min(free, Cents(perDay.Value) - stockSpent);
             if (free <= 0) return false;
             bool empty = false;
             foreach (Row r in Stock.Rows.Values) if (Stock.Orderable(r) && r.Order > 0 && r.Have <= 0) empty = true;
@@ -123,6 +126,7 @@ namespace Tikiz.BranchManager
             int[] lines = cart.ToPackedLines();
             if (lines.Length > OrderRules.MaxLinesPerOrder) Array.Resize(ref lines, OrderRules.MaxLinesPerOrder);
             if (!Place(d, lines, Free, out long total)) return false;
+            stockSpent += total;
             int boxes = 0;
             foreach (int l in lines) boxes += OrderRules.LineCartons(l);
             Did(T("Ware bestellt: ", "Stock ordered: ") + boxes + (boxes == 1 ? T(" Karton", " carton") : T(" Kartons", " cartons")) + T(" für ", " for ") + Money(total));

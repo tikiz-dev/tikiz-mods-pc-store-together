@@ -25,7 +25,6 @@ namespace Tikiz.BenchAutopilot
         private string tileText = T("Umbauen", "Rebuild");
         private bool tileOn;
         private float tileNext;
-        private float startedAt, orderedAt;
         private PcAssembly tileFor;
         private static readonly FieldInfo TileWords = AccessTools.Field(typeof(WorkshopActionTile), "Words");
         private static readonly MethodInfo TileRefresh = AccessTools.Method(typeof(WorkshopActionTile), "RefreshWords");
@@ -132,16 +131,13 @@ namespace Tikiz.BenchAutopilot
                 return;
             }
             planNext = 0f; Look(a);
+            if (Shared.Busy.Contains(a)) { Tell(T("Daran arbeitet gerade die Filialleitung.", "The branch manager is working on this PC.")); return; }
             if (IsRepair(a)) { PressRepair(a); return; }
             if (planMissing > 0 && planReason.Length == 0) { PressOrder(a); return; }
             if (planBlock.Length > 0) { Tell(planBlock); return; }
             if (planOpen == 0 && a.ReadyForSale) { Tell(T("Der PC ist schon fertig umgebaut und kann in den Verkauf.", "This PC is already finished and ready for sale.")); return; }
-            startedAt = Time.unscaledTime;
             bool goOn = planInside > 0;
-            rebuilds.RemoveAll(x => x.Done && x.A == a);
-            var n = new Rebuild(this, a, planName.Value, new System.Collections.Generic.List<int>(planParts), planTest.Value);
-            claims.Remove(a);
-            rebuilds.Add(n); StartCoroutine(n.Run());
+            StartRebuild(a);
             Tell(goOn ? T("Umbau auf ", "Rebuild to ") + planName.Value + T(" geht weiter. Du kannst weggehen.", " continues. You can walk away.") : T("Umbau auf ", "Rebuild to ") + planName.Value + T(" läuft. Du kannst weggehen.", " started. You can walk away."));
         }
 

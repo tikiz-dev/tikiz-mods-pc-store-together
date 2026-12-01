@@ -9,7 +9,9 @@ $refs = @(Get-ChildItem "$Game\PC Store Simulator Together_Data\Managed\*.dll") 
 foreach ($mod in 'BenchAutopilot', 'ScrewHelper', 'QuickSell', 'SkipIntro', 'Crate', 'RealNames', 'StockManager', 'RackSigns', 'AutoDay', 'BranchManager') {
     $rsp = Join-Path $out "$mod.rsp"
     $lines = @('-nologo', '-target:library', '-nostdlib+', '-langversion:9', '-optimize+', '-deterministic+', '-debug-', "-out:`"$out\Tikiz$mod.dll`"")
-    $lines += Get-ChildItem "$root\common\*.cs", "$root\$mod\*.cs" | ForEach-Object { "`"$($_.FullName)`"" }
+    $sources = @("$root\common\*.cs", "$root\$mod\*.cs")
+    if ($mod -eq 'BranchManager') { $sources += 'Rebuild', 'Repair', 'Pace', 'Dust', 'Ordering', 'Notify', 'Start' | ForEach-Object { "$root\BenchAutopilot\$_.cs" } }
+    $lines += Get-ChildItem $sources | ForEach-Object { "`"$($_.FullName)`"" }
     $lines += $refs | ForEach-Object { "-r:`"$($_.FullName)`"" }
     [IO.File]::WriteAllText($rsp, ($lines -join "`r`n"))
     & dotnet exec $csc -noconfig "@$rsp"
