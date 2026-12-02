@@ -1,6 +1,7 @@
 // Starting a rebuild or a repair. Used by the tile of the bench autopilot and, in its own DLL, by the branch manager.
 using System.Collections.Generic;
 using PcStore.Bench;
+using PcStore.Parts;
 using PcStore.Shop;
 using UnityEngine;
 using Tikiz.Common;
@@ -50,7 +51,43 @@ namespace Tikiz.BenchAutopilot
             return "run";
         }
 
+        // How many of these the PCs in work still take from the storage
+        internal int Taken(int part) { return Promised(part, null); }
+
+        // What would have to be ordered for this PC, with everything on the way taken off
+        internal Dictionary<int, int> Gaps(PcAssembly a)
+        {
+            var l = new Dictionary<int, int>();
+            planNext = 0f; Look(a);
+            if (planReason.Length == 0) for (int i = 0; i < orderIds.Count; i++) { l.TryGetValue(orderIds[i], out int n); l[orderIds[i]] = n + orderCounts[i]; }
+            return l;
+        }
+
+        // Parts this PC waits for that are not in the storage yet, no matter whether they lie somewhere or are on the way
+        internal void Short(PcAssembly a, HashSet<int> into)
+        {
+            planNext = 0f; Look(a);
+            if (planReason.Length > 0 || planMissing == 0) return;
+            foreach (int id in planParts)
+                if (Times(planParts, id) - Inside(a, id) > a.WorkshopLedger.AvailablePartCount(id, PartCondition.New, a.RepairJobId)) into.Add(id);
+        }
+
+        // Parts that are already in, of how many
+        internal string Progress(PcAssembly a)
+        {
+            Rebuild r = Running(a);
+            if (r == null || r.Want.Count == 0 || a.LoadTestRunning) return "";
+            int n = 0;
+            foreach (int id in new HashSet<int>(r.Want)) n += System.Math.Min(Times(r.Want, id), Inside(a, id));
+            return n + "/" + r.Want.Count;
+        }
+
         internal bool Works(PcAssembly a) { return Running(a) != null; }
+
+        internal bool SellsBroken { get { return sellBroken.Value; } }
+
+        // The PC is on: what happens now happens on the monitor
+        internal bool AtScreen(PcAssembly a) { return Running(a) != null && ((bool)a.IsPoweredOn || (bool)a.PowerSwitchOn); }
 
         internal string Doing(PcAssembly a) { Rebuild r = Running(a); return r != null ? r.Text : ""; }
 

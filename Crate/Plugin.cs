@@ -30,7 +30,7 @@ namespace Tikiz.Crate
     // While the crate is selected, one of its items is in the hand, so shelving, dropping and all hints are the game's own.
     // These slots are never written to the save: there the items are ordinary packages next to the player.
     // Without this mod they simply lie on the floor after loading, nothing is lost.
-    [BepInPlugin("tikiz.crate", "Tikiz Crate", "1.3.0.3")]
+    [BepInPlugin("tikiz.crate", "Tikiz Crate", "1.3.0.4")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const int First = 10, Size = 10;
@@ -63,8 +63,8 @@ namespace Tikiz.Crate
         private void Awake()
         {
             I = this; L = Logger;
-            key = Config.Entry("Crate", "Key", Key.T, "Kiste auswählen, nochmal: Inhalt öffnen", "Select the crate, again: open its contents");
-            pay = Config.Entry("Crate", "MustBuy", true, "Kiste einmalig in den Ladenverbesserungen kaufen", "Buy the crate once in the store improvements");
+            key = Config.Entry("Crate", "Key", Key.T, "Taste", "Key", help: "Einmal wählt die Kiste aus, noch einmal öffnet sie.|Once selects the crate, again opens it.");
+            pay = Config.Entry("Crate", "MustBuy", true, "Kiste bekommen", "Getting the crate", help: "Kaufen in den Ladenverbesserungen, oder sofort da.|Buy it in the store improvements, or have it at once.", names: "True=Einmalig kaufen/Buy it once;False=Geschenkt/For free");
             price = Config.Bind("Crate", "Price", 500, new ConfigDescription("Price of the crate in dollars.", null, "hidden"));
             var h = new Harmony("tikiz.crate");
             try

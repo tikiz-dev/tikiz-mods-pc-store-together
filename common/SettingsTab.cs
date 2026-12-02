@@ -109,6 +109,45 @@ namespace Tikiz.Common
 
         private static bool Shown(ConfigEntryBase e) { return Tag(e, "hidden") == null; }
 
+        // One of the two halves of "German|English"
+        private static string Half(string t, char sep) { if (t == null) return null; int i = t.IndexOf(sep); return i < 0 ? t : T(t.Substring(0, i), t.Substring(i + 1)); }
+
+        private static string Help(ConfigEntryBase e) { return Half(Tag(e, "help:"), '|'); }
+
+        private static string Group(ConfigEntryBase e) { return Tag(e, "group:") ?? ""; }
+
+        private static string GroupName(string g) { return Half(g.Substring(g.IndexOf('|') + 1), '|'); }
+
+        // Only options that have an effect right now
+        private static bool Useful(PluginInfo m, ConfigEntryBase e)
+        {
+            string need = Tag(e, "needs:");
+            if (need == null) return true;
+            bool want = !need.StartsWith("!");
+            foreach (ConfigDefinition d in m.Instance.Config.Keys)
+                if (d.Key == need.TrimStart('!') && m.Instance.Config[d].BoxedValue is bool b) return b == want;
+            return true;
+        }
+
+        private static bool HasDependents(PluginInfo m, ConfigEntryBase e)
+        {
+            foreach (ConfigDefinition d in m.Instance.Config.Keys)
+            {
+                string need = Tag(m.Instance.Config[d], "needs:");
+                if (need != null && need.TrimStart('!') == e.Definition.Key) return true;
+            }
+            return false;
+        }
+
+        // Every stretch of the list with its height, in the order it is drawn
+        private static List<string> Groups(List<ConfigEntryBase> l)
+        {
+            var g = new List<string>();
+            foreach (ConfigEntryBase e in l) if (!g.Contains(Group(e))) g.Add(Group(e));
+            g.Sort(string.CompareOrdinal);
+            return g;
+        }
+
         private static string Name(ConfigEntryBase e) { return T(Tag(e, "de:"), Tag(e, "en:")) ?? e.Definition.Key; }
 
         private static List<PluginInfo> Mods()
@@ -124,41 +163,147 @@ namespace Tikiz.Common
             return (TMP_Text)Text.Invoke(null, new object[] { parent, name, value, size, x, y, w, h, bold, (Color?)c });
         }
 
-        private static readonly HashSet<string> unfolded = new HashSet<string>();
         private static string notice = "", noticeFor = "";
+        private static readonly Color Line = new Color32(220, 221, 217, 255), Pale = new Color32(218, 210, 236, 255);
+
+        // Where we are: mod, or mod/group, or report
+        private static string here = "";
+
+        private const float NavW = 288f, PageX = 312f, PageW = 712f;
+
+        private static string About(string guid)
+        {
+            switch (guid)
+            {
+                case "tikiz.autoday": return T("Öffnet morgens, beendet abends, stellt das Tempo der Uhr.", "Opens in the morning, ends the day, sets the pace of the clock.");
+                case "tikiz.benchautopilot": return T("Baut und repariert PCs auf Tastendruck.", "Builds and repairs PCs with one key press.");
+                case "tikiz.branchmanager": return T("Eine Filialleitung, die den Laden für dich führt.", "A branch manager who runs the shop for you.");
+                case "tikiz.crate": return T("Eine Tragekiste für zehn verschiedene Artikel.", "A carry crate for ten different items.");
+                case "tikiz.quicksell": return T("Alle defekten oder gebrauchten Teile auf einmal verkaufen.", "Sell all broken or used parts at once.");
+                case "tikiz.racksigns": return T("Eigene Schilder über den PC-Regalen.", "Your own signs above the PC storage shelves.");
+                case "tikiz.realnames": return T("Echte Marken- und Produktnamen.", "Real brand and product names.");
+                case "tikiz.screwhelper": return T("Schrauben und Ausbauen mit weniger Klicks.", "Screwing and removing with fewer clicks.");
+                case "tikiz.skipintro": return T("Überspringt die Logos beim Start.", "Skips the logos at the start.");
+                case "tikiz.stockmanager": return T("Neue App am Laden-PC für Bestand und Preise.", "A new app on the shop computer for stock and prices.");
+                default: return "";
+            }
+        }
+
+        private static string Short(PluginInfo m) { return m.Metadata.Name.StartsWith("Tikiz ") ? m.Metadata.Name.Substring(6) : m.Metadata.Name; }
 
         private static List<ConfigEntryBase> Options(PluginInfo m)
         {
+            var all = new List<ConfigEntryBase>();
+            foreach (ConfigDefinition d in m.Instance.Config.Keys) if (Shown(m.Instance.Config[d])) all.Add(m.Instance.Config[d]);
+            all.RemoveAll(e => !Useful(m, e));
+            // What depends on a switch stands right below it
             var l = new List<ConfigEntryBase>();
-            foreach (ConfigDefinition d in m.Instance.Config.Keys) if (Shown(m.Instance.Config[d])) l.Add(m.Instance.Config[d]);
+            foreach (ConfigEntryBase e in all)
+            {
+                string need = Tag(e, "needs:");
+                if (need != null && all.Exists(x => x.Definition.Key == need.TrimStart('!'))) continue;
+                l.Add(e);
+                foreach (ConfigEntryBase c in all) { string n = Tag(c, "needs:"); if (n != null && n.TrimStart('!') == e.Definition.Key) l.Add(c); }
+            }
             return l;
         }
 
-        private static bool Unfolded(PluginInfo m) { return unfolded.Contains(m.Metadata.GUID) && Switch.IsOn(m.Instance); }
+        private static void Go(SettingsPanel owner, string where, string focus) { here = where; noticeFor = ""; Focus.SetValue(owner, focus); Rebuild.Invoke(owner, null); }
 
-        // One line per mod. The options only show when it is unfolded, and a mod that is off cannot be unfolded.
-        private static void Header(SettingsPanel owner, RectTransform area, PluginInfo m, float y, bool hasOptions)
+        // One line on the left
+        private static void Nav(SettingsPanel owner, RectTransform parent, string id, string text, float y, float h, float indent, int size, bool on, bool faint, Action click)
         {
-            string id = m.Metadata.GUID;
-            bool on = Switch.IsOn(m.Instance), open = Unfolded(m);
-            RectTransform row = SettingsPanel.Rect(area, id + " mod row", 0f, y, 1032f, 76f);
-            Face.Invoke(null, new object[] { row, on ? Color.white : Well, false });
-            Put(row, id + " name", m.Metadata.Name.StartsWith("Tikiz ") ? m.Metadata.Name.Substring(6) : m.Metadata.Name, 24, 24f, 4f, 440f, 68f, true, on ? Ink : Muted);
-            Put(row, id + " version", noticeFor == id ? notice : m.Metadata.Version.ToString(), noticeFor == id ? 18 : 19, 480f, 4f, 250f, 68f, false, Muted);
-            if (on && hasOptions)
+            var b = (Button)Press.Invoke(null, new object[] { parent, id + " nav", text, indent, y, NavW - indent, h, click });
+            Style.Invoke(null, new object[] { b, on ? Lavender : indent > 0f ? new Color(1f, 1f, 1f, 0f) : Color.white, on ? Pale : Lavender, faint ? Muted : Ink });
+            TMP_Text t = b.GetComponentInChildren<TMP_Text>();
+            t.alignment = TextAlignmentOptions.MidlineLeft;
+            t.enableAutoSizing = true; t.fontSize = t.fontSizeMax = size; t.fontSizeMin = size - 4;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.rectTransform.anchoredPosition = new Vector2(14f, 0f);
+            t.rectTransform.sizeDelta = new Vector2(NavW - indent - 24f, h);
+        }
+
+        private static void Draw(SettingsPanel owner)
+        {
+            List<PluginInfo> mods = Mods();
+            var root = (RectTransform)Content.GetValue(owner);
+            PluginInfo sel = null;
+            foreach (PluginInfo m in mods) if (here == m.Metadata.GUID || here.StartsWith(m.Metadata.GUID + "/")) sel = m;
+            if (sel == null && here != "report" && mods.Count > 0) { sel = mods[0]; here = sel.Metadata.GUID; }
+            string group = "";
+            if (sel != null && Switch.IsOn(sel.Instance))
             {
-                Action fold = delegate { noticeFor = ""; if (!unfolded.Remove(id)) unfolded.Add(id); Focus.SetValue(owner, id + " fold"); Rebuild.Invoke(owner, null); };
-                var f = (Button)Press.Invoke(null, new object[] { row, id + " fold", "", 952f, 10f, 64f, 56f, fold });
-                // Arrow down: unfold, arrow up: fold
-                for (int i = 0; i < 2; i++)
+                List<string> g = Groups(Options(sel));
+                if (here.Length > sel.Metadata.GUID.Length) group = here.Substring(sel.Metadata.GUID.Length + 1);
+                if (!g.Contains(group)) group = g.Count > 0 ? g[0] : "";
+            }
+
+            // Left: the mods, and the parts of the one that is chosen
+            int groups = sel != null && Switch.IsOn(sel.Instance) ? Groups(Options(sel)).FindAll(x => x.Length > 0).Count : 0;
+            float modH = Mathf.Min(44f, (600f - groups * 30f - (mods.Count + 1) * 4f) / (mods.Count + 1));
+            float y = 0f;
+            foreach (PluginInfo m in mods)
+            {
+                string id = m.Metadata.GUID;
+                bool on = Switch.IsOn(m.Instance);
+                Nav(owner, root, id, Short(m) + (on ? "" : T("  (aus)", "  (off)")), y, modH, 0f, 20, m == sel && groups == 0, !on, delegate { Go(owner, id, id + " nav"); });
+                y += modH + 4f;
+                if (m != sel || groups == 0) continue;
+                foreach (string g in Groups(Options(m)))
                 {
-                    RectTransform bar = SettingsPanel.Rect(f.transform, "Arrow", 32f + (i == 0 ? -5f : 5f), 28f, 16f, 3f);
-                    bar.pivot = new Vector2(0.5f, 0.5f);
-                    bar.localRotation = Quaternion.Euler(0f, 0f, (i == 0 ? -45f : 45f) * (open ? -1f : 1f));
-                    Image line = bar.gameObject.AddComponent<Image>();
-                    line.color = Ink; line.raycastTarget = false;
+                    string to = id + "/" + g;
+                    Nav(owner, root, to, GroupName(g), y - 2f, 28f, 20f, 17, g == group, false, delegate { Go(owner, to, to + " nav"); });
+                    y += 30f;
                 }
             }
+            Nav(owner, root, "report", T("Problem melden", "Report a problem"), y, modH, 0f, 20, here == "report", false, delegate { Go(owner, "report", "report nav"); });
+
+            // Right: one card
+            var rows = new List<ConfigEntryBase>();
+            if (sel != null && Switch.IsOn(sel.Instance)) foreach (ConfigEntryBase e in Options(sel)) if (Group(e) == group) rows.Add(e);
+            float high = 84f + 16f;
+            foreach (ConfigEntryBase e in rows) high += RowHeight(e);
+            var area = (RectTransform)Scroll.Invoke(owner, new object[] { root, "Tikiz page", 0f, 600f, high });
+            var view = (RectTransform)area.parent;
+            var outer = (RectTransform)view.parent;
+            outer.anchoredPosition = new Vector2(PageX, 0f); outer.sizeDelta = new Vector2(744f, 600f);
+            view.sizeDelta = new Vector2(PageW + 8f, 600f); area.sizeDelta = new Vector2(PageW + 8f, area.sizeDelta.y);
+            var bar = (RectTransform)outer.Find("Scrollbar");
+            if (bar != null) { bar.anchoredPosition = new Vector2(732f, 0f); if (high <= 600f) { outer.GetComponent<ScrollRect>().verticalScrollbar = null; bar.gameObject.SetActive(false); } }
+            if (sel == null) { Problem(area, mods); return; }
+
+            Title(owner, area, sel, GroupName(group));
+            if (rows.Count == 0)
+            {
+                Put(area, "Tikiz none", Switch.IsOn(sel.Instance) ? T("Hier gibt es nichts einzustellen.", "There is nothing to set here.") : T("Diese Mod ist aus.", "This mod is off."), 20, 0f, 92f, PageW, 40f, false, Muted);
+                return;
+            }
+            float total = 16f;
+            foreach (ConfigEntryBase e in rows) total += RowHeight(e);
+            RectTransform card = SettingsPanel.Rect(area, "Tikiz card", 0f, 84f, PageW, total);
+            Face.Invoke(null, new object[] { card, Color.white, false });
+            float at = 8f;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                bool child = Tag(rows[i], "needs:") != null;
+                if (i > 0 && !child) Bar(card, 20f, at, PageW - 40f, 1f, Line);
+                Row(owner, card, sel, sel.Metadata.GUID + "." + rows[i].Definition.Key, rows[i], at, child);
+                at += RowHeight(rows[i]);
+            }
+        }
+
+        private static void Bar(Transform parent, float x, float y, float w, float h, Color c)
+        {
+            Image i = SettingsPanel.Rect(parent, "Line", x, y, w, h).gameObject.AddComponent<Image>();
+            i.color = c; i.raycastTarget = false;
+        }
+
+        private static void Title(SettingsPanel owner, RectTransform area, PluginInfo m, string group)
+        {
+            string id = m.Metadata.GUID;
+            bool on = Switch.IsOn(m.Instance);
+            Put(area, id + " name", Short(m) + (group.Length > 0 && on ? ": " + group : ""), 26, 0f, 0f, 590f, 40f, true, Ink);
+            Put(area, id + " about", noticeFor == id ? notice : About(id) + "  " + T("Version ", "Version ") + m.Metadata.Version, 17, 0f, 40f, 590f, 30f, false, Muted);
             Action flip = delegate
             {
                 noticeFor = "";
@@ -168,54 +313,60 @@ namespace Tikiz.Common
                 Focus.SetValue(owner, id + " switch");
                 Rebuild.Invoke(owner, null);
             };
-            var b = (Button)Press.Invoke(null, new object[] { row, id + " switch", on ? T("An", "On") : T("Aus", "Off"), 752f, 10f, 176f, 56f, flip });
-            if (on) Style.Invoke(null, new object[] { b, Lavender, (Color)new Color32(218, 210, 236, 255), Ink });
+            Toggle(area, id + " switch", PageW - 84f, 16f, () => Switch.IsOn(m.Instance), flip);
         }
 
-        private static void Draw(SettingsPanel owner)
+        // Two states, drawn as a slider
+        private static void Toggle(Transform parent, string name, float x, float y, Func<bool> state, Action flip)
         {
-            float height = 96f;
-            List<PluginInfo> mods = Mods();
-            foreach (PluginInfo m in mods) { height += 84f; if (Unfolded(m)) height += Options(m).Count * 84f + 12f; }
-            var area = (RectTransform)Scroll.Invoke(owner, new object[] { Content.GetValue(owner), "Tikiz mods", 0f, 600f, height });
-            float y = 0f;
-            foreach (PluginInfo m in mods)
+            Button b = null; RectTransform knob = null;
+            Action paint = delegate
             {
-                List<ConfigEntryBase> options = Options(m);
-                Header(owner, area, m, y, options.Count > 0);
-                y += 84f;
-                if (!Unfolded(m)) continue;
-                foreach (ConfigEntryBase e in options)
-                {
-                    Row(owner, area, m.Metadata.GUID + "." + e.Definition.Key, e, y);
-                    y += 84f;
-                }
-                y += 12f;
-            }
-            Problem(area, y + 12f, mods);
-        }
-
-        // "Report a problem": only writes a file and opens the page, the player sends it
-        private static void Problem(RectTransform area, float y, List<PluginInfo> mods)
-        {
-            RectTransform row = SettingsPanel.Rect(area, "tikiz report row", 0f, y, 1032f, 76f);
-            Face.Invoke(null, new object[] { row, Color.white, false });
-            TMP_Text text = Put(row, "tikiz report label", T("Problem melden: schreibt einen Bericht, gesendet wird nichts von selbst.", "Report a problem: writes a report, nothing is sent by itself."), 21, 20f, 4f, 448f, 68f, false, Ink);
-            Action write = delegate
-            {
-                try { string path = Report.Write(mods); text.text = T("Gespeichert: ", "Saved: ") + System.IO.Path.GetFileName(path); Report.Show(path); }
-                catch (Exception e) { text.text = e.Message; log.LogWarning("Report: " + e); }
+                bool v = state();
+                Style.Invoke(null, new object[] { b, (Color)(v ? new Color32(150, 132, 198, 255) : new Color32(203, 204, 200, 255)), (Color)(v ? new Color32(168, 152, 212, 255) : new Color32(186, 187, 183, 255)), Ink });
+                if (knob != null) knob.anchoredPosition = new Vector2(v ? 40f : 4f, -4f);
             };
-            Action page = delegate { Application.OpenURL(Report.IssueUrl); };
-            Press.Invoke(null, new object[] { row, "tikiz report write", T("Bericht erstellen", "Create report"), 484f, 8f, 264f, 56f, write });
-            Press.Invoke(null, new object[] { row, "tikiz report page", T("Meldeseite öffnen", "Open report page"), 756f, 8f, 264f, 56f, page });
+            Action click = delegate { flip(); if (b != null) paint(); };
+            b = (Button)Press.Invoke(null, new object[] { parent, name, "", x, y, 72f, 36f, click });
+            knob = SettingsPanel.Rect(b.transform, "Knob", 4f, 4f, 28f, 28f);
+            Face.Invoke(null, new object[] { knob, Color.white, false });
+            paint();
         }
 
-        private static void Row(SettingsPanel owner, RectTransform area, string id, ConfigEntryBase e, float y)
+        private static bool Wide(ConfigEntryBase e) { return !(e.BoxedValue is bool) || Tag(e, "names:") != null; }
+
+        private static int HelpLines(ConfigEntryBase e)
         {
-            RectTransform row = SettingsPanel.Rect(area, id + " row", 0f, y, 1032f, 76f);
-            Face.Invoke(null, new object[] { row, Color.white, false });
-            Put(row, id + " label", Name(e), 22, 60f, 4f, 408f, 68f, false, Ink);
+            string h = Help(e);
+            if (h == null) return 0;
+            float w = (Wide(e) ? 372f : 580f) - (Tag(e, "needs:") != null ? 24f : 0f);
+            return Mathf.Clamp(Mathf.CeilToInt(h.Length * 7.4f / w), 1, 3);
+        }
+
+        private static float RowHeight(ConfigEntryBase e) { int n = HelpLines(e); return n == 0 ? 44f : 46f + n * 19f; }
+
+        private static void Row(SettingsPanel owner, RectTransform card, PluginInfo m, string id, ConfigEntryBase e, float y, bool child)
+        {
+            float high = RowHeight(e), x = child ? 44f : 20f;
+            int lines = HelpLines(e);
+            RectTransform row = SettingsPanel.Rect(card, id + " row", 0f, y, PageW, high);
+            if (child) Bar(row, 24f, 6f, 3f, high - 12f, Lavender);
+            float w = (Wide(e) ? 372f : 580f) - (child ? 24f : 0f);
+            Put(row, id + " label", Name(e), 20, x, lines > 0 ? 8f : 2f, w, lines > 0 ? 28f : 40f, true, Ink).textWrappingMode = TextWrappingModes.NoWrap;
+            if (lines > 0)
+            {
+                TMP_Text t = Put(row, id + " help", Help(e), 15, x, 36f, w, lines * 19f + 2f, false, Muted);
+                t.alignment = TextAlignmentOptions.TopLeft; t.textWrappingMode = TextWrappingModes.Normal;
+                t.fontSizeMin = 12f;
+            }
+            float mid = high / 2f;
+            Action after = delegate { if (HasDependents(m, e)) Rebuild.Invoke(owner, null); };
+            if (!Wide(e))
+            {
+                Toggle(row, id + " switch", PageW - 92f, mid - 18f, () => (bool)e.BoxedValue, delegate { Change(e, 1); after(); });
+                return;
+            }
+            float left = PageW - 20f - 292f;
             if (e.SettingType == typeof(Key))
             {
                 Action press = delegate
@@ -225,21 +376,55 @@ namespace Tikiz.Common
                     Caption.SetValue(owner, Name(e)); CaptionPad.SetValue(owner, false);
                     Capture.Invoke(owner, null);
                 };
-                Press.Invoke(null, new object[] { row, id + " key", Game.KeyText((Key)e.BoxedValue), 552f, 8f, 464f, 56f, press });
+                Press.Invoke(null, new object[] { row, id + " key", Game.KeyText((Key)e.BoxedValue), left + 44f, mid - 18f, 204f, 36f, press });
                 return;
             }
-            RectTransform well = SettingsPanel.Rect(row, "Value well", 544f, 10f, 400f, 56f);
+            RectTransform well = SettingsPanel.Rect(row, "Value well", left + 40f, mid - 18f, 212f, 36f);
             Face.Invoke(null, new object[] { well, Well, false });
-            TMP_Text value = Put(row, id + " value", Show(e), 23, 552f, 4f, 384f, 68f, true, Ink);
-            value.alignment = TextAlignmentOptions.Center;
-            Action less = delegate { Change(e, -1); if (value != null) value.text = Show(e); };
-            Action more = delegate { Change(e, 1); if (value != null) value.text = Show(e); };
-            Arrow.Invoke(null, new object[] { row, "Previous " + id, 476f, -1, less });
-            Arrow.Invoke(null, new object[] { row, "Next " + id, 952f, 1, more });
+            TMP_Text value = Put(row, id + " value", Show(e), 18, left + 44f, mid - 18f, 204f, 36f, true, Ink);
+            value.alignment = TextAlignmentOptions.Center; value.textWrappingMode = TextWrappingModes.NoWrap; value.fontSizeMin = 12f;
+            Action less = delegate { Change(e, -1); if (value != null) value.text = Show(e); after(); };
+            Action more = delegate { Change(e, 1); if (value != null) value.text = Show(e); after(); };
+            Step(row, "Previous " + id, left, mid - 18f, -1, less);
+            Step(row, "Next " + id, left + 256f, mid - 18f, 1, more);
+        }
+
+        private static void Step(Transform parent, string name, float x, float y, int direction, Action act)
+        {
+            var b = (Button)Press.Invoke(null, new object[] { parent, name, "", x, y, 36f, 36f, act });
+            Chevron.Invoke(null, new object[] { b.transform, "Chevron", 18f, 18f, direction, Ink });
+        }
+
+        // "Report a problem": only writes a file and opens the page, the player sends it
+        private static void Problem(RectTransform area, List<PluginInfo> mods)
+        {
+            Put(area, "tikiz report title", T("Problem melden", "Report a problem"), 26, 0f, 0f, PageW, 40f, true, Ink);
+            TMP_Text text = Put(area, "tikiz report label", T("Schreibt einen Bericht mit Versionen, Einstellungen und Protokoll. Gesendet wird nichts von selbst. Den Bericht hängst du an deine Meldung.", "Writes a report with versions, settings and log. Nothing is sent by itself. Attach the report to your message."), 18, 0f, 44f, PageW, 60f, false, Muted);
+            text.alignment = TextAlignmentOptions.TopLeft; text.textWrappingMode = TextWrappingModes.Normal;
+            Action write = delegate
+            {
+                try { string path = Report.Write(mods); text.text = T("Gespeichert: ", "Saved: ") + System.IO.Path.GetFileName(path); Report.Show(path); }
+                catch (Exception e) { text.text = e.Message; log.LogWarning("Report: " + e); }
+            };
+            Action page = delegate { Application.OpenURL(Report.IssueUrl); };
+            Press.Invoke(null, new object[] { area, "tikiz report write", T("Bericht erstellen", "Create report"), 0f, 116f, 300f, 52f, write });
+            Press.Invoke(null, new object[] { area, "tikiz report page", T("Meldeseite öffnen", "Open report page"), 316f, 116f, 300f, 52f, page });
         }
 
         private static string Show(ConfigEntryBase e)
         {
+            string all = Tag(e, "names:");
+            if (all != null)
+            {
+                string now = Convert.ToString(e.BoxedValue), any = null;
+                foreach (string one in all.Split(';'))
+                {
+                    int i = one.IndexOf('=');
+                    if (one.Substring(0, i) == now) return Half(one.Substring(i + 1), '/');
+                    if (one.Substring(0, i) == "*") any = Half(one.Substring(i + 1), '/').Replace("#", now);
+                }
+                if (any != null) return any;
+            }
             if (e.BoxedValue is bool b) return b ? T("An", "On") : T("Aus", "Off");
             if (e.BoxedValue is float f) return f.ToString("0.00", PcStore.Localization.Loc.Culture) + " s";
             string t = Convert.ToString(e.BoxedValue);

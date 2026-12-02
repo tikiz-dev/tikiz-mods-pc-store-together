@@ -32,7 +32,7 @@ namespace Tikiz.BranchManager
 
         private void InitFigure(Harmony h)
         {
-            woman = Config.Entry("Figure", "Woman", true, "Figur: Frau (aus: Mann)", "Figure: woman (off: man)");
+            woman = Config.Entry("Figure", "Woman", true, "Figur", "Figure", group: "1|Allgemein|General", help: "Welche Figur im Laden herumläuft.|Which figure walks around in the shop.", names: "True=Frau/Woman;False=Mann/Man");
             woman.SettingChanged += delegate { Dismiss(); };
             try
             {
@@ -47,14 +47,75 @@ namespace Tikiz.BranchManager
 
         private bool canCarry;
 
-        private static bool BeforeRender(CarriedObject __instance) { return I == null || I.load != __instance; }
+        // More small parts on top of the first one
+        private readonly System.Collections.Generic.List<StockBoxMobility> stack = new System.Collections.Generic.List<StockBoxMobility>();
+
+        private static bool BeforeRender(CarriedObject __instance) { return I == null || (I.load != __instance && !(__instance is StockBoxMobility s && I.stack.Contains(s))); }
+
+        private static readonly MethodInfo Visuals = AccessTools.Method(typeof(CarriedObject), "SetInventoryVisuals");
+        private bool crating;
+        private GameObject crate;
+        private CarryPose cratePose;
+
+        private static void Hide(CarriedObject o, bool hidden) { try { if (o != null && o.Object != null && o.Object.IsValid) Visuals.Invoke(o, new object[] { hidden }); } catch (Exception) { } }
+
+        // Several small parts are in a crate, that is one of the game's own cartons with the flaps shut. It belongs to her and is never thrown away.
+        private void Crate()
+        {
+            if (!crating) { if (crate != null && crate.activeSelf) crate.SetActive(false); return; }
+            if (crate == null)
+            {
+                PcStore.Parts.StockBoxDefinition best = null;
+                float want = float.MaxValue;
+                StockBoxSpawner spawner = SceneLookup.First<StockBoxSpawner>();
+                if (spawner != null && spawner.BoxCatalog != null)
+                    foreach (PcStore.Parts.StockBoxDefinition d in spawner.BoxCatalog.Boxes)
+                    {
+                        if (d == null || d.artPrefab == null || d.flatPackOnly) continue;
+                        float off = Mathf.Abs(d.colliderSize.x * d.colliderSize.y * d.colliderSize.z - 0.05f);
+                        if (off < want) { want = off; best = d; }
+                    }
+                if (best == null) { crating = false; return; }
+                crate = Instantiate(best.artPrefab, body.transform);
+                crate.name = "Tikiz crate";
+                foreach (Collider c in crate.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                foreach (Transform t in crate.GetComponentsInChildren<Transform>(true))
+                    if (best.flaps != null) foreach (PcStore.Parts.StockBoxDefinition.Flap f in best.flaps) if (f.boneName == t.name) t.localRotation = Quaternion.Euler(f.closedEuler);
+                cratePose = best.carryPose;
+            }
+            if (!crate.activeSelf) crate.SetActive(true);
+        }
+
+        // here: where she stands. Otherwise back to where they lay.
+        private void DropStack(bool here)
+        {
+            foreach (StockBoxMobility m in stack)
+            {
+                if (m == null || m.Object == null || !m.Object.IsValid || m.IsCarried) continue;
+                later.Remove(Key(m));
+                Hide(m, false);
+                try
+                {
+                    Colliders.Invoke(m, new object[] { true });
+                    if (here && body != null) { mine.Add(Key(m)); m.MasterResumeOnFloor(m.transform.position, m.transform.rotation); }
+                    else m.transform.SetPositionAndRotation(m.UncarriedPosition, m.UncarriedRotation);
+                }
+                catch (Exception) { }
+            }
+            stack.Clear();
+            if (crating) Hide(load, false);
+            crating = false;
+        }
 
         private static void AfterSavePosition(PcMobility __instance, ref Vector3 __result) { if (I != null && I.load == __instance) __result = __instance.UncarriedPosition; }
 
         private static void AfterCarton(StockBox __instance, SavedCarton __result)
         {
-            if (I == null || I.load == null || __result == null || I.load.gameObject != __instance.gameObject) return;
-            __result.position = I.load.UncarriedPosition; __result.rotation = I.load.UncarriedRotation;
+            if (I == null || __result == null) return;
+            CarriedObject own = I.load != null && I.load.gameObject == __instance.gameObject ? I.load : null;
+            foreach (StockBoxMobility m in I.stack) if (m != null && m.gameObject == __instance.gameObject) own = m;
+            if (own == null) return;
+            __result.position = own.UncarriedPosition; __result.rotation = own.UncarriedRotation;
         }
 
         // ---------------------------------------------------------------- Body
@@ -98,6 +159,7 @@ namespace Tikiz.BranchManager
         {
             PutDown();
             if (body != null) Destroy(body);
+            crate = null;
             body = null; anim = null; agent = null; anchor = null; poser = null;
         }
 
@@ -118,15 +180,20 @@ namespace Tikiz.BranchManager
                 if (v.sqrMagnitude > 0.02f) Turn(v, 540f);
                 else if (facing) { Vector3 to = face - body.transform.position; to.y = 0f; if (to.sqrMagnitude > 0.001f) Turn(to, 360f); }
                 if (load != null && (load.Object == null || !load.Object.IsValid || load.IsCarried)) load = null;
-                CarryPose pose = load != null ? load.Pose : null;
+                stack.RemoveAll(x => x == null || x.Object == null || !x.Object.IsValid || x.IsCarried);
+                Crate();
+                CarryPose pose = crating ? cratePose : load != null ? load.Pose : null;
                 if (poser != null) poser.StaffPose = pose;
-                Hands(load == null && v.sqrMagnitude < 0.02f && (handsOn || (atDesk && task.Count == 0)));
-                if (load == null) return;
+                Push();
+                Hands(load == null && !crating && (pushing != null || v.sqrMagnitude < 0.02f) && (pushing != null || handsOn || (atDesk && task.Count == 0)));
+                if (load == null && !crating) return;
                 bool hand = pose != null && pose.itemSpace == CarryPose.ItemSpace.HandAnchor;
                 Matrix4x4 m = pose == null || (hand && anchor == null)
                     ? body.transform.localToWorldMatrix * Matrix4x4.Translate(new Vector3(0f, 0.95f, 0.42f))
                     : (hand ? anchor.localToWorldMatrix : body.transform.localToWorldMatrix) * Matrix4x4.TRS(pose.itemLocalPosition, Quaternion.Euler(pose.itemLocalEuler), Vector3.one);
-                load.transform.SetPositionAndRotation(m.GetPosition(), m.rotation);
+                if (crating && crate != null) crate.transform.SetPositionAndRotation(m.GetPosition(), m.rotation);
+                if (load != null) load.transform.SetPositionAndRotation(m.GetPosition(), m.rotation);
+                for (int i = 0; i < stack.Count; i++) stack[i].transform.SetPositionAndRotation(m.GetPosition(), m.rotation);
             }
             catch (Exception e) { L.LogWarning("Figure: " + e.Message); PutDown(); }
         }
@@ -139,7 +206,7 @@ namespace Tikiz.BranchManager
         {
             handsWeight = Mathf.MoveTowards(handsWeight, on ? 1f : 0f, Time.deltaTime * 2.5f);
             if (handsWeight <= 0f || anim == null || !anim.isHuman) return;
-            float quick = handsOn ? 3.2f : 9f, swing = handsOn ? 9f : 3.5f;
+            float quick = handsOn ? 3.2f : 9f, swing = pushing != null ? 0f : handsOn ? 9f : 3.5f;
             Arm(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, 1f, Mathf.Sin(Time.time * quick) * swing, handsOn ? 42f : 24f);
             Arm(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, -1f, Mathf.Sin(Time.time * quick * 0.83f + 1.7f) * swing, handsOn ? 42f : 24f);
         }
@@ -167,6 +234,7 @@ namespace Tikiz.BranchManager
         // Back to where the game says it is, or to the place it has just been given
         private void PutDown()
         {
+            DropStack(false);
             CarriedObject o = load;
             load = null;
             if (poser != null) poser.StaffPose = null;
@@ -227,7 +295,7 @@ namespace Tikiz.BranchManager
                 if (agent != null && agent.enabled && agent.isOnNavMesh) agent.ResetPath();
                 if (arrived) break;
             }
-            face = look; facing = true;
+            face = look; facing = pushing == null;
             if (arrived) yield return 0.45f;
         }
 

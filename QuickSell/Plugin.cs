@@ -17,7 +17,7 @@ using static Tikiz.Common.Game;
 namespace Tikiz.QuickSell
 {
     // Two buttons in the workshop storage window: sell all broken or all used parts.
-    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.3.0.3")]
+    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.3.0.4")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -35,7 +35,7 @@ namespace Tikiz.QuickSell
         private void Awake()
         {
             I = this; L = Logger;
-            confirm = Config.Entry("General", "AskFirst", true, "Vor dem Verkauf nachfragen", "Ask before selling");
+            confirm = Config.Entry("General", "AskFirst", true, "Vor dem Verkauf nachfragen", "Ask before selling", help: "Fragt vor dem Verkauf noch einmal nach.|Asks again before selling.");
             var h = new Harmony("tikiz.quicksell");
             try { h.Patch(AccessTools.Method(typeof(WorkshopInventoryUI), "SetStorageMode"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterStorageMode))); }
             catch (Exception e) { L.LogWarning("Sell buttons not possible: " + e.Message); }

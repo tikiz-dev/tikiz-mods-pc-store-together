@@ -19,7 +19,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.ScrewHelper
 {
-    [BepInPlugin("tikiz.screwhelper", "Tikiz Screw Helper", "1.3.0.3")]
+    [BepInPlugin("tikiz.screwhelper", "Tikiz Screw Helper", "1.3.0.4")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -46,13 +46,13 @@ namespace Tikiz.ScrewHelper
         {
             I = this; L = Logger;
             var pace = new AcceptableValueRange<float>(0.05f, 2f);
-            key = Config.Entry("General", "WindowKey", Key.F7, "Ausbau-Fenster öffnen", "Open the removal window");
-            auto = Config.Entry("General", "AutoScrews", true, "Restliche Schrauben automatisch", "Finish remaining screws automatically");
-            keep = Config.Entry("General", "RememberSelection", true, "Auswahl für alle PCs merken", "Remember selection for all PCs");
-            sellBroken = Config.Entry("Selling", "SellBroken", false, "Ausgebaute defekte Teile verkaufen", "Sell removed broken parts");
-            sellUsed = Config.Entry("Selling", "SellUsed", false, "Ausgebaute gebrauchte Teile verkaufen", "Sell removed used parts");
-            screwTime = Config.Entry("Pace", "SecondsPerScrew", 0.35f, "Pause je Schraube", "Delay per screw", pace);
-            partTime = Config.Entry("Pace", "SecondsPerPart", 0.5f, "Pause je Teil", "Delay per part", pace);
+            key = Config.Entry("General", "WindowKey", Key.F7, "Ausbau-Fenster öffnen", "Open the removal window", help: "Öffnet an der Werkbank die Liste der Teile, die raus sollen.|Opens the list of parts to remove at the workbench.");
+            auto = Config.Entry("General", "AutoScrews", true, "Restliche Schrauben automatisch", "Finish remaining screws automatically", help: "Du drehst die erste Schraube, den Rest macht die Mod.|You turn the first screw, the mod does the rest.");
+            keep = Config.Entry("General", "RememberSelection", true, "Auswahl merken", "Remember selection", help: "Die Häkchen im Fenster bleiben für den nächsten PC.|The ticks in the window stay for the next PC.");
+            sellBroken = Config.Entry("Selling", "SellBroken", false, "Defekte Teile verkaufen", "Sell broken parts", help: "Verkauft ausgebaute defekte Teile gleich.|Sells broken parts right after taking them out.");
+            sellUsed = Config.Entry("Selling", "SellUsed", false, "Gebrauchte Teile verkaufen", "Sell used parts", help: "Verkauft ausgebaute gebrauchte Teile gleich.|Sells used parts right after taking them out.");
+            screwTime = Config.Entry("Pace", "SecondsPerScrew", 0.35f, "Pause je Schraube", "Delay per screw", pace, help: "Kleiner ist schneller.|Smaller is faster.");
+            partTime = Config.Entry("Pace", "SecondsPerPart", 0.5f, "Pause je Teil", "Delay per part", pace, help: "Kleiner ist schneller.|Smaller is faster.");
             saved = Config.Hidden("General", "Selection", "", "Remembered parts, written by the mod.");
             if (keep.Value) foreach (string q in saved.Value.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) marked.Add(q);
             posX = Config.Hidden("Window", "X", 450f, "Saved when you move the window.");

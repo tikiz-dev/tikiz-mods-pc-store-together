@@ -14,7 +14,7 @@ using Tikiz.Common;
 namespace Tikiz.StockManager
 {
     // Three more pages in the game's Stock Manager: reorder with a reserve, all prices in one place, lost sales.
-    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.3.0.3")]
+    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.3.0.4")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource L;
@@ -27,11 +27,11 @@ namespace Tikiz.StockManager
         {
             I = this; L = Logger;
             Stock.ReserveOf = Store.ReserveOf;
-            reorder = Config.Entry("Pages", "Reorder", true, "Seite Nachbestellen", "Page Reorder");
-            prices = Config.Entry("Pages", "Prices", true, "Seite Preise", "Page Prices");
-            lost = Config.Entry("Pages", "LostSales", true, "Seite Verlorene Verkäufe", "Page Lost sales");
-            autoPrice = Config.Entry("Prices", "AutoPrice", false, "Neue Ware bekommt den Preis von selbst", "New products get their price automatically");
-            needPlanner = Config.Entry("Reorder", "NeedsPlanner", true, "Nachbestellen erst mit gekauftem Lagerplaner", "Reorder needs the stock planner upgrade");
+            reorder = Config.Entry("Pages", "Reorder", true, "Seite Nachbestellen", "Page Reorder", help: "Zeigt, was in den Regalen fehlt, und legt es in den Warenkorb.|Shows what is missing on the shelves and puts it into the cart.");
+            prices = Config.Entry("Pages", "Prices", true, "Seite Preise", "Page Prices", help: "Schlägt Verkaufspreise vor.|Suggests prices.");
+            lost = Config.Entry("Pages", "LostSales", true, "Seite Verlorene Verkäufe", "Page Lost sales", help: "Zeigt, was Kunden gesucht und nicht gefunden haben.|Shows what customers wanted and did not find.");
+            autoPrice = Config.Entry("Prices", "AutoPrice", false, "Preise selbst setzen", "Set prices automatically", help: "Neue Ware bekommt ihren Preis von selbst.|New products get their price automatically.");
+            needPlanner = Config.Entry("Reorder", "NeedsPlanner", true, "Erst mit Lagerplaner", "Needs the stock planner", help: "Die Seite gibt es erst, wenn du den Lagerplaner gekauft hast.|The page only shows once you own the stock planner.", needs: "Reorder");
             var h = new Harmony("tikiz.stockmanager");
             try
             {

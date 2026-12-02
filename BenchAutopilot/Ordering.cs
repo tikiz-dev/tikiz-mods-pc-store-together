@@ -20,17 +20,56 @@ namespace Tikiz.BenchAutopilot
         private bool comingOnTheRoad;
 
         // Was andere PCs brauchen, fuer die schon bestellt wurde und deren Umbau noch nicht laeuft
+        // Wer zuerst reserviert hat, bekommt zuerst: eine spaetere Reservierung nimmt einer frueheren nichts weg
         private int Claimed(int part, PcAssembly except)
         {
             int n = 0;
+            int mine = except != null && claims.ContainsKey(except) && rank.TryGetValue(except, out int r) ? r : int.MaxValue;
             foreach (KeyValuePair<PcAssembly, List<int>> c in claims)
             {
                 if (c.Key == except || !Host(c.Key) || Running(c.Key) != null) continue;
-                PcMobility m = c.Key.GetComponent<PcMobility>();
-                if (m == null || !m.IsBenched) continue;
+                if (!held.Contains(c.Key))
+                {
+                    PcMobility m = c.Key.GetComponent<PcMobility>();
+                    if (m == null || !m.IsBenched) continue;
+                }
+                if ((rank.TryGetValue(c.Key, out int other) ? other : 0) > mine) continue;
                 n += Math.Max(0, Times(c.Value, part) - Inside(c.Key, part));
             }
             return n;
+        }
+
+        // In welcher Reihenfolge reserviert wurde, und welche Reservierungen auch gelten, wenn der PC im Regal steht (Filialleitung)
+        private readonly Dictionary<PcAssembly, int> rank = new Dictionary<PcAssembly, int>();
+        private readonly HashSet<PcAssembly> held = new HashSet<PcAssembly>();
+        private int rankNext;
+
+        private void Reserve(PcAssembly a, List<int> parts)
+        {
+            if (!claims.ContainsKey(a) || !rank.ContainsKey(a)) rank[a] = ++rankNext;
+            claims[a] = new List<int>(parts);
+        }
+
+        // The branch manager sets the parts of the plan aside for this PC, wherever it stands
+        internal void Hold(PcAssembly a)
+        {
+            planNext = 0f; Look(a);
+            if (planReason.Length > 0 || planParts.Count == 0) return;
+            Reserve(a, planParts);
+            held.Add(a);
+            planNext = 0f;
+        }
+
+        // Only these PCs keep what the branch manager has set aside
+        internal void Release(HashSet<PcAssembly> keep)
+        {
+            foreach (PcAssembly a in new List<PcAssembly>(held))
+            {
+                if (a != null && keep.Contains(a) && claims.ContainsKey(a)) continue;
+                held.Remove(a);
+                if (a != null) { claims.Remove(a); rank.Remove(a); }
+            }
+            planNext = 0f;
         }
 
         private void LookOrder(PcAssembly a, ShopProgress s, int id, int open, int gap)
@@ -109,7 +148,7 @@ namespace Tikiz.BenchAutopilot
                 if (d.OrdersInFlight <= before) break;
                 placed++;
             }
-            if (placed > 0) claims[a] = new List<int>(planParts);
+            if (placed > 0) Reserve(a, planParts);
             if (placed == batches.Count) { Tell(units + (units == 1 ? T(" Teil", " part") : T(" Teile", " parts")) + T(" für ", " for ") + Money(sum) + T(" bestellt.\n", " ordered.\n") + Cut(list, 66)); L.LogInfo("Bestellt: " + list + " für " + Money(sum)); }
             else { Tell(placed > 0 ? T("Nur ein Teil der Bestellung ging durch.", "Only part of the order went through.") : T("Das Spiel hat die Bestellung abgelehnt.", "The game refused the order.")); L.LogWarning("Bestellung " + placed + "/" + batches.Count + ": " + list); }
             planNext = 0f; tileNext = 0f;

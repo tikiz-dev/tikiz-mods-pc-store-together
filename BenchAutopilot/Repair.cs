@@ -35,7 +35,7 @@ namespace Tikiz.BenchAutopilot
                 case RepairKind.VirusRemoval: return T("Viren entfernen", "Remove viruses");
                 case RepairKind.Upgrade: return T("Aufrüsten", "Upgrade");
                 case RepairKind.HardwareFault: return T("Fehler beheben", "Fix the fault");
-                case RepairKind.ExactPartsCommission: return T("PC nach Liste bauen", "Build from list");
+                case RepairKind.ExactPartsCommission: return job.IsPerformanceContract ? T("Wunsch-PC bauen", "Build custom PC") : T("PC nach Liste bauen", "Build from list");
                 case RepairKind.ThermalPaste: return T("Wärmeleitpaste", "Thermal paste");
                 case RepairKind.Cleaning: return T("Reinigen", "Cleaning");
                 default: return T("Reparieren", "Repair");
@@ -94,7 +94,7 @@ namespace Tikiz.BenchAutopilot
             var l = new List<int>();
             if (job.Kind == RepairKind.ExactPartsCommission)
             {
-                if (!job.IsPerformanceContract) foreach (KeyValuePair<int, int> q in a.WorkshopLedger.RequiredJobParts(job))
+                foreach (KeyValuePair<int, int> q in a.WorkshopLedger.RequiredJobParts(job))
                     for (int i = 0; i < q.Value; i++) { PartDefinition d = a.Catalog.GetOrNull(q.Key); if (d != null && Order(d.Category) < 99) l.Add(q.Key); }
                 return l;
             }
@@ -136,10 +136,25 @@ namespace Tikiz.BenchAutopilot
             PriceOrder(s);
             if (job.Kind == RepairKind.GameCompatibility || job.Kind == RepairKind.Benchmark) planBlock = T("Diese Auftragsart gibt es im Spiel nicht mehr.", "The game no longer has this kind of job.");
             else if (!job.SoftwareServiceable) planBlock = T("An diesem PC ist gerade nichts zu tun.", "There is nothing to do on this PC right now.");
-            else if (job.IsPerformanceContract) planBlock = T("Wunsch-PC ohne feste Teileliste: Die Teile suchst du selbst aus.", "Custom PC without a parts list: you choose the parts yourself.");
+            else if (job.IsPerformanceContract) planBlock = Custom(a, job);
             else if (job.Kind == RepairKind.VirusRemoval && !viruses.Value) planBlock = T("Viren entfernen ist in den Einstellungen aus.", "Removing viruses is off in the settings.");
             planReason = planBlock;
             if (planBlock.Length == 0 && planMissing > 0) planBlock = T("Fehlt im Werkstattlager: ", "Missing in workshop storage: ") + gaps;
+        }
+
+        // Every custom PC has a build behind it that meets goal and budget, the game itself checks with it whether the job can be done.
+        // What the player has chosen himself is never taken out again.
+        private string Custom(PcAssembly a, RepairJob job)
+        {
+            if (Finished(a, job)) return "";
+            var left = new List<int>(planParts);
+            foreach (SlotInfo q in a.Slots)
+            {
+                int id = a.GetInstalledPartId(q.Id);
+                if (id > 0 && Order(q.Category) < 99 && !left.Remove(id)) return T("Hier sind Teile drin, die du ausgesucht hast. Den Wunsch-PC baust du selbst fertig.", "There are parts in it that you have chosen. You finish this custom PC yourself.");
+            }
+            if (!a.WorkshopLedger.JobCompletableNow(job, out _)) return T("Für diesen Wunsch-PC gibt es gerade keine passende Teileliste.", "There is no matching parts list for this custom PC right now.");
+            return "";
         }
 
         private static bool Finished(PcAssembly a, RepairJob job)

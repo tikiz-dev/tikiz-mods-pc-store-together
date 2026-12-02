@@ -16,7 +16,7 @@ using static Tikiz.Common.Lang;
 namespace Tikiz.AutoDay
 {
     // Opens the shop by itself after "next day", and ends the day by itself once it is 21:00 and the last customer has left. Both can be ticked on the daily report. The speed of the clock is in the settings.
-    [BepInPlugin("tikiz.autoday", "Tikiz Auto Day", "1.3.0.3")]
+    [BepInPlugin("tikiz.autoday", "Tikiz Auto Day", "1.3.0.4")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -38,10 +38,10 @@ namespace Tikiz.AutoDay
         private void Awake()
         {
             L = Logger;
-            start = Config.Entry("Day", "AutoStart", false, "Laden morgens automatisch öffnen", "Open the shop automatically in the morning");
-            end = Config.Entry("Day", "AutoEnd", false, "Tag nach dem letzten Kunden automatisch beenden", "End the day automatically after the last customer");
+            start = Config.Entry("Day", "AutoStart", false, "Laden selbst öffnen", "Open the shop automatically", help: "Der Laden öffnet morgens von selbst.|The shop opens by itself in the morning.");
+            end = Config.Entry("Day", "AutoEnd", false, "Tag selbst beenden", "End the day automatically", help: "Der Tag endet von selbst, sobald du ihn nach Ladenschluss auch selbst beenden könntest. Autopilot und Filialleitung machen am nächsten Tag weiter.|The day ends by itself as soon as you could end it yourself after closing time. The autopilot and the branch manager go on the next day.");
             Func<string[]> steps = () => Speeds;
-            speed = Config.Entry("Day", "Speed", Normal, "Tempo der Uhr", "Speed of the clock", null, steps);
+            speed = Config.Entry("Day", "Speed", Normal, "Tempo der Uhr", "Speed of the clock", null, steps, help: "Nur die Uhr wird schneller. Kunden und Personal behalten ihr Tempo.|Only the clock changes. Customers and staff keep their pace.");
             InitKeys();
             var h = new Harmony("tikiz.autoday");
             try
@@ -100,12 +100,12 @@ namespace Tikiz.AutoDay
             return k != null && k.Object != null && k.Object.IsValid && k.IsReady && k.HasStateAuthority && c.Initialized && Game.Server(c.Shop) && (bool)c.Shop.Seeded ? k : null;
         }
 
-        // Nobody is pulled out of anything: no window, no computer, no bench, no running autopilot
+        // The player is not pulled out of a window, the computer or a bench. Autopilot and branch manager go on the next day.
         private static bool Free()
         {
             StoreCareer c = StoreCareer.Instance;
             PcStore.Player.PlayerController p = c.LocalPlayer;
-            return p != null && !PricePanel.ModalOpen && !p.UiCaptured && !p.InTerminalMode && !p.InCardEntry && !p.InBenchMode && Shared.Busy.Count == 0;
+            return p != null && !PricePanel.ModalOpen && (!p.UiCaptured || Shared.Watching) && !p.InTerminalMode && !p.InCardEntry && !p.InBenchMode;
         }
 
         private void Update()

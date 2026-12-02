@@ -28,9 +28,9 @@ namespace Tikiz.BenchAutopilot
         internal void Init(Harmony h, ManualLogSource log)
         {
             I = this; L = log;
-            planName = Config.Entry("Workshop", "Plan", "", "Vorlage für angekaufte PCs", "Build plan for trade-in PCs", null, (Func<string[]>)PlanNames);
-            sellBroken = Config.Entry("Workshop", "SellBroken", false, "Ausgebaute defekte Teile verkaufen", "Sell removed broken parts");
-            sellUsed = Config.Entry("Workshop", "SellUsed", false, "Ausgebaute gebrauchte Teile verkaufen", "Sell removed used parts");
+            planName = Config.Entry("Workshop", "Plan", "", "Vorlage", "Build plan", null, (Func<string[]>)PlanNames, group: "7|Angekaufte PCs umbauen|Rebuilding bought PCs", help: "Nach dieser Vorlage wird gebaut.|The PCs are built from this plan.", needs: "OwnPcs");
+            sellBroken = Config.Entry("Workshop", "SellBroken", true, "Defekte Teile verkaufen", "Sell broken parts", group: "7|Angekaufte PCs umbauen|Rebuilding bought PCs", help: "Verkauft ausgebaute defekte Teile gleich.|Sells broken parts right after taking them out.", needs: "OwnPcs");
+            sellUsed = Config.Entry("Workshop", "SellUsed", true, "Gebrauchte Teile verkaufen", "Sell used parts", group: "7|Angekaufte PCs umbauen|Rebuilding bought PCs", help: "Verkauft ausgebaute gebrauchte Teile gleich.|Sells used parts right after taking them out.", needs: "OwnPcs");
             planTest = Config.Hidden("Bench", "SystemAndStressTest", true, "Include system install and stress test");
             clean = Config.Hidden("Bench", "CleanTradeIn", true, "Clean dirty trade-in PCs first");
             leaveOn = Config.Hidden("Bench", "LeaveOn", false, "Leave the PC on after the stress test");

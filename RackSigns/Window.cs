@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using HarmonyLib;
@@ -83,6 +83,9 @@ namespace Tikiz.RackSigns
         private Image previewFace;
         private readonly List<Image> rims = new List<Image>();
         private string color = Colors[2];
+        private int use;
+        private readonly List<Image> useFaces = new List<Image>();
+        private readonly List<TMP_Text> useTexts = new List<TMP_Text>();
 
         private bool Open { get { return canvas != null; } }
 
@@ -102,7 +105,7 @@ namespace Tikiz.RackSigns
             RectTransform back = StoreUi.Rect("Modal scrim", canvas.transform, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
             StoreUi.Fill(back);
             StoreUi.Surface(back, new Color(0f, 0f, 0f, 0.55f), true);
-            RectTransform panel = StoreUi.Rect("Panel", canvas.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(760f, 520f), Vector2.zero);
+            RectTransform panel = StoreUi.Rect("Panel", canvas.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(760f, u.Definition.pcStorage ? 674f : 520f), Vector2.zero);
             StoreUi.Surface(panel, TerminalUi.Theme.Surface, true);
             Label(panel, T("Schild über dem Regal", "Sign above the shelf"), 30, true, 32f, 20f, 696f, 44f);
 
@@ -146,12 +149,44 @@ namespace Tikiz.RackSigns
                 b.targetGraphic = edge; b.transition = Selectable.Transition.None;
                 b.onClick.AddListener(new UnityAction(delegate { color = hex; Paint(); Focus(); }));
             }
+            useFaces.Clear(); useTexts.Clear();
+            use = RackUse.All.TryGetValue(u.InstanceId, out int known) ? known : RackUse.Any;
+            bottom = 412f;
+            if (u.Definition.pcStorage)
+            {
+                Label(panel, T("Was die Filialleitung hier abstellt", "What the branch manager puts here"), 18, true, 32f, 404f, 696f, 28f);
+                for (int i = 0; i < 7; i++)
+                {
+                    int to = i;
+                    RectTransform r = Box(panel, "Use " + i, 32f + i % 4 * 176f, 436f + i / 4 * 52f, 168f, 46f);
+                    Image side = r.gameObject.AddComponent<Image>();
+                    useFaces.Add(side);
+                    TMP_Text t = Label(r, RackUse.Name(i), 17, true, 8f, 3f, 152f, 40f);
+                    t.alignment = TextAlignmentOptions.Center; t.raycastTarget = false;
+                    useTexts.Add(t);
+                    Button b = r.gameObject.AddComponent<Button>();
+                    b.targetGraphic = side; b.transition = Selectable.Transition.None;
+                    b.onClick.AddListener(new UnityAction(delegate { Choose(to); Focus(); }));
+                }
+                bottom = 566f;
+            }
             Action(panel, T("Speichern", "Save"), 32f, 236f, delegate { Keep(input.text); });
-            Action(panel, T("Schild entfernen", "Remove sign"), 284f, 220f, delegate { Keep(""); });
+            Action(panel, T("Schild entfernen", "Remove sign"), 284f, 220f, delegate { use = RackUse.Any; Keep(""); });
             Action(panel, T("Abbrechen", "Cancel"), 520f, 208f, delegate { Close(); });
-            Label(panel, T("Enter speichert, Esc bricht ab.", "Enter saves, Esc cancels."), 17, false, 32f, 474f, 696f, 30f).color = TerminalUi.Theme.TextMuted;
+            Label(panel, T("Enter speichert, Esc bricht ab.", "Enter saves, Esc cancels."), 17, false, 32f, bottom + 62f, 696f, 30f).color = TerminalUi.Theme.TextMuted;
             Paint();
             StartCoroutine(Later());
+        }
+
+        private static float bottom = 412f;
+
+        // An empty sign, or one that only names the old purpose, takes the name of the new one
+        private void Choose(int to)
+        {
+            string now = input.text.Trim();
+            if (now.Length == 0 || now == RackUse.Name(use)) input.text = to == RackUse.Any ? "" : RackUse.Name(to);
+            use = to;
+            Paint();
         }
 
         // Two frames later, so the key that opened the window is not typed into it
@@ -173,6 +208,16 @@ namespace Tikiz.RackSigns
             preview.text = any ? input.text.Trim() : T("kein Schild", "no sign");
             preview.color = any ? Ink(c) : TerminalUi.Theme.TextMuted;
             for (int i = 0; i < rims.Count; i++) rims[i].color = Colors[i] == color ? Color.white : new Color(1f, 1f, 1f, 0.12f);
+            PaintUse();
+        }
+
+        private void PaintUse()
+        {
+            for (int i = 0; i < useFaces.Count; i++)
+            {
+                useFaces[i].color = i == use ? Color.white : new Color(1f, 1f, 1f, 0.12f);
+                useTexts[i].color = i == use ? new Color(0.1f, 0.12f, 0.14f) : Color.white;
+            }
         }
 
         private void Window()
@@ -188,11 +233,13 @@ namespace Tikiz.RackSigns
         private void Keep(string text)
         {
             text = text.Replace("\n", " ").Replace("\r", " ").Trim();
+            if (text.Length == 0 && use != RackUse.Any) text = RackUse.Name(use);
             try
             {
                 if (target != null)
                 {
                     if (text.Length == 0) signs.Remove(target.InstanceId); else signs[target.InstanceId] = text + " | " + color;
+                    if (use == RackUse.Any) RackUse.All.Remove(target.InstanceId); else RackUse.All[target.InstanceId] = use;
                     Save();
                     Draw();
                 }
@@ -238,7 +285,7 @@ namespace Tikiz.RackSigns
             Button b = StoreUi.Button(panel, label, label, click, w);
             var r = (RectTransform)b.transform;
             r.anchorMin = r.anchorMax = r.pivot = new Vector2(0f, 1f);
-            r.anchoredPosition = new Vector2(x, -412f); r.sizeDelta = new Vector2(w, 52f);
+            r.anchoredPosition = new Vector2(x, -bottom); r.sizeDelta = new Vector2(w, 52f);
         }
     }
 }

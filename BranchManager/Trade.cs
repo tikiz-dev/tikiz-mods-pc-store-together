@@ -6,6 +6,7 @@ using BepInEx.Configuration;
 using PcStore;
 using PcStore.Bench;
 using PcStore.Shop;
+using UnityEngine;
 using Tikiz.Common;
 using static Tikiz.Common.Lang;
 using static Tikiz.Common.Game;
@@ -18,18 +19,18 @@ namespace Tikiz.BranchManager
         private ConfigEntry<bool> buyPcs, buyParts, careful, walkIns;
         private ConfigEntry<string> minProfit, minPart, haggle, maxOpen;
         private readonly List<TradeOffer> offers = new List<TradeOffer>();
-        private readonly HashSet<int> asked = new HashSet<int>();
+        private readonly HashSet<int> asked = new HashSet<int>(), told = new HashSet<int>();
 
         private void InitTrade()
         {
-            buyPcs = Config.Entry("Trade", "BuyPcs", true, "PCs ankaufen (Tradeyard)", "Buy PCs (Tradeyard)");
-            walkIns = Config.Entry("Trade", "WalkIns", true, "PCs von Verkäufern am Technikservice ankaufen", "Buy PCs from sellers at the service desk");
-            minProfit = Choice("Trade", "MinProfit", "$100", "PC: Mindestgewinn", "PC: least profit", List("$0", "$50", "$100", "$150", "$200", "$300", "$500", "$750", "$1000"));
-            careful = Config.Entry("Trade", "Careful", true, "PC: mit dem teuersten möglichen Fehler rechnen", "PC: assume the most expensive possible fault");
-            maxOpen = Choice("Trade", "MostOpen", "12", "PC: höchstens offene Ankäufe", "PC: most open trade-ins", List("1", "2", "3", "4", "5", "6", "8", "10", "12"));
-            buyParts = Config.Entry("Trade", "BuyParts", false, "Einzelne Teile ankaufen", "Buy single parts");
-            minPart = Choice("Trade", "MinPartProfit", "$10", "Teil: Mindestgewinn", "Part: least profit", List("$0", "$5", "$10", "$25", "$50", "$100"));
-            haggle = Choice("Trade", "Haggle", "10 %", "Vorher handeln um", "Haggle first by", List("0 %", "10 %", "20 %", "30 %"));
+            buyPcs = Config.Entry("Trade", "BuyPcs", true, "PCs aus dem Tradeyard", "PCs from the Tradeyard", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft PCs aus den Tradeyard-Anzeigen, wenn genug Gewinn drin ist.|Buys PCs from the Tradeyard listings if there is enough profit.");
+            walkIns = Config.Entry("Trade", "WalkIns", true, "PCs von Verkäufern im Laden", "PCs from sellers in the shop", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft Leuten PCs ab, die damit zum Technikservice kommen.|Buys PCs from people who bring them to the service desk.");
+            minProfit = Choice("Trade", "MinProfit", "$100", "Mindestgewinn je PC", "Least profit per PC", List("$0", "$50", "$100", "$150", "$200", "$300", "$500", "$750", "$1000"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Darunter wird nicht gekauft. Nach Abzug von Kaufpreis und Reparatur.|Nothing is bought below this, after price and repair.");
+            careful = Config.Entry("Trade", "Careful", true, "Unbekannte Fehler", "Unknown faults", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Ist der Fehler unbekannt, zählt der teuerste mögliche oder der durchschnittliche.|If the fault is unknown, the most expensive one counts, or the average.", names: "True=Vorsichtig rechnen/Calculate carefully;False=Mutig rechnen/Calculate boldly");
+            maxOpen = Choice("Trade", "MostOpen", "12", "Angekaufte PCs höchstens", "Bought PCs at most", List("1", "2", "3", "4", "5", "6", "8", "10", "12"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft nicht weiter, solange so viele angekaufte PCs herumstehen.|Stops buying while this many bought PCs are around.");
+            buyParts = Config.Entry("Trade", "BuyParts", false, "Einzelne Teile ankaufen", "Buy single parts", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft auch einzelne Bauteile aus den Anzeigen.|Also buys single parts from the listings.");
+            minPart = Choice("Trade", "MinPartProfit", "$10", "Mindestgewinn je Teil", "Least profit per part", List("$0", "$5", "$10", "$25", "$50", "$100"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", needs: "BuyParts");
+            haggle = Choice("Trade", "Haggle", "10 %", "Handeln", "Haggling", List("0 %", "10 %", "20 %", "30 %"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "So viel weniger wird zuerst geboten.|The first offer is this much lower.", names: "0 %=Nicht handeln/No haggling;*=# weniger bieten/Offer # less");
         }
 
         // Why no more PCs are bought, empty while there is room
@@ -47,7 +48,8 @@ namespace Tikiz.BranchManager
             MachineSpawner book = SceneLookup.First<MachineSpawner>();
             if (book == null || book.TradeGateNow != TradeGate.Open) return false;
             book.CopyTradeOffers(offers);
-            long free = Free;
+            // Money that parts are being saved for is not spent on more PCs
+            long free = Free - waiting;
             foreach (TradeOffer o in offers)
             {
                 bool pc = o.Kind != TradeKind.Part;
@@ -115,11 +117,50 @@ namespace Tikiz.BranchManager
             return false;
         }
 
-        private IEnumerator Haggle(CheckoutStation desk, TradeOffer offer)
+        // Somebody brings a PC that is paid already, bought from a listing or agreed at the desk. Nobody takes it from him by itself.
+        private bool PaidWaits(out TradeOffer offer)
         {
-            NotNow(-100 - offer.Id, 20f);
+            offer = default(TradeOffer);
+            MachineSpawner book = SceneLookup.First<MachineSpawner>();
+            if (book == null) return false;
+            book.CopyTradeOffers(offers);
+            foreach (TradeOffer o in offers)
+                if (o.Phase == TradeStage.Agreed && !Later(-100 - o.Id) && Seller(o) != null) { offer = o; return true; }
+            return false;
+        }
+
+        private IEnumerator TakePaid(CheckoutStation desk, TradeOffer offer)
+        {
+            counter = true;
+            NotNow(-100 - offer.Id, 15f);
+            Steps(T("geht zum Tresen", "walks to the desk"), T("nimmt den gekauften PC entgegen", "takes the bought PC"));
             yield return ToDesk(desk);
             if (!arrived) yield break;
+            stepAt = 1;
+            yield return 0.8f;
+            MachineSpawner book = SceneLookup.First<MachineSpawner>();
+            Customer seller = Seller(offer);
+            if (book == null || seller == null) yield break;
+            PcMobility pc = seller.CarriedRepairPc;
+            Vector3 at = seller.transform.position, right = seller.transform.right;
+            Quaternion turn = seller.transform.rotation;
+            bool ok;
+            trading = true;
+            try { ok = Try(book, offer.Id, 7); } finally { trading = false; }
+            if (!ok) { L.LogInfo("Paid PC not handed over"); yield break; }
+            Did(T("Gekauften PC entgegengenommen", "Took the bought PC"));
+            counter = false;
+            if (pc != null && !pc.IsCustomerCarried && pc.Assembly != null && Take(pc, at, right, turn)) yield return Bring(pc);
+        }
+
+        private IEnumerator Haggle(CheckoutStation desk, TradeOffer offer)
+        {
+            counter = true;
+            NotNow(-100 - offer.Id, 20f);
+            Steps(T("geht zum Tresen", "walks to the desk"), T("prüft den PC und verhandelt", "checks the PC and haggles"));
+            yield return ToDesk(desk);
+            if (!arrived) yield break;
+            stepAt = 1;
             yield return 1.5f;
             MachineSpawner book = SceneLookup.First<MachineSpawner>();
             for (int i = 0; i < 4; i++)
@@ -128,10 +169,21 @@ namespace Tikiz.BranchManager
                 string r = "no";
                 if (book.OpenTradeIns < Number(maxOpen.Value))
                 {
+                    Customer seller = Seller(offer);
+                    PcMobility pc = seller != null ? seller.CarriedRepairPc : null;
+                    Vector3 at = seller != null ? seller.transform.position : Vector3.zero, right = seller != null ? seller.transform.right : Vector3.right;
+                    Quaternion turn = seller != null ? seller.transform.rotation : Quaternion.identity;
                     trading = true;
-                    try { r = Deal(book, offer, Free); } finally { trading = false; }
+                    try { r = Deal(book, offer, Free - waiting); } finally { trading = false; }
+                    if (pc != null && !pc.IsCustomerCarried && pc.Assembly != null && pc.Assembly.TradeInId != 0 && Take(pc, at, right, turn)) { counter = false; yield return Bring(pc); yield break; }
                 }
-                if (r == "no") { NotNow(-100 - offer.Id, 60f); yield break; }
+                if (r == "no")
+                {
+                    NotNow(-100 - offer.Id, 60f);
+                    string why = book.OpenTradeIns >= Number(maxOpen.Value) ? book.OpenTradeIns + T(" angekaufte PCs sind noch offen.", " bought PCs are still open.") : T("Das Geld reicht nicht, der Puffer bleibt.", "Not enough money, the buffer stays.");
+                    if (told.Add(offer.Id)) Did(T("Verkäufer wartet, kein Ankauf: ", "A seller waits, no purchase: ") + why);
+                    yield break;
+                }
                 if (r == "poor")
                 {
                     string title = TradeInText.Title(in offer, book.TradeSheetOf(in offer));

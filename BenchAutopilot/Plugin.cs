@@ -11,7 +11,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.BenchAutopilot
 {
-    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.3.0.3")]
+    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.3.0.4")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -24,19 +24,19 @@ namespace Tikiz.BenchAutopilot
         {
             I = this; L = Logger;
             var pace = new AcceptableValueRange<float>(0.05f, 2f);
-            planKey = Config.Entry("Rebuild", "Key", Key.Digit3, "Umbau starten (mit Umschalt: Vorlage wechseln)", "Start rebuild (with Shift: next build plan)");
-            planName = Config.Entry("Rebuild", "Plan", "", "Vorlage", "Build plan", null, (Func<string[]>)PlanNames);
-            planTest = Config.Entry("Rebuild", "SystemAndStressTest", true, "System und Stresstest mitmachen", "Include system install and stress test");
-            clean = Config.Entry("Rebuild", "CleanTradeIn", true, "Schmutzige Ankauf-PCs zuerst reinigen", "Clean dirty trade-in PCs first");
-            leaveOn = Config.Entry("Rebuild", "LeaveOn", true, "PC nach dem Stresstest anlassen", "Leave the PC on after the stress test");
-            repair = Config.Entry("Repair", "CustomerPCs", true, "Kunden-PCs reparieren", "Repair customer PCs");
-            viruses = Config.Entry("Repair", "Viruses", true, "Viren dabei von selbst entfernen", "Remove viruses as well");
+            planKey = Config.Entry("Rebuild", "Key", Key.Digit3, "Taste", "Key", group: "1|Umbauen|Rebuilding", help: "An der Werkbank: starten, anhalten, fortsetzen. Mit Umschalt zur nächsten Vorlage.|At the workbench: start, stop, continue. With Shift: next build plan.");
+            planName = Config.Entry("Rebuild", "Plan", "", "Vorlage", "Build plan", null, (Func<string[]>)PlanNames, group: "1|Umbauen|Rebuilding", help: "Nach dieser Vorlage werden deine eigenen PCs umgebaut.|Your own PCs are rebuilt from this plan.");
+            planTest = Config.Entry("Rebuild", "SystemAndStressTest", true, "System und Stresstest", "System and stress test", group: "1|Umbauen|Rebuilding", help: "Installiert danach das System und lässt den Stresstest laufen.|Installs the system afterwards and runs the stress test.");
+            clean = Config.Entry("Rebuild", "CleanTradeIn", true, "Vorher reinigen", "Clean first", group: "1|Umbauen|Rebuilding", help: "Schmutzige angekaufte PCs werden vor dem Umbau gereinigt.|Dirty bought PCs are cleaned before the rebuild.");
+            leaveOn = Config.Entry("Rebuild", "LeaveOn", true, "PC danach anlassen", "Leave the PC on", group: "1|Umbauen|Rebuilding", help: "Sonst wird der PC nach dem Stresstest ausgeschaltet.|Otherwise the PC is switched off after the stress test.");
+            repair = Config.Entry("Repair", "CustomerPCs", true, "Kunden-PCs reparieren", "Repair customer PCs", group: "2|Kunden-PCs|Customer PCs", help: "Dieselbe Taste erledigt auch die Aufträge von Kunden.|The same key also does the jobs of customers.");
+            viruses = Config.Entry("Repair", "Viruses", true, "Viren entfernen", "Remove viruses", group: "2|Kunden-PCs|Customer PCs", help: "Sonst entfernst du Viren selbst.|Otherwise you remove viruses yourself.", needs: "CustomerPCs");
             InitNotify();
-            sellBroken = Config.Entry("Selling", "SellBroken", false, "Ausgebaute defekte Teile verkaufen", "Sell removed broken parts");
-            sellUsed = Config.Entry("Selling", "SellUsed", false, "Ausgebaute gebrauchte Teile verkaufen", "Sell removed used parts");
-            byHand = Config.Entry("Pace", "LikeByHand", true, "So lange wie von Hand", "Takes as long as by hand");
-            screwTime = Config.Entry("Pace", "SecondsPerScrew", 0.35f, "Sonst: Pause je Schraube", "Otherwise: delay per screw", pace);
-            partTime = Config.Entry("Pace", "SecondsPerPart", 0.5f, "Sonst: Pause je Teil", "Otherwise: delay per part", pace);
+            sellBroken = Config.Entry("Selling", "SellBroken", false, "Defekte Teile verkaufen", "Sell broken parts", group: "3|Ausgebaute Teile|Removed parts", help: "Verkauft ausgebaute defekte Teile gleich.|Sells broken parts right after taking them out.");
+            sellUsed = Config.Entry("Selling", "SellUsed", false, "Gebrauchte Teile verkaufen", "Sell used parts", group: "3|Ausgebaute Teile|Removed parts", help: "Verkauft ausgebaute gebrauchte Teile gleich.|Sells used parts right after taking them out.");
+            byHand = Config.Entry("Pace", "LikeByHand", true, "Arbeitstempo", "Working pace", group: "4|Tempo|Pace", help: "Dauert so lange wie bei dir, oder nach den Zeiten darunter.|Takes as long as you would, or the times below.", names: "True=Wie von Hand/Like by hand;False=Eigene Zeiten/Own times");
+            screwTime = Config.Entry("Pace", "SecondsPerScrew", 0.35f, "Pause je Schraube", "Delay per screw", pace, group: "4|Tempo|Pace", needs: "!LikeByHand");
+            partTime = Config.Entry("Pace", "SecondsPerPart", 0.5f, "Pause je Teil", "Delay per part", pace, group: "4|Tempo|Pace", needs: "!LikeByHand");
             var h = new Harmony("tikiz.benchautopilot");
             try { h.Patch(AccessTools.Method(typeof(CarriedObject), "CarriedByPlayer"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeCarried))); }
             catch (Exception e) { L.LogWarning("Rebuild while carrying a box not possible: " + e.Message); }

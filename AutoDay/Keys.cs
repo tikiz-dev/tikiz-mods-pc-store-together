@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using BepInEx.Configuration;
 using PcStore.Frontend;
 using PcStore.Player;
@@ -27,7 +27,7 @@ namespace Tikiz.AutoDay
         {
             faster = Config.Entry("Day", "KeyFaster", Key.NumpadPlus, "Uhr schneller", "Clock faster");
             slower = Config.Entry("Day", "KeySlower", Key.NumpadMinus, "Uhr langsamer", "Clock slower");
-            mainKeys = Config.Entry("Day", "MainPlusMinus", true, "Auch Plus und Minus neben den Buchstaben", "Plus and minus next to the letters too");
+            mainKeys = Config.Entry("Day", "MainPlusMinus", true, "Auch Plus und Minus der Tastatur", "Main plus and minus too", help: "Auch Plus und Minus neben den Buchstaben ändern das Tempo.|Plus and minus next to the letters work too.");
         }
 
         private static bool Typing()

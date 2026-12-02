@@ -1,4 +1,4 @@
-﻿// "Ready" to the customer, the same step as the button in the mail. Two switches: after the autopilot, and for PCs repaired by hand.
+// "Ready" to the customer, the same step as the button in the mail. Two switches: after the autopilot, and for PCs repaired by hand.
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
@@ -20,8 +20,8 @@ namespace Tikiz.BenchAutopilot
 
         private void InitNotify()
         {
-            notifyAuto = Config.Entry("Repair", "NotifyAfterAutopilot", true, "Kunden nach der Reparatur per Autopilot benachrichtigen", "Notify the customer after an autopilot repair");
-            notifyHand = Config.Entry("Repair", "NotifyAfterHand", false, "Kunden auch bei von Hand reparierten PCs benachrichtigen", "Notify the customer for PCs repaired by hand too");
+            notifyAuto = Config.Entry("Repair", "NotifyAfterAutopilot", true, "Kunden benachrichtigen", "Notify the customer", group: "2|Kunden-PCs|Customer PCs", help: "Sagt dem Kunden Bescheid, sobald der Autopilot fertig ist.|Tells the customer as soon as the autopilot is done.", needs: "CustomerPCs");
+            notifyHand = Config.Entry("Repair", "NotifyAfterHand", false, "Auch nach Handarbeit", "After work by hand too", group: "2|Kunden-PCs|Customer PCs", help: "Sagt auch Bescheid, wenn du den PC selbst repariert hast.|Also when you repaired the PC yourself.");
         }
 
         // 2 = "ready", the customer answers and comes after about half a minute

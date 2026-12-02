@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using PcStore;
 using PcStore.Audio;
@@ -46,6 +46,17 @@ namespace Tikiz.Common
                 capacity[key] = n;
             }
             return n;
+        }
+
+        // Cartons to order. What is left after filling the shelf counts in cartons, an opened one is still a carton.
+        // Without a reserve: only what fits on the shelf as a whole carton, or if there is nothing left at all.
+        internal static int Needed(int cap, int have, int box, int reserve)
+        {
+            if (box <= 0 || cap <= 0) return 0;
+            int rest = have - cap;
+            int left = rest > 0 ? (rest + box - 1) / box : -((-rest) / box);
+            int n = Math.Max(0, reserve - left);
+            return n == 0 && have <= 0 ? 1 : n;
         }
 
         internal static bool Collect(DeliveryService delivery, StoreCart cart)
@@ -115,8 +126,7 @@ namespace Tikiz.Common
                 r.Week = goals != null && goals.IsReady ? goals.SoldThisWeek(r.P.partId) : 0;
                 r.Reserve = ReserveOf(r.P.partId);
                 r.InCart = cart != null ? cart.CartonsOf(r.P.partId) : 0;
-                int missing = r.Target - r.Have - r.InCart * r.PerBox;
-                r.Order = r.PerBox > 0 && missing > 0 ? (missing + r.PerBox - 1) / r.PerBox : 0;
+                r.Order = Needed(r.Cap, r.Have + r.InCart * r.PerBox, r.PerBox, r.Reserve);
             }
             return true;
         }

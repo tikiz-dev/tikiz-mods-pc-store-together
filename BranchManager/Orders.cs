@@ -16,7 +16,7 @@ namespace Tikiz.BranchManager
     // Parts for accepted jobs, and stock for the shelves
     public sealed partial class Plugin
     {
-        private ConfigEntry<bool> orderParts, orderStock, soldOut;
+        private ConfigEntry<bool> orderParts, orderStock, soldOut, orderPlan;
         private ConfigEntry<string> minCartons, perDay;
         private long stockSpent;
         private readonly Dictionary<int, int> reserve = new Dictionary<int, int>();
@@ -25,11 +25,11 @@ namespace Tikiz.BranchManager
 
         private void InitOrders()
         {
-            orderParts = Config.Entry("Orders", "Parts", true, "Teile für Aufträge bestellen", "Order parts for jobs");
-            orderStock = Config.Entry("Orders", "Stock", true, "Ware für die Regale bestellen", "Order stock for the shelves");
-            minCartons = Choice("Orders", "MinCartons", "5", "Ware: erst ab so vielen Kartons", "Stock: only from this many cartons", List("1", "3", "5", "10", "15", "20"));
-            perDay = Choice("Orders", "StockPerDay", "$2500", "Ware: höchstens je Tag", "Stock: at most per day", List("$500", "$1000", "$2500", "$5000", "$10000", "$25000", "$50000", "∞"));
-            soldOut = Config.Entry("Orders", "SoldOutAtOnce", true, "Ware: Ausverkauftes sofort bestellen", "Stock: order sold out products at once");
+            orderParts = Config.Entry("Orders", "Parts", true, "Teile für Aufträge bestellen", "Order parts for jobs", group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Bestellt, was für angenommene Aufträge noch fehlt.|Orders what is still missing for accepted jobs.");
+            orderStock = Config.Entry("Orders", "Stock", true, "Ware für die Regale bestellen", "Order stock for the shelves", group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Bestellt nach, was in den Verkaufsregalen fehlt.|Reorders what is missing on the shelves.");
+            minCartons = Choice("Orders", "MinCartons", "full", "Ware: Bestellung ab", "Stock: order from", List("1", "3", "5", "8", "full"), group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Sammelt erst so viele Kartons, dann wird bestellt. Spart Lieferkosten.|Collects this many cartons before ordering. Saves delivery fees.", needs: "Stock", names: "full=Volle Lieferung/Full delivery;1=1 Karton/1 carton;*=# Kartons/# cartons");
+            perDay = Choice("Orders", "StockPerDay", "∞", "Ware: höchstens pro Tag", "Stock: at most per day", List("$500", "$1000", "$2500", "$5000", "$10000", "$25000", "$50000", "∞"), group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Höchstens so viel Geld für Ware an einem Tag.|At most this much for stock per day.", needs: "Stock", names: "∞=Keine Grenze/No limit");
+            soldOut = Config.Entry("Orders", "SoldOutAtOnce", true, "Ausverkauftes sofort bestellen", "Order sold out products at once", group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Ausverkauftes wartet nicht, bis genug Kartons zusammen sind.|Sold out products do not wait for a full order.", needs: "Stock");
             Stock.ReserveOf = part => reserve.TryGetValue(part, out int n) ? n : reserveAll;
         }
 
@@ -58,7 +58,7 @@ namespace Tikiz.BranchManager
             s.CopyRepairs(all);
             foreach (RepairJob j in all)
             {
-                if (!j.InHand || j.IsPerformanceContract) continue;
+                if (!j.InHand || (j.IsPerformanceContract && !ForList(s, j))) continue;
                 if (Shared.Needs.TryGetValue(j.Id, out int[] told) && j.Status == RepairStatus.InWorkshop && !j.Diagnosed)
                 {
                     foreach (int id in told) Add(need, id, 1);
@@ -81,18 +81,79 @@ namespace Tikiz.BranchManager
             return missing;
         }
 
+        // A custom PC she builds. What the player has started with his own parts is left alone.
+        private bool ForList(ShopProgress s, RepairJob j)
+        {
+            if (custom.Value != "build" || !s.JobCompletableNow(j, out _) || s.PerformanceBuildCovered(j)) return false;
+            PcStore.Bench.PcAssembly pc = s.RepairMachine(j.Id);
+            if (pc == null || !pc.IsDocumentReady) return true;
+            Dictionary<int, int> list = s.RequiredJobParts(j);
+            foreach (SlotInfo q in pc.Slots)
+            {
+                int id = pc.GetInstalledPartId(q.Id);
+                if (id > 0 && !s.IsServiceTool(id) && !list.ContainsKey(id)) return false;
+            }
+            return true;
+        }
+
         private static void Add(Dictionary<int, int> l, int id, int n) { l.TryGetValue(id, out int old); l[id] = old + n; }
+
+        // Money a waiting order for parts needs. Stock does not touch it.
+        private long waiting;
 
         private bool DoParts()
         {
-            if (!orderParts.Value || Time.time < partsNext) return false;
+            if (Time.time < partsNext) return false;
+            waiting = 0L;
+            // The customer pays for these parts, so only the buffer holds them back and not the bills of the week
+            if (orderParts.Value && Order(Missing(), T("Teile bestellt für ", "Parts ordered for "), Shop.AvailableCashCents - Cents(buffer.Value))) return true;
+            if (waiting > 0L || !orderPlan.Value || !ownPcs.Value || engine == null) return false;
+            // For all bought PCs that wait in one order. If the money is not enough for all, for as many as it is enough.
+            List<Dictionary<int, int>> sets = Wanted();
+            for (int k = sets.Count - 1; k >= 0; k--)
+            {
+                string text = k == 0 ? T("Teile für den Umbau bestellt, ", "Parts for a rebuild ordered, ") : T("Teile für den Umbau von ", "Parts for rebuilding ") + (k + 1) + T(" PCs bestellt, ", " PCs ordered, ");
+                if (!Order(sets[k], text, Free)) continue;
+                waiting = 0L;
+                return true;
+            }
+            return false;
+        }
+
+        // What the bought PCs that wait still need: entry k is for the first k + 1 of them together.
+        // Every PC keeps what is meant for it, so parts that lie in the storage for one are not counted for the next.
+        private List<Dictionary<int, int>> Wanted()
+        {
+            var sets = new List<Dictionary<int, int>>();
+            var keep = new HashSet<PcStore.Bench.PcAssembly>();
+            var sum = new Dictionary<int, int>();
+            for (int round = 0; round < 2; round++)
+                foreach (PcStore.Bench.PcMobility pc in PcStore.SceneSet<PcStore.Bench.PcMobility>.Active)
+                {
+                    if (!Mine(pc) || pc.Assembly.RepairJobId != 0 || pc.IsBenched != (round == 0)) continue;
+                    string state = Bench(pc.Assembly, false);
+                    if (state != "parts" && state != "start") continue;
+                    keep.Add(pc.Assembly);
+                    engine.Hold(pc.Assembly);
+                    if (state != "parts") continue;
+                    Dictionary<int, int> gaps = engine.Gaps(pc.Assembly);
+                    if (gaps.Count == 0) continue;
+                    foreach (KeyValuePair<int, int> q in gaps) Add(sum, q.Key, q.Value);
+                    sets.Add(new Dictionary<int, int>(sum));
+                }
+            engine.Release(keep);
+            return sets;
+        }
+
+        private bool Order(Dictionary<int, int> what, string text, long free)
+        {
             DeliveryService d = Delivery;
             if (d == null || !d.IsReady || d.OrdersInFlight >= d.MaxOrdersInFlight) return false;
             ShopProgress s = Shop;
             var lines = new List<int>();
             int cartons = 0, units = 0;
             string list = "";
-            foreach (KeyValuePair<int, int> q in Missing())
+            foreach (KeyValuePair<int, int> q in what)
             {
                 int line = OrderRules.PackUnitLine(q.Key, q.Value), c = d.CartonsForLine(line);
                 if (lines.Count >= OrderRules.MaxLinesPerOrder || cartons + c > s.DeliveryCartonCap) break;
@@ -102,27 +163,34 @@ namespace Tikiz.BranchManager
                 list += (list.Length > 0 ? ", " : "") + (q.Value > 1 ? q.Value + "x " : "") + p.displayName;
             }
             if (lines.Count == 0) return false;
-            if (!Place(d, lines.ToArray(), Free, out long total)) { partsNext = Time.time + 20f; return false; }
-            Did(T("Teile bestellt für ", "Parts ordered for ") + Money(total) + ": " + Cut(list, 70));
+            if (!Place(d, lines.ToArray(), free, out long total)) { waiting = total; partsNext = Time.time + 20f; return false; }
+            Did(text + Money(total) + ": " + Cut(list, 70));
             return true;
         }
+
+        // Why nothing was ordered last time
+        private string stockWhy = "";
 
         private bool DoStock()
         {
             if (!orderStock.Value || Time.time < stockNext) return false;
             stockNext = Time.time + 30f;
+            stockWhy = T("nichts fehlt", "nothing is missing");
             DeliveryService d = Delivery;
-            if (d == null || !d.IsReady || d.OrdersInFlight >= d.MaxOrdersInFlight) return false;
+            if (d == null || !d.IsReady || d.OrdersInFlight >= d.MaxOrdersInFlight) { stockWhy = T("alle Lieferplätze belegt", "all deliveries are taken"); return false; }
             ReadReserve();
             var cart = new StoreCart();
             if (!Stock.Collect(d, cart)) return false;
             long free = Free - d.FeeForCartons(Shop.DeliveryCartonCap);
             if (perDay.Value != "∞") free = Math.Min(free, Cents(perDay.Value) - stockSpent);
-            if (free <= 0) return false;
+            free -= waiting;
+            if (free <= 0) { stockWhy = T("kein Geld dafür frei", "no money free for it"); return false; }
             bool empty = false;
             foreach (Row r in Stock.Rows.Values) if (Stock.Orderable(r) && r.Order > 0 && r.Have <= 0) empty = true;
             int n = Stock.ToCart(cart, out _, out _, free);
-            if (n == 0 || (n < Number(minCartons.Value) && !(soldOut.Value && empty))) return false;
+            if (n == 0) return false;
+            int least = minCartons.Value == "full" ? Shop.DeliveryCartonCap : Number(minCartons.Value);
+            if (n < least && !(soldOut.Value && empty)) { stockWhy = n + T(" Kartons fehlen, bestellt ab ", " cartons missing, orders from ") + least; return false; }
             int[] lines = cart.ToPackedLines();
             if (lines.Length > OrderRules.MaxLinesPerOrder) Array.Resize(ref lines, OrderRules.MaxLinesPerOrder);
             if (!Place(d, lines, Free, out long total)) return false;

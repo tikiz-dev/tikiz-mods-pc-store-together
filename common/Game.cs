@@ -21,10 +21,17 @@ namespace Tikiz.Common
         }
 
         // Config entry with a German and an English label for the settings tab.
-        internal static ConfigEntry<V> Entry<V>(this ConfigFile file, string section, string key, V value, string de, string en, AcceptableValueBase range = null, object extra = null)
+        // group "1|German|English" (the number sorts), help "German|English", needs: only shown while this switch is on (!: off),
+        // names "value=German/English;...", * any other value, # the value itself
+        internal static ConfigEntry<V> Entry<V>(this ConfigFile file, string section, string key, V value, string de, string en, AcceptableValueBase range = null, object extra = null, string group = null, string help = null, string needs = null, string names = null)
         {
-            object[] tags = extra == null ? new object[] { "de:" + de, "en:" + en } : new object[] { "de:" + de, "en:" + en, extra };
-            return file.Bind(section, key, value, new ConfigDescription(en, range, tags));
+            var tags = new List<object> { "de:" + de, "en:" + en };
+            if (extra != null) tags.Add(extra);
+            if (group != null) tags.Add("group:" + group);
+            if (help != null) tags.Add("help:" + help);
+            if (needs != null) tags.Add("needs:" + needs);
+            if (names != null) tags.Add("names:" + names);
+            return file.Bind(section, key, value, new ConfigDescription(help == null ? en : en + ". " + help.Substring(help.IndexOf('|') + 1), range, tags.ToArray()));
         }
 
         internal static ConfigEntry<V> Hidden<V>(this ConfigFile file, string section, string key, V value, string text)
@@ -47,6 +54,13 @@ namespace Tikiz.Common
             }
         }
 
+        // The player looks through the eyes of the branch manager. The game takes that for an open window.
+        internal static bool Watching
+        {
+            get { object o = AppDomain.CurrentDomain.GetData("tikiz.watching"); return o is bool && (bool)o; }
+            set { AppDomain.CurrentDomain.SetData("tikiz.watching", value); }
+        }
+
         internal static HashSet<object> Busy
         {
             get
@@ -54,6 +68,36 @@ namespace Tikiz.Common
                 var s = AppDomain.CurrentDomain.GetData("tikiz.busy") as HashSet<object>;
                 if (s == null) { s = new HashSet<object>(); AppDomain.CurrentDomain.SetData("tikiz.busy", s); }
                 return s;
+            }
+        }
+    }
+
+    // What a PC storage shelf is meant for. Chosen in the window of the rack signs, followed by the branch manager.
+    internal static class RackUse
+    {
+        internal const int Any = 0, Bought = 1, Rebuilt = 2, NewJobs = 3, DoneJobs = 4, Parts = 5, Mine = 6;
+
+        internal static Dictionary<int, int> All
+        {
+            get
+            {
+                var d = AppDomain.CurrentDomain.GetData("tikiz.racks") as Dictionary<int, int>;
+                if (d == null) { d = new Dictionary<int, int>(); AppDomain.CurrentDomain.SetData("tikiz.racks", d); }
+                return d;
+            }
+        }
+
+        internal static string Name(int use)
+        {
+            switch (use)
+            {
+                case Bought: return Lang.T("Angekauft", "Bought");
+                case Rebuilt: return Lang.T("Umgebaut", "Rebuilt");
+                case NewJobs: return Lang.T("Neue Aufträge", "New jobs");
+                case DoneJobs: return Lang.T("Erledigte Aufträge", "Finished jobs");
+                case Parts: return Lang.T("Wartet auf Teile", "Waits for parts");
+                case Mine: return Lang.T("Nur für mich", "Only for me");
+                default: return Lang.T("Egal", "Anything");
             }
         }
     }

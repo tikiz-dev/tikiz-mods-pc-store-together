@@ -121,7 +121,7 @@ namespace Tikiz.BenchAutopilot
                 if (id == shownId) continue;
                 shownId = id;
                 int need = Times(ids, id), inside = Math.Min(need, Inside(a, id)), open = need - inside;
-                int have = s.FreeBuildActive ? open : Math.Max(0, s.AvailablePartCount(id, PartCondition.New) - Promised(id, a));
+                int have = s.FreeBuildActive ? open : Math.Max(0, s.AvailablePartCount(id, PartCondition.New) - Promised(id, a) - Claimed(id, a));
                 int gap = Math.Max(0, open - have);
                 missing += gap; planOpen += open; planInside += inside;
                 LookOrder(a, s, id, open, gap);

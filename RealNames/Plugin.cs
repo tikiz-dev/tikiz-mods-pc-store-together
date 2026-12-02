@@ -21,7 +21,7 @@ using Tikiz.Common;
 namespace Tikiz.RealNames
 {
     // Real brand and product names. Only texts in memory are changed: no save file, no prices, no part ids. Can be switched off while playing.
-    [BepInPlugin("tikiz.realnames", "Tikiz Real Names", "1.3.0.3")]
+    [BepInPlugin("tikiz.realnames", "Tikiz Real Names", "1.3.0.4")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private sealed class Real { internal string Brand, Name, De, En; internal bool HasType; }
@@ -45,9 +45,9 @@ namespace Tikiz.RealNames
         private void Awake()
         {
             I = this; L = Logger;
-            kinds = Config.Entry("Names", "ShowKind", true, "Produktart anhängen (z. B. Mauspad)", "Append the kind of product (e.g. Mouse Pad)");
-            licences = Config.Entry("Names", "Licences", true, "Auch Marken in Lizenznamen", "Brands in licence names too");
-            sockets = Config.Entry("Names", "Sockets", true, "Echte Sockelnamen (LGA1700)", "Real socket names (LGA1700)");
+            kinds = Config.Entry("Names", "ShowKind", true, "Produktart anhängen", "Append the kind of product", help: "Hängt an den Namen, was es ist, zum Beispiel Mauspad.|Adds what it is to the name, for example Mouse Pad.");
+            licences = Config.Entry("Names", "Licences", true, "Echte Marken in Lizenzen", "Real brands in licences", help: "Auch die Namen der Lizenzen werden echt.|The names of the licences become real too.");
+            sockets = Config.Entry("Names", "Sockets", true, "Echte Sockelnamen", "Real socket names", help: "Zum Beispiel LGA1700.|For example LGA1700.");
             Read(Names.Table);
             foreach (string pair in Names.Brands.Split(';')) { string[] b = pair.Split('='); brands.Add(new KeyValuePair<string, string>(b[0], b[1])); }
             ReadOwn();

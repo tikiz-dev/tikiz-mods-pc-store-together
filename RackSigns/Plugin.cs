@@ -18,7 +18,7 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.3.0.3")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.3.0.4")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f;
@@ -35,8 +35,8 @@ namespace Tikiz.RackSigns
         private void Awake()
         {
             L = Logger;
-            key = Config.Entry("Signs", "Key", Key.O, "Schild beschriften (Regal ansehen)", "Write the sign (look at the shelf)");
-            cartons = Config.Entry("Signs", "CartonRacks", false, "Auch über Kartonregalen", "Above carton racks too");
+            key = Config.Entry("Signs", "Key", Key.O, "Schild beschriften", "Write the sign", help: "Ein PC-Regal ansehen und drücken.|Look at a PC storage shelf and press it.");
+            cartons = Config.Entry("Signs", "CartonRacks", false, "Auch über Kartonregalen", "Above carton racks too", help: "Schilder auch über den Regalen für Kartons.|Signs above the racks for cartons too.");
             I = this;
             InitHint();
             SettingsTab.Install(this, L);
@@ -44,6 +44,8 @@ namespace Tikiz.RackSigns
         }
 
         private static string SlotFile(int s) { return Path.Combine(Paths.ConfigPath, "tikiz.racksigns.slot" + s + ".txt"); }
+
+        private static string UseFile(int s) { return Path.Combine(Paths.ConfigPath, "tikiz.racksigns.use.slot" + s + ".txt"); }
 
         private static int Slot
         {
@@ -106,6 +108,13 @@ namespace Tikiz.RackSigns
         private void Load()
         {
             signs.Clear();
+            RackUse.All.Clear();
+            if (slot >= 0 && File.Exists(UseFile(slot)))
+                foreach (string line in File.ReadAllLines(UseFile(slot)))
+                {
+                    string[] f = line.Split(' ');
+                    if (f.Length == 2 && int.TryParse(f[0], out int shelf) && int.TryParse(f[1], out int use)) RackUse.All[shelf] = use;
+                }
             if (slot < 0 || !File.Exists(SlotFile(slot))) return;
             foreach (string line in File.ReadAllLines(SlotFile(slot)))
             {
@@ -119,9 +128,12 @@ namespace Tikiz.RackSigns
             var b = new StringBuilder();
             foreach (KeyValuePair<int, string> s in signs) b.AppendLine(s.Key + " " + s.Value);
             File.WriteAllText(SlotFile(slot), b.ToString(), new UTF8Encoding(true));
+            b.Clear();
+            foreach (KeyValuePair<int, int> s in RackUse.All) b.AppendLine(s.Key + " " + s.Value);
+            if (b.Length > 0 || File.Exists(UseFile(slot))) File.WriteAllText(UseFile(slot), b.ToString());
         }
 
-        private void OnSwitch(bool on) { Close(); if (!on) Clear(); slot = -2; next = 0f; }
+        private void OnSwitch(bool on) { Close(); if (!on) { Clear(); RackUse.All.Clear(); } slot = -2; next = 0f; }
 
         private void Clear()
         {
@@ -136,9 +148,10 @@ namespace Tikiz.RackSigns
             {
                 if (!Wanted(u) || !signs.TryGetValue(u.InstanceId, out string text)) continue;
                 int id = u.InstanceId;
+                string use = RackUse.All.TryGetValue(id, out int k) && k != RackUse.Any ? RackUse.Name(k) : "";
                 seen.Add(id);
                 boards.TryGetValue(id, out GameObject g);
-                if (g == null || drawn[id] != text || g.transform.parent != u.transform) { if (g != null) Destroy(g); boards[id] = g = Board(u, text); drawn[id] = text; }
+                if (g == null || drawn[id] != text + use || g.transform.parent != u.transform) { if (g != null) Destroy(g); boards[id] = g = Board(u, text, use); drawn[id] = text + use; }
             }
             foreach (int id in new List<int>(boards.Keys))
                 if (!seen.Contains(id)) { if (boards[id] != null) Destroy(boards[id]); boards.Remove(id); drawn.Remove(id); }
@@ -153,7 +166,7 @@ namespace Tikiz.RackSigns
             return plate = new Material(s);
         }
 
-        private GameObject Board(ShelfUnit u, string line)
+        private GameObject Board(ShelfUnit u, string line, string use)
         {
             string text = line;
             Color color = new Color32(43, 49, 56, 255);
@@ -182,17 +195,25 @@ namespace Tikiz.RackSigns
             var block = new MaterialPropertyBlock();
             block.SetColor("_BaseColor", color); block.SetColor("_Color", color);
             r.SetPropertyBlock(block);
+            // Below the text, smaller, what the shelf is for
+            bool two = use.Length > 0 && use != text;
+            Letters(g, text, color, w, two ? Height * 0.58f : Height - 0.02f, two ? Height * 0.17f : 0f, 1.1f);
+            if (two) Letters(g, use, color, w, Height * 0.34f, -Height * 0.3f, 0.6f);
+            return g;
+        }
+
+        private static void Letters(GameObject g, string text, Color color, float w, float h, float y, float most)
+        {
             var t = new GameObject("Text").AddComponent<TextMeshPro>();
             t.gameObject.layer = g.layer;
             t.transform.SetParent(g.transform, false);
-            t.rectTransform.sizeDelta = new Vector2(w - 0.04f, Height - 0.02f);
-            t.rectTransform.localPosition = new Vector3(0f, 0f, -Depth * 0.5f - 0.003f);
+            t.rectTransform.sizeDelta = new Vector2(w - 0.04f, h);
+            t.rectTransform.localPosition = new Vector3(0f, y, -Depth * 0.5f - 0.003f);
             TMP_FontAsset font = ShopStyle.DisplayFont != null ? ShopStyle.DisplayFont : ShopStyle.Font;
             if (font != null) t.font = font;
             t.text = text; t.richText = false; t.color = Ink(color); t.fontStyle = FontStyles.Bold;
             t.alignment = TextAlignmentOptions.Center; t.textWrappingMode = TextWrappingModes.Normal;
-            t.enableAutoSizing = true; t.fontSizeMin = 0.3f; t.fontSizeMax = 1.1f; t.raycastTarget = false;
-            return g;
+            t.enableAutoSizing = true; t.fontSizeMin = 0.2f; t.fontSizeMax = most; t.raycastTarget = false;
         }
     }
 }
