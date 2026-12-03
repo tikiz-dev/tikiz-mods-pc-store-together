@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using BepInEx.Configuration;
@@ -142,7 +142,7 @@ namespace Tikiz.BranchManager
             Section(b, T("Im Büro, in dieser Reihenfolge", "In the office, in this order"), "#E6C76A", office, true, 6);
             Section(b, T("Muss warten", "Has to wait"), "#C6BDDE", hold, false, 10);
             b.Append("\n\n<b><color=#9FC5E8>").Append(T("Geld", "Money")).Append("</color></b>\n").Append(T("Darf ausgeben: ", "May spend: ")).Append(Money(Math.Max(0L, Free)));
-            if (waiting > 0L) b.Append(T(", gespart für Teile: ", ", saved for parts: ")).Append(Money(waiting));
+            if (KeptAll > 0L) b.Append(T(", zurückgehalten: ", ", kept back: ")).Append(Money(KeptAll));
             Section(b, T("Zuletzt", "Last"), "#A9B2BD", recent, false, 5);
             return b.ToString();
         }
@@ -324,83 +324,15 @@ namespace Tikiz.BranchManager
                 }
                 else if (no != null) hold.Add(jobs + no);
             }
-            // Parts
+            // What costs money, in the order of the settings
             DeliveryService d = Delivery;
             bool full = d == null || !d.IsReady || d.OrdersInFlight >= d.MaxOrdersInFlight;
-            string busy = T("alle Lieferplätze belegt", "all deliveries are taken"), saving = T("Geld fehlt, es wird gespart", "not enough money, saving");
-            if (orderParts.Value)
+            foreach (string post in Rank())
             {
-                int n = 0;
-                foreach (int q in MissingShown().Values) n += q;
-                string parts = T("Teile für Aufträge: ", "Parts for jobs: ");
-                if (n > 0 && full) hold.Add(parts + busy);
-                else if (n > 0 && waiting > 0L) hold.Add(parts + saving);
-                else if (n > 0)
-                {
-                    if (Time.time >= partsNext) Due(T("bestellt Teile für Aufträge: ", "orders parts for jobs: ") + n, "PC Parts Store", 0);
-                    office.Add(parts + T("bestellt ", "orders ") + n);
-                }
-            }
-            if (ownPcs.Value && orderPlan.Value && engine != null)
-            {
-                List<Dictionary<int, int>> sets = Wanted();
-                if (sets.Count > 0)
-                {
-                    int n = 0;
-                    foreach (int q in sets[sets.Count - 1].Values) n += q;
-                    string parts = T("Teile für Angekaufte: ", "Parts for bought PCs: "), many = n + T(" für ", " for ") + sets.Count + (sets.Count == 1 ? " PC" : " PCs");
-                    if (full) hold.Add(parts + busy);
-                    else if (waiting > 0L) hold.Add(parts + saving);
-                    else
-                    {
-                        if (Time.time >= partsNext) Due(T("bestellt Teile für angekaufte PCs: ", "orders parts for bought PCs: ") + many, "PC Parts Store", 0);
-                        office.Add(parts + T("bestellt ", "orders ") + many);
-                    }
-                }
-            }
-            // Purchases
-            MachineSpawner book = buyPcs.Value || buyParts.Value ? SceneLookup.First<MachineSpawner>() : null;
-            if (book != null)
-            {
-                book.CopyTradeOffers(offers);
-                int look = 0;
-                string deal = null;
-                bool can = false;
-                int dealId = 0, lookId = 0;
-                foreach (TradeOffer o in offers)
-                {
-                    bool pc = o.Kind != TradeKind.Part;
-                    if (o.Source != TradeSource.Listing || o.Phase == TradeStage.Agreed || (pc ? !buyPcs.Value : !buyParts.Value)) continue;
-                    if (o.Phase == TradeStage.Open) { if (look == 0) lookId = o.Id; look++; continue; }
-                    TradeOffer offer = o;
-                    TradeSheet sheet = book.TradeSheetOf(in offer);
-                    if (sheet == null || !sheet.Valid) continue;
-                    long worth = pc ? (careful.Value ? sheet.NetWorst : ((long)sheet.NetBest + sheet.NetWorst) / 2) : sheet.StockCents;
-                    if (worth - offer.PriceCents < Cents(pc ? minProfit.Value : minPart.Value) || deal != null) continue;
-                    // The same money as when buying: what is saved for parts is not spent on PCs
-                    dealId = offer.Id; can = offer.PriceCents <= Free - waiting;
-                    deal = can ? T("kauft ", "buys ") + TradeInText.Title(in offer, sheet) + T(", Gewinn ", ", profit ") + Money(worth - offer.PriceCents) : T("Geld reicht nicht für ", "not enough money for ") + TradeInText.Title(in offer, sheet) + " (" + Money(offer.PriceCents) + (waiting > 0L ? T(", gespart wird für Teile", ", saving for parts") : "") + ")";
-                }
-                string buys = T("Ankauf: ", "Purchases: ");
-                bool open = book.TradeGateNow == TradeGate.Open;
-                if (buyPcs.Value && TooMany(book)) { if (deal != null || look > 0) hold.Add(buys + Backlog(book) + T(" von ", " of ") + maxOpen.Value + T(" warten noch auf die Werkbank, kein Ankauf", " still wait for the bench, no purchase")); }
-                else if (deal != null && !can) hold.Add(buys + deal);
-                else if (deal != null)
-                {
-                    if (open) Due(T("Ankauf: ", "Purchase: ") + deal, TradeyardApp.AppName, dealId);
-                    office.Add(buys + deal);
-                }
-                else if (look > 0)
-                {
-                    if (open) Due(T("sieht sich neue Anzeigen an: ", "looks at new listings: ") + look, TradeyardApp.AppName, lookId);
-                    office.Add(buys + T("prüft ", "checks ") + look + (look == 1 ? T(" neue Anzeige", " new listing") : T(" neue Anzeigen", " new listings")));
-                }
-            }
-            // Stock: looking is done in passing, only what holds an order up is worth a line
-            if (orderStock.Value)
-            {
-                if (stockNext - Time.time <= 0f) Due(T("prüft, welche Ware fehlt", "checks which stock is missing"), "Stock Store", 0);
-                if (stockWhy.Length > 0 && stockWhy != T("nichts fehlt", "nothing is missing")) hold.Add(T("Ware: ", "Stock: ") + stockWhy);
+                if (post == "jobs") ShowJobParts(full);
+                else if (post == "bought") ShowBoughtParts(full);
+                else if (post == "buy") ShowBuy();
+                else if (post == "stock") ShowStock();
             }
             if (JunkDue)
             {
@@ -420,6 +352,89 @@ namespace Tikiz.BranchManager
                 Due(T("E-Mails: ", "mail: ") + what, "Mail", mailId);
                 office.Add(T("E-Mails: ", "Mail: ") + what);
             }
+        }
+        private static string Busy { get { return T("alle Lieferplätze belegt", "all deliveries are taken"); } }
+
+        private static string Saving { get { return T("Geld fehlt, es wird gespart", "not enough money, saving"); } }
+
+        private void ShowJobParts(bool full)
+        {
+            if (!orderParts.Value) return;
+            int n = 0;
+            foreach (int q in MissingShown().Values) n += q;
+            string parts = T("Teile für Aufträge: ", "Parts for jobs: ");
+            if (n > 0 && full) hold.Add(parts + Busy);
+            else if (n > 0 && Kept("jobs") > 0L) hold.Add(parts + Saving);
+            else if (n > 0)
+            {
+                if (!Throttled("jobs")) Due(T("bestellt Teile für Aufträge: ", "orders parts for jobs: ") + n, "PC Parts Store", 0);
+                office.Add(parts + T("bestellt ", "orders ") + n);
+            }
+        }
+
+        private void ShowBoughtParts(bool full)
+        {
+            if (!ownPcs.Value || !orderPlan.Value || engine == null) return;
+            List<Dictionary<int, int>> sets = Wanted();
+            if (sets.Count == 0) return;
+            int n = 0;
+            foreach (int q in sets[sets.Count - 1].Values) n += q;
+            string parts = T("Teile für Angekaufte: ", "Parts for bought PCs: "), many = n + T(" für ", " for ") + sets.Count + (sets.Count == 1 ? " PC" : " PCs");
+            if (full) hold.Add(parts + Busy);
+            else if (Kept("bought") > 0L) hold.Add(parts + Saving);
+            else
+            {
+                if (!Throttled("bought")) Due(T("bestellt Teile für angekaufte PCs: ", "orders parts for bought PCs: ") + many, "PC Parts Store", 0);
+                office.Add(parts + T("bestellt ", "orders ") + many);
+            }
+        }
+
+        private void ShowBuy()
+        {
+            MachineSpawner book = buyPcs.Value || buyParts.Value ? SceneLookup.First<MachineSpawner>() : null;
+            if (book == null) return;
+            book.CopyTradeOffers(offers);
+            int look = 0;
+            string deal = null;
+            bool can = false;
+            int dealId = 0, lookId = 0;
+            long ahead = Ahead("buy");
+            foreach (TradeOffer o in offers)
+            {
+                bool pc = o.Kind != TradeKind.Part;
+                if (o.Source != TradeSource.Listing || o.Phase == TradeStage.Agreed || (pc ? !buyPcs.Value : !buyParts.Value)) continue;
+                if (o.Phase == TradeStage.Open) { if (look == 0) lookId = o.Id; look++; continue; }
+                TradeOffer offer = o;
+                TradeSheet sheet = book.TradeSheetOf(in offer);
+                if (sheet == null || !sheet.Valid) continue;
+                long worth = pc ? (careful.Value ? sheet.NetWorst : ((long)sheet.NetBest + sheet.NetWorst) / 2) : sheet.StockCents;
+                if (worth - offer.PriceCents < Cents(pc ? minProfit.Value : minPart.Value) || deal != null) continue;
+                // The same money as when buying: what is kept back for what comes first is not spent on PCs
+                dealId = offer.Id; can = offer.PriceCents <= Free - ahead;
+                deal = can ? T("kauft ", "buys ") + TradeInText.Title(in offer, sheet) + T(", Gewinn ", ", profit ") + Money(worth - offer.PriceCents) : T("Geld reicht nicht für ", "not enough money for ") + TradeInText.Title(in offer, sheet) + " (" + Money(offer.PriceCents) + (ahead > 0L ? T(", gespart wird für das, was vorher dran ist", ", saving for what comes first") : "") + ")";
+            }
+            string buys = T("Ankauf: ", "Purchases: ");
+            bool open = book.TradeGateNow == TradeGate.Open;
+            if (buyPcs.Value && TooMany(book)) { if (deal != null || look > 0) hold.Add(buys + Backlog(book) + T(" von ", " of ") + maxOpen.Value + T(" warten noch auf die Werkbank, kein Ankauf", " still wait for the bench, no purchase")); }
+            else if (deal != null && !can) hold.Add(buys + deal);
+            else if (deal != null)
+            {
+                if (open) Due(T("Ankauf: ", "Purchase: ") + deal, TradeyardApp.AppName, dealId);
+                office.Add(buys + deal);
+            }
+            else if (look > 0)
+            {
+                if (open) Due(T("sieht sich neue Anzeigen an: ", "looks at new listings: ") + look, TradeyardApp.AppName, lookId);
+                office.Add(buys + T("prüft ", "checks ") + look + (look == 1 ? T(" neue Anzeige", " new listing") : T(" neue Anzeigen", " new listings")));
+            }
+        }
+
+        // Stock: looking is done in passing, only what holds an order up is worth a line
+        private void ShowStock()
+        {
+            if (!orderStock.Value) return;
+            if (stockNext - Time.time <= 0f) Due(T("prüft, welche Ware fehlt", "checks which stock is missing"), "Stock Store", 0);
+            if (stockWhy.Length > 0 && stockWhy != T("nichts fehlt", "nothing is missing")) hold.Add(T("Ware: ", "Stock: ") + stockWhy);
         }
     }
 }

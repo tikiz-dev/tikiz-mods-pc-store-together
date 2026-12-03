@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using PcStore.World;
@@ -64,8 +64,8 @@ namespace Tikiz.BranchManager
             MachineSpawner book = SceneLookup.First<MachineSpawner>();
             if (book == null || book.TradeGateNow != TradeGate.Open) return false;
             book.CopyTradeOffers(offers);
-            // Money that parts are being saved for is not spent on more PCs
-            long free = Free - waiting;
+            // Money that is kept back for what comes first is not spent on more PCs
+            long free = Free - Ahead("buy");
             foreach (TradeOffer o in offers)
             {
                 bool pc = o.Kind != TradeKind.Part;
@@ -190,7 +190,7 @@ namespace Tikiz.BranchManager
                     Vector3 at = seller != null ? seller.transform.position : Vector3.zero, right = seller != null ? seller.transform.right : Vector3.right;
                     Quaternion turn = seller != null ? seller.transform.rotation : Quaternion.identity;
                     trading = true;
-                    try { r = Deal(book, offer, Free - waiting); } finally { trading = false; }
+                    try { r = Deal(book, offer, Free - Ahead("buy")); } finally { trading = false; }
                     if (pc != null && !pc.IsCustomerCarried && pc.Assembly != null && pc.Assembly.TradeInId != 0 && Take(pc, at, right, turn)) { counter = false; yield return Bring(pc); yield break; }
                 }
                 if (r == "no")

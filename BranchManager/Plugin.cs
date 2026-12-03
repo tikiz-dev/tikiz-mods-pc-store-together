@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -17,7 +17,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.7")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.8")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -59,6 +59,7 @@ namespace Tikiz.BranchManager
             bills = Config.Entry("Money", "BillsToo", true, "Rechnungen zurücklegen", "Set bills aside", group: "2|Geld|Money", help: "Hält zusätzlich das Geld für Miete, Löhne und Kredit der nächsten 7 Tage zurück.|Also keeps the rent, wages and loan of the next 7 days.");
             onlyOpen = Config.Entry("Work", "OnlyWhileOpen", false, "Arbeitszeit", "Working hours", group: "1|Allgemein|General", help: "Was angefangen ist, wird in jedem Fall noch fertig gemacht.|Work already started is finished either way.", names: "True=Nur bei offenem Laden/While the shop is open;False=Auch nach Ladenschluss/After closing time too");
             notices = Config.Entry("Work", "Notices", true, "Meldungen einblenden", "Show notices", group: "1|Allgemein|General", help: "Zeigt oben kurz an, was gerade erledigt wurde.|Shows briefly what has just been done.");
+            InitMoney();
             InitPanel();
             InitJobs();
             InitTrade();
@@ -103,7 +104,7 @@ namespace Tikiz.BranchManager
             string p = FileOf;
             if (p == path) return;
             path = p; hired = shift = false; paidDay = today = jobs = bought = orders = 0; spent = stockSpent = 0L; last = ""; since = 0f; version++;
-            asked.Clear(); told.Clear(); since8.Clear(); refused.Clear(); waiting = 0L; recent.Clear(); homes.Clear(); mine.Clear(); empties.Clear();
+            asked.Clear(); told.Clear(); since8.Clear(); refused.Clear(); held.Clear(); tryNext.Clear(); recent.Clear(); homes.Clear(); mine.Clear(); empties.Clear();
             if (!File.Exists(p)) return;
             try
             {
@@ -229,7 +230,7 @@ namespace Tikiz.BranchManager
                 since += Time.deltaTime;
                 if (since < OfficeSeconds) return;
                 since = 0f;
-                if (DoJob() || DoParts() || DoTrade() || DoStock() || DoJunk() || ReadMail()) { visit = true; return; }
+                if (DoJob() || DoMoney() || DoJunk() || ReadMail()) { visit = true; return; }
                 if (visit) { visit = false; pickNext = 0f; }
                 officeNext = Time.time + 90f; urgentNext = Time.time + 20f;
                 // Nothing left at the computer: wait at the service desk instead

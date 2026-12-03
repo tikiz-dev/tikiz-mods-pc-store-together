@@ -17,7 +17,7 @@ Ten small, separate BepInEx mods for [PC Store Together](https://store.steampowe
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 
-Version numbers start with the game version they were made for: `1.3.0.7` was made for game version 1.3.0 (Steam build 27037810).
+Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 
 ## Tikiz Bench Autopilot
 - Adds a tile **[3]** to the bar at the bottom of the workbench. One press starts it, another press stops it, the next one continues.
@@ -47,6 +47,7 @@ Version numbers start with the game version they were made for: `1.3.0.7` was ma
 - Accepts repair jobs (every kind can be switched on or off), buys PCs from the Tradeyard with a least profit you set and haggles first (up to a number of bought PCs in reserve that you choose), orders the parts your jobs still need, reorders stock, marks the mail that is dealt with as read and deletes the mail of finished jobs, and sells broken and used parts that lie in the workshop storage.
 - A panel at the edge of the screen can show what is being done right now, what comes next and what has to wait. The shop computer shows the matching app while the manager works there.
 - **V** lets you see through the manager's eyes. The mouse looks around, V or Esc takes you back.
+- You decide what money is spent on first: a list in the settings that you sort by dragging (parts for customer jobs, parts for bought PCs, parts for PCs built for sale, buying PCs and parts, stock for the shelves). What cannot be paid yet keeps its money back from everything below it.
 - Always leaves a cash buffer, plus rent, wages and loan of the week if you want. Nothing is added to your save.
 
 ## Tikiz Crate

@@ -9,6 +9,7 @@ using HarmonyLib;
 using PcStore.Frontend;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static Tikiz.Common.Lang;
@@ -20,6 +21,9 @@ namespace Tikiz.Common
     {
         private const string Id = "tikizmods";
         private const string Mark = "tikiz.settingstab";
+        // Raise by one whenever this file changes. The copy with the highest number draws the tab, whichever mod was loaded first,
+        // so a single updated mod brings the newest settings page along and the others need no update.
+        private const int Level = 1;
         private static ManualLogSource log;
         private static ConfigEntryBase capture;
         private static readonly FieldInfo Panel = AccessTools.Field(typeof(SettingsPanel), "panel");
@@ -47,16 +51,21 @@ namespace Tikiz.Common
         {
             log = logger;
             try { if (!Switch.IsOn(plugin)) Switch.Set(plugin, false); } catch (Exception e) { log.LogWarning("Switch: " + e.Message); }
-            if (AppDomain.CurrentDomain.GetData(Mark) != null) return;
+            object now = AppDomain.CurrentDomain.GetData(Mark + ".level");
+            int level = now is int n ? n : AppDomain.CurrentDomain.GetData(Mark) != null ? 0 : -1;
+            if (level >= Level) return;
             var h = new Harmony("tikiz.settings");
             try
             {
+                // An older copy was first: its patches go, this one takes over
+                if (level >= 0) { Harmony.UnpatchID("tikiz.settings"); log.LogInfo("Settings tab: newer page takes over"); }
                 h.Patch(AccessTools.Method(typeof(SettingsPanel), "BuildSidebar"), postfix: Own(nameof(AfterSidebar)));
                 h.Patch(AccessTools.Method(typeof(SettingsPanel), "TabCaption"), postfix: Own(nameof(AfterCaption)));
                 h.Patch(AccessTools.Method(typeof(SettingsPanel), "SectionDescription"), postfix: Own(nameof(AfterDescription)));
                 h.Patch(AccessTools.Method(typeof(SettingsPanel), "BuildDisplay"), prefix: Own(nameof(BeforeDisplay)));
                 h.Patch(AccessTools.Method(typeof(SettingsPanel), "Update"), prefix: Own(nameof(BeforeUpdate)));
                 AppDomain.CurrentDomain.SetData(Mark, true);
+                AppDomain.CurrentDomain.SetData(Mark + ".level", Level);
                 log.LogInfo("Settings tab ready");
             }
             catch (Exception e) { log.LogWarning("Settings tab not possible: " + e.Message); }
@@ -348,19 +357,91 @@ namespace Tikiz.Common
         {
             string h = Help(e);
             if (h == null) return 0;
-            float w = (Wide(e) ? 372f : 580f) - (Tag(e, "needs:") != null ? 24f : 0f);
+            float w = LabelWidth(e) - (Tag(e, "needs:") != null ? 24f : 0f);
             return Mathf.Clamp(Mathf.CeilToInt(h.Length * 7.4f / w), 1, 3);
         }
 
-        private static float RowHeight(ConfigEntryBase e) { int n = HelpLines(e); return n == 0 ? 44f : 46f + n * 19f; }
+        private static float LabelWidth(ConfigEntryBase e) { return Ordered(e) ? 660f : Wide(e) ? 372f : 580f; }
+
+        private static float HeadHeight(ConfigEntryBase e) { int n = HelpLines(e); return n == 0 ? 44f : 46f + n * 19f; }
+
+        private static float RowHeight(ConfigEntryBase e) { return HeadHeight(e) + (Ordered(e) ? Items(e).Length * 40f + 8f : 0f); }
+
+        // A list whose order is the setting: the value is its keys with commas, the names come from "names"
+        private static bool Ordered(ConfigEntryBase e) { return e.BoxedValue is string && Tag(e, "order") != null; }
+
+        private static string[] Items(ConfigEntryBase e)
+        {
+            var l = new List<string>();
+            foreach (string p in Convert.ToString(e.BoxedValue).Split(',')) if (p.Trim().Length > 0) l.Add(p.Trim());
+            return l.ToArray();
+        }
+
+        private static string ItemName(ConfigEntryBase e, string key)
+        {
+            string all = Tag(e, "names:");
+            if (all != null)
+                foreach (string one in all.Split(';'))
+                {
+                    int i = one.IndexOf('=');
+                    if (i > 0 && one.Substring(0, i) == key) return Half(one.Substring(i + 1), '/');
+                }
+            return key;
+        }
+
+        // Cards that are dragged with the mouse or moved with their arrows
+        private static void OrderList(SettingsPanel owner, RectTransform row, string id, ConfigEntryBase e, float x, float top)
+        {
+            string[] items = Items(e);
+            float w = PageW - 20f - x;
+            Action<int, int> move = delegate (int from, int to)
+            {
+                if (to != from && from >= 0 && from < items.Length && to >= 0 && to < items.Length)
+                {
+                    var l = new List<string>(items);
+                    string it = l[from];
+                    l.RemoveAt(from); l.Insert(to, it);
+                    e.BoxedValue = string.Join(",", l.ToArray());
+                }
+                Rebuild.Invoke(owner, null);
+            };
+            var cards = new RectTransform[items.Length];
+            for (int i = 0; i < items.Length; i++)
+            {
+                int at = i;
+                RectTransform card = SettingsPanel.Rect(row, id + " card " + i, x, top + i * 40f, w, 36f);
+                cards[i] = card;
+                Face.Invoke(null, new object[] { card, Well, true });
+                TMP_Text t = Put(card, id + " item " + i, (i + 1) + ".  " + ItemName(e, items[i]), 18, 14f, 0f, w - 110f, 36f, true, Ink);
+                t.alignment = TextAlignmentOptions.MidlineLeft; t.textWrappingMode = TextWrappingModes.NoWrap; t.raycastTarget = false;
+                DragCard drag = card.gameObject.AddComponent<DragCard>();
+                drag.Index = i; drag.Count = items.Length; drag.Step = 40f; drag.Moved = move; drag.All = cards;
+                if (i > 0) Turn(card, id + " up " + i, w - 84f, true, delegate { Focus.SetValue(owner, id + (at - 1 > 0 ? " up " + (at - 1) : " down 0")); move(at, at - 1); });
+                if (i < items.Length - 1) Turn(card, id + " down " + i, w - 44f, false, delegate { Focus.SetValue(owner, id + (at + 1 < items.Length - 1 ? " down " + (at + 1) : " up " + (at + 1))); move(at, at + 1); });
+            }
+        }
+
+        private static void Turn(Transform parent, string name, float x, bool up, Action act)
+        {
+            var b = (Button)Press.Invoke(null, new object[] { parent, name, "", x, 2f, 36f, 32f, act });
+            Style.Invoke(null, new object[] { b, Color.white, Lavender, Ink });
+            for (int i = 0; i < 2; i++)
+            {
+                RectTransform r = SettingsPanel.Rect(b.transform, "Chevron", 14f + i * 8f, 16f, 12f, 2f);
+                r.pivot = new Vector2(0.5f, 0.5f);
+                r.localRotation = Quaternion.Euler(0f, 0f, (i == 0 ? 45f : -45f) * (up ? 1f : -1f));
+                SettingsPanel.Paint(r, Ink);
+            }
+        }
 
         private static void Row(SettingsPanel owner, RectTransform card, PluginInfo m, string id, ConfigEntryBase e, float y, bool child)
         {
             float high = RowHeight(e), x = child ? 44f : 20f;
             int lines = HelpLines(e);
+            float head = HeadHeight(e);
             RectTransform row = SettingsPanel.Rect(card, id + " row", 0f, y, PageW, high);
             if (child) Bar(row, 24f, 6f, 3f, high - 12f, Lavender);
-            float w = (Wide(e) ? 372f : 580f) - (child ? 24f : 0f);
+            float w = LabelWidth(e) - (child ? 24f : 0f);
             Put(row, id + " label", Name(e), 20, x, lines > 0 ? 8f : 2f, w, lines > 0 ? 28f : 40f, true, Ink).textWrappingMode = TextWrappingModes.NoWrap;
             if (lines > 0)
             {
@@ -368,6 +449,7 @@ namespace Tikiz.Common
                 t.alignment = TextAlignmentOptions.TopLeft; t.textWrappingMode = TextWrappingModes.Normal;
                 t.fontSizeMin = 12f;
             }
+            if (Ordered(e)) { OrderList(owner, row, id, e, x, HeadHeight(e)); return; }
             float mid = high / 2f;
             Action after = delegate { if (HasDependents(m, e)) Rebuild.Invoke(owner, null); };
             if (!Wide(e))
@@ -487,6 +569,53 @@ namespace Tikiz.Common
             }
             catch (Exception e) { capture = null; log.LogWarning("Key: " + e.Message); }
             return capture == null;
+        }
+    }
+    // One card of an ordered list: follows the mouse up and down, and says where it was dropped
+    internal sealed class DragCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        internal int Index, Count;
+        internal float Step;
+        internal Action<int, int> Moved;
+        internal RectTransform[] All;
+        private RectTransform card;
+        private float startY, grab;
+
+        public void OnBeginDrag(PointerEventData e)
+        {
+            card = (RectTransform)transform;
+            startY = card.anchoredPosition.y;
+            card.SetAsLastSibling();
+            grab = Local(e, out float y) ? y - startY : 0f;
+        }
+
+        public void OnDrag(PointerEventData e)
+        {
+            if (card == null || !Local(e, out float y)) return;
+            card.anchoredPosition = new Vector2(card.anchoredPosition.x, Mathf.Clamp(y - grab, startY - (Count - 1 - Index) * Step, startY + Index * Step));
+            // The others make room where the card would land
+            int to = Target();
+            for (int i = 0; All != null && i < All.Length; i++)
+            {
+                if (i == Index || All[i] == null) continue;
+                int place = Index < to && i > Index && i <= to ? i - 1 : to < Index && i >= to && i < Index ? i + 1 : i;
+                All[i].anchoredPosition = new Vector2(All[i].anchoredPosition.x, startY + (Index - place) * Step);
+            }
+        }
+
+        public void OnEndDrag(PointerEventData e)
+        {
+            if (card == null || Moved == null) return;
+            Moved(Index, Target());
+        }
+
+        private int Target() { return Mathf.Clamp(Index + Mathf.RoundToInt((startY - card.anchoredPosition.y) / Step), 0, Count - 1); }
+
+        private bool Local(PointerEventData e, out float y)
+        {
+            bool ok = RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)card.parent, e.position, e.pressEventCamera, out Vector2 p);
+            y = p.y;
+            return ok;
         }
     }
 }

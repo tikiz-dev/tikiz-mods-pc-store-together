@@ -217,7 +217,8 @@ namespace Tikiz.BranchManager
             int n = 0;
             foreach (int q in need.Values) n += q;
             if (ownWhy.Length > 0 && n == 0) { hold.Add(area + T("neuer PC: ", "new PC: ") + ownWhy); return; }
-            if (n > 0) hold.Add(area + T("neuer PC: bestellt noch ", "new PC: still orders ") + n + (n == 1 ? T(" Teil", " part") : T(" Teile", " parts")));
+            if (n > 0 && Kept("own") > 0L) hold.Add(area + T("neuer PC: ", "new PC: ") + Saving);
+            else if (n > 0) hold.Add(area + T("neuer PC: bestellt noch ", "new PC: still orders ") + n + (n == 1 ? T(" Teil", " part") : T(" Teile", " parts")));
             else if (ownHold.Length > 0) hold.Add(area + T("neuer PC: ", "new PC: ") + ownHold);
             else todo.Add(area + T("baut einen neuen PC (", "builds a new PC (") + (have + 1) + T(" von ", " of ") + want + ")");
         }

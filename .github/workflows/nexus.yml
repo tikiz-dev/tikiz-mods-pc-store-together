@@ -1,4 +1,5 @@
 # Uploads the ZIPs of a release to Nexus Mods as new file versions. Needs the repository secret NEXUSMODS_API_KEY.
+# A release holds only the mods that have changed: a mod without a ZIP in the release is skipped.
 name: Nexus Mods
 on:
   release:
@@ -37,12 +38,14 @@ jobs:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           MOD: ${{ matrix.mod }}
         run: |
-          gh release download "$TAG" --pattern "Tikiz$MOD-*.zip"
-          f=$(ls Tikiz$MOD-*.zip)
+          gh release download "$TAG" --pattern "Tikiz$MOD-*.zip" || true
+          f=$(ls Tikiz$MOD-*.zip 2>/dev/null | head -n 1)
+          if [ -z "$f" ]; then echo "No ZIP for $MOD in this release, nothing to upload."; exit 0; fi
           v=${f#Tikiz$MOD-}
           echo "file=$f" >> "$GITHUB_OUTPUT"
           echo "version=${v%.zip}" >> "$GITHUB_OUTPUT"
       - name: Upload to Nexus Mods
+        if: steps.zip.outputs.file != ''
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}

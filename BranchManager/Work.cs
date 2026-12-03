@@ -290,7 +290,7 @@ namespace Tikiz.BranchManager
         {
             ShopProgress s = Shop;
             why = "";
-            if (orderParts.Value && Time.time >= partsNext && Delivery != null && Delivery.IsReady && Delivery.OrdersInFlight < Delivery.MaxOrdersInFlight && Missing().Count > 0) { why = T("Teile bestellen", "order parts"); return true; }
+            if (orderParts.Value && !Throttled("jobs") && Delivery != null && Delivery.IsReady && Delivery.OrdersInFlight < Delivery.MaxOrdersInFlight && Missing().Count > 0) { why = T("Teile bestellen", "order parts"); return true; }
             if (!takeJobs.Value) return false;
             int hand = 0;
             foreach (RepairJob j in jobsNow) if (j.InHand) hand++;

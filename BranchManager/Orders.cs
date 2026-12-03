@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using BepInEx;
@@ -21,7 +21,7 @@ namespace Tikiz.BranchManager
         private long stockSpent;
         private readonly Dictionary<int, int> reserve = new Dictionary<int, int>();
         private int reserveAll;
-        private float stockNext, partsNext;
+        private float stockNext;
 
         private void InitOrders()
         {
@@ -110,36 +110,41 @@ namespace Tikiz.BranchManager
 
         private static void Add(Dictionary<int, int> l, int id, int n) { l.TryGetValue(id, out int old); l[id] = old + n; }
 
-        // Money a waiting order for parts needs. Stock does not touch it.
-        private long waiting;
-
-        private bool DoParts()
+        private bool DoJobParts()
         {
-            if (Time.time < partsNext) return false;
-            waiting = 0L;
+            if (!orderParts.Value) { held.Remove("jobs"); return false; }
+            if (Throttled("jobs")) return false;
+            held.Remove("jobs");
             // The customer pays for these parts, so only the buffer holds them back and not the bills of the week
-            if (orderParts.Value && Order(Missing(), T("Teile bestellt für ", "Parts ordered for "), Shop.AvailableCashCents - Cents(buffer.Value))) return true;
-            if (waiting > 0L || engine == null) return false;
-            if (orderPlan.Value && (ownPcs.Value || buildOwn.Value) && OrderWaiting()) return true;
-            // Last: the case and the parts for the next PC she builds for sale
-            if (waiting > 0L || !buildOwn.Value) return false;
-            Dictionary<int, int> own = OwnNeeds();
-            if (own.Count > 0 && Order(own, T("Teile für einen neuen PC bestellt, ", "Parts for a new PC ordered, "), Free)) { waiting = 0L; return true; }
-            return false;
+            return Order("jobs", Missing(), T("Teile bestellt für ", "Parts ordered for "), Shop.AvailableCashCents - Cents(buffer.Value) - Ahead("jobs"));
         }
 
-        private bool OrderWaiting()
+        // For all bought PCs that wait in one order. If the money is not enough for all, for as many as it is enough.
+        private bool DoBoughtParts()
         {
-            // For all bought PCs that wait in one order. If the money is not enough for all, for as many as it is enough.
+            if (engine == null || !orderPlan.Value || !(ownPcs.Value || buildOwn.Value)) { held.Remove("bought"); return false; }
+            if (Throttled("bought")) return false;
+            held.Remove("bought");
             List<Dictionary<int, int>> sets = Wanted(true);
+            long free = Free - Ahead("bought");
             for (int k = sets.Count - 1; k >= 0; k--)
             {
                 string text = k == 0 ? T("Teile für einen angekauften PC bestellt, ", "Parts for a bought PC ordered, ") : T("Teile für ", "Parts for ") + (k + 1) + T(" angekaufte PCs bestellt, ", " bought PCs ordered, ");
-                if (!Order(sets[k], text, Free)) continue;
-                waiting = 0L;
+                if (!Order("bought", sets[k], text, free)) continue;
+                held.Remove("bought");
                 return true;
             }
             return false;
+        }
+
+        // The case and the parts for the next PC she builds for sale
+        private bool DoOwnParts()
+        {
+            if (engine == null || !buildOwn.Value) { held.Remove("own"); return false; }
+            if (Throttled("own")) return false;
+            held.Remove("own");
+            Dictionary<int, int> own = OwnNeeds();
+            return own.Count > 0 && Order("own", own, T("Teile für einen neuen PC bestellt, ", "Parts for a new PC ordered, "), Free - Ahead("own"));
         }
 
         // What the bought PCs that wait still need: entry k is for the first k + 1 of them together.
@@ -177,7 +182,7 @@ namespace Tikiz.BranchManager
             return sets;
         }
 
-        private bool Order(Dictionary<int, int> what, string text, long free)
+        private bool Order(string post, Dictionary<int, int> what, string text, long free)
         {
             DeliveryService d = Delivery;
             if (d == null || !d.IsReady || d.OrdersInFlight >= d.MaxOrdersInFlight) return false;
@@ -195,7 +200,13 @@ namespace Tikiz.BranchManager
                 list += (list.Length > 0 ? ", " : "") + (q.Value > 1 ? q.Value + "x " : "") + p.displayName;
             }
             if (lines.Count == 0) return false;
-            if (!Place(d, lines.ToArray(), free, out long total)) { waiting = total; partsNext = Time.time + 20f; return false; }
+            if (!Place(d, lines.ToArray(), free, out long total))
+            {
+                // Not enough money: it is kept back for this, and what comes after it in the order gets only the rest
+                if (total > free) held[post] = total;
+                tryNext[post] = Time.time + 20f;
+                return false;
+            }
             Did(text + Money(total) + ": " + Cut(list, 70));
             return true;
         }
@@ -215,7 +226,7 @@ namespace Tikiz.BranchManager
             if (!Stock.Collect(d, cart)) return false;
             long free = Free - d.FeeForCartons(Shop.DeliveryCartonCap);
             if (perDay.Value != "∞") free = Math.Min(free, Cents(perDay.Value) - stockSpent);
-            free -= waiting;
+            free -= Ahead("stock");
             if (free <= 0) { stockWhy = T("kein Geld dafür frei", "no money free for it"); return false; }
             bool empty = false;
             foreach (Row r in Stock.Rows.Values) if (Stock.Orderable(r) && r.Order > 0 && r.Have <= 0) empty = true;
@@ -246,7 +257,7 @@ namespace Tikiz.BranchManager
 
         private void Tight(long total)
         {
-            string t = T("Bestellung wartet, der Geldpuffer wäre angebrochen: ", "Order waits, it would eat into the cash buffer: ") + Money(total);
+            string t = T("Bestellung wartet, dafür ist gerade kein Geld frei: ", "Order waits, no money is free for it right now: ") + Money(total);
             if (last == t) return;
             last = t; version++;
             L.LogInfo(t);
