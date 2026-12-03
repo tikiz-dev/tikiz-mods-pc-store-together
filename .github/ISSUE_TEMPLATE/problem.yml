@@ -9,7 +9,7 @@ body:
     id: mod
     attributes:
       label: Mod
-      options: [Tikiz Bench Autopilot, Tikiz Stock Manager, Tikiz Branch Manager, Tikiz Crate, Tikiz Auto Day, Tikiz Screw Helper, Tikiz Real Names, Tikiz Quick Sell, Tikiz Rack Signs, Tikiz Skip Intro, Tikiz Rack Fix, Tikiz Smart Helpers, Settings tab / Reiter]
+      options: [Tikiz Bench Autopilot, Tikiz Stock Manager, Tikiz Branch Manager, Tikiz Crate, Tikiz Auto Day, Tikiz Screw Helper, Tikiz Real Names, Tikiz Quick Sell, Tikiz Rack Signs, Tikiz Skip Intro, Tikiz Rack Fix, Tikiz Smart Helpers, Tikiz Tablet, Settings tab / Reiter]
     validations:
       required: true
   - type: textarea

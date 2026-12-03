@@ -1,6 +1,6 @@
 # Tikiz Mods for PC Store Together
 
-Twelve small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
+Thirteen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
 
 *[Deutsche Anleitung weiter unten](#deutsch)*
 
@@ -18,6 +18,7 @@ Twelve small, separate BepInEx mods for [PC Store Together](https://store.steamp
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 | **Tikiz Rack Fix** | Pick up a storage rack even when every bay is full, and cartons land in the bay you aim at | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/30) |
 | **Tikiz Smart Helpers** | Rules for your stock helpers: they pick up single items and opened cartons, and you decide how they use the storage racks | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/31) |
+| **Tikiz Tablet** | The shop computer from anywhere: one key opens it wherever you stand, another goes straight to the employees page | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/32) |
 
 Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 
@@ -85,6 +86,11 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - They take opened cartons from the floor and put away cartons you have carried yourself.
 - If you want: only into bays that already carry the label of the product, also products that have no place yet, and empty bays lose their label.
 
+## Tikiz Tablet
+- **Tab** opens the shop computer wherever you stand, without walking to the desk. Tab again or Esc closes it, and you stand where you were.
+- **M** opens it straight on one app, the employees page by default. **F8** opens the settings of the Tikiz mods directly.
+- It is the computer of the game itself. As there you need free hands. All keys can be changed.
+
 ## Settings
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
 
@@ -115,7 +121,7 @@ Needs the .NET SDK and BepInEx in the game folder.
 
 # Deutsch
 
-Zwölf kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
+Dreizehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
 
 - **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage), bereitet angekaufte PCs auf (nur Defektes und Fehlendes ersetzen, Teile zuerst aus dem Lager) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
 - **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen.
@@ -128,6 +134,7 @@ Zwölf kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, w
 - **Tikiz Rack Signs:** eigene Schilder über den PC-Regalen (**O**). Im selben Fenster legst du fest, wofür die Filialleitung das Regal nutzt.
 - **Tikiz Rack Fix:** E halten nimmt ein Lagerregal auch dann auf, wenn alle Fächer voll sind (kurz E nimmt weiter den Karton), und ein Karton landet in dem Fach, auf dessen Boden du zielst.
 - **Tikiz Smart Helpers:** Regeln für die Lagerhelfer. Sie sammeln einzelne Artikel vom Boden auf, nehmen offene Kartons mit und räumen auch Kartons ein, die du angefasst hast. Wählbar: nur in beschriftete Fächer, neue Produkte einlagern, leere Fächer freigeben.
+- **Tikiz Tablet:** der Laden-PC von überall. **Tab** öffnet ihn, wo du gerade stehst, **M** direkt eine App (Standard: Mitarbeiter), **F8** die Einstellungen der Tikiz-Mods.
 - **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.

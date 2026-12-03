@@ -23,7 +23,7 @@ namespace Tikiz.Common
         private const string Mark = "tikiz.settingstab";
         // Raise by one whenever this file changes. The copy with the highest number draws the tab, whichever mod was loaded first,
         // so a single updated mod brings the newest settings page along and the others need no update.
-        private const int Level = 3;
+        private const int Level = 4;
         private static ManualLogSource log;
         private static ConfigEntryBase capture;
         private static readonly FieldInfo Panel = AccessTools.Field(typeof(SettingsPanel), "panel");
@@ -193,6 +193,7 @@ namespace Tikiz.Common
                 case "tikiz.racksigns": return T("Eigene Schilder über den PC-Regalen.", "Your own signs above the PC storage shelves.");
                 case "tikiz.rackfix": return T("Volle Lagerregale aufnehmen, Fächer genau treffen.", "Pick up full storage racks, hit the bay you aim at.");
                 case "tikiz.smarthelpers": return T("Regeln für die Lagerhelfer.", "Rules for the stock helpers.");
+                case "tikiz.tablet": return T("Der Laden-PC von überall, ohne hinzulaufen.", "The shop computer from anywhere, without walking to it.");
                 case "tikiz.realnames": return T("Echte Marken- und Produktnamen.", "Real brand and product names.");
                 case "tikiz.screwhelper": return T("Schrauben und Ausbauen mit weniger Klicks.", "Screwing and removing with fewer clicks.");
                 case "tikiz.skipintro": return T("Überspringt die Logos beim Start.", "Skips the logos at the start.");
