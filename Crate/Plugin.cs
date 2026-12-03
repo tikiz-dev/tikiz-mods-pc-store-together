@@ -30,7 +30,7 @@ namespace Tikiz.Crate
     // While the crate is selected, one of its items is in the hand, so shelving, dropping and all hints are the game's own.
     // These slots are never written to the save: there the items are ordinary packages next to the player.
     // Without this mod they simply lie on the floor after loading, nothing is lost.
-    [BepInPlugin("tikiz.crate", "Tikiz Crate", "1.3.0.5")]
+    [BepInPlugin("tikiz.crate", "Tikiz Crate", "1.3.0.6")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const int First = 10, Size = 10;

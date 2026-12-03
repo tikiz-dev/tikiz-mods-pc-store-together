@@ -104,6 +104,7 @@ namespace Tikiz.BenchAutopilot
             planNames.Clear(); planBlock = ""; planReason = ""; planMissing = planOpen = planInside = 0; orderIds.Clear(); orderCounts.Clear(); orderUnits = comingUnits = 0; comingOnTheRoad = false; planParts = new List<int>();
             string gaps = "";
             if (IsRepair(a)) { LookRepair(a); return; }
+            if (IsRefurb(a)) { LookRefurb(a); return; }
             foreach (KeyValuePair<string, List<int>> p in Plans(a)) planNames.Add(p.Key);
             if (planNames.Count == 0) { planBlock = T("Noch keine Vorlage gespeichert.", "No build plan saved yet."); return; }
             if (!planNames.Contains(planName.Value)) planName.Value = planNames[0];
@@ -528,21 +529,23 @@ namespace Tikiz.BenchAutopilot
                 }
             }
 
+            // 0. Ankauf-PC reinigen, wie mit dem Knopf links an der Werkbank
+            protected IEnumerator Clean()
+            {
+                if (!p.clean.Value || !A.TradeInDusty) yield break;
+                Say(T("Ankauf-PC wird gereinigt.", "Cleaning the trade-in PC."));
+                if (!A.TradeInCleaning)
+                {
+                    if (!A.ValidateTradeInClean(out string why)) throw new Halt(T("Reinigung: ", "Cleaning: ") + Clear(why));
+                    A.RequestTradeInClean();
+                }
+                yield return Until(() => !A.TradeInDusty, 15f, T("Die Reinigung wurde nicht fertig.", "Cleaning did not finish."));
+            }
+
             protected IEnumerator Body()
             {
                 yield return Power(false);
-
-                // 0. Ankauf-PC reinigen, wie mit dem Knopf links an der Werkbank
-                if (p.clean.Value && A.TradeInDusty)
-                {
-                    Say(T("Ankauf-PC wird gereinigt.", "Cleaning the trade-in PC."));
-                    if (!A.TradeInCleaning)
-                    {
-                        if (!A.ValidateTradeInClean(out string why)) throw new Halt(T("Reinigung: ", "Cleaning: ") + Clear(why));
-                        A.RequestTradeInClean();
-                    }
-                    yield return Until(() => !A.TradeInDusty, 15f, T("Die Reinigung wurde nicht fertig.", "Cleaning did not finish."));
-                }
+                yield return Clean();
 
                 var open = new List<int>();
                 HashSet<int> keep = Keeps(open);

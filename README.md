@@ -17,13 +17,14 @@ Ten small, separate BepInEx mods for [PC Store Together](https://store.steampowe
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 
-Version numbers start with the game version they were made for: `1.3.0.5` was made for game version 1.3.0 (Steam build 27037810).
+Version numbers start with the game version they were made for: `1.3.0.6` was made for game version 1.3.0 (Steam build 27037810).
 
 ## Tikiz Bench Autopilot
 - Adds a tile **[3]** to the bar at the bottom of the workbench. One press starts it, another press stops it, the next one continues.
 - Own PCs: rebuilds them from the build plans you save in the game. **Shift + 3** switches to the next plan. The case always stays.
+- Bought PCs can be refurbished instead: the autopilot cleans them, looks for the fault, replaces only what is broken, fits what is missing, renews old thermal paste, and runs system install and stress test. Parts come from your workshop storage first, used ones too if you want, and only the rest is ordered. **Shift + 3** switches between refurbishing and your build plans.
 - Customer PCs: build from list, upgrade, fix a fault, thermal paste, cleaning and viruses. Thermal paste is only replaced if the stress test fails.
-- Trade-in PCs keep their trade-in status: the new drive goes in first, then everything else is swapped. At least one part always stays fitted.
+- When a bought PC is rebuilt from a plan it keeps its trade-in status: the new drive goes in first, then everything else is swapped. At least one part always stays fitted.
 - Screws, standoffs, levers, thermal paste, dust, case panel, USB stick, operating system and stress test, all visible on the bench and its monitor.
 - Takes as long as by hand by default, can be set faster.
 - You can walk away, even outside the shop. Several benches can work at the same time. The PC only has to stay on its bench.
@@ -41,7 +42,7 @@ Version numbers start with the game version they were made for: `1.3.0.5` was ma
 - Finished customer PCs go from the bench to a storage shelf when the bench is needed, or at once if you prefer.
 - Fetches delivered parcels, several parts at once in a crate or whole loads with the game's box trolley, and brings the empty cartons to the bin.
 - Builds PCs from a list and custom PCs from the empty case on. A custom PC you have started with your own parts is left alone.
-- Rebuilds bought PCs to your build plan and puts them on a sales display with a price: the price the game recommends, plus or minus a markup you choose. Parts are ordered for all waiting PCs in one order and set aside for each PC. If every display is taken, finished PCs wait on a storage shelf until a place is free.
+- Refurbishes bought PCs, or rebuilds them to your build plan if you prefer, and puts them on a sales display with a price: the price the game recommends, plus or minus a markup you choose. Parts are ordered for all waiting PCs in one order and set aside for each PC. If every display is taken, finished PCs wait on a storage shelf until a place is free.
 - Accepts repair jobs (every kind can be switched on or off), buys PCs from the Tradeyard with a least profit you set and haggles first (up to a number of bought PCs in reserve that you choose), orders the parts your jobs still need, reorders stock, marks the mail that is dealt with as read and deletes the mail of finished jobs, and sells broken and used parts that lie in the workshop storage.
 - A panel at the edge of the screen can show what is being done right now, what comes next and what has to wait. The shop computer shows the matching app while the manager works there.
 - **V** lets you see through the manager's eyes. The mouse looks around, V or Esc takes you back.
@@ -99,9 +100,9 @@ Needs the .NET SDK and BepInEx in the game folder.
 
 Zehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
 
-- **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
+- **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage), bereitet angekaufte PCs auf (nur Defektes und Fehlendes ersetzen, Teile zuerst aus dem Lager) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
 - **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen.
-- **Tikiz Branch Manager:** eine Filialleitung zum Einstellen. Nimmt Aufträge an, kauft PCs an und handelt dabei, bestellt Teile und Ware und lässt immer deinen Geldpuffer übrig. Läuft selbst durch den Laden, nimmt PCs an, repariert sie an der Werkbank und gibt sie heraus. Holt Pakete mit Kiste oder Rollwagen, baut angekaufte PCs nach deiner Vorlage um, stellt sie mit Preis in den Verkauf und räumt das Werkstattlager auf. Am Rand kann stehen, was gerade passiert und was als Nächstes kommt. Mit **V** siehst du mit den Augen der Filialleitung.
+- **Tikiz Branch Manager:** eine Filialleitung zum Einstellen. Nimmt Aufträge an, kauft PCs an und handelt dabei, bestellt Teile und Ware und lässt immer deinen Geldpuffer übrig. Läuft selbst durch den Laden, nimmt PCs an, repariert sie an der Werkbank und gibt sie heraus. Holt Pakete mit Kiste oder Rollwagen, bereitet angekaufte PCs auf oder baut sie nach deiner Vorlage um, stellt sie mit Preis in den Verkauf und räumt das Werkstattlager auf. Am Rand kann stehen, was gerade passiert und was als Nächstes kommt. Mit **V** siehst du mit den Augen der Filialleitung.
 - **Tikiz Crate:** Tragekiste für zehn verschiedene Artikel (**T**).
 - **Tikiz Auto Day:** öffnet morgens den Laden, beendet abends den Tag, sobald du ihn selbst beenden könntest, Plus und Minus ändern das Tempo der Uhr.
 - **Tikiz Screw Helper:** Die erste Schraube machst du, der Rest folgt. **F7** öffnet ein Fenster zum Ausbauen per Haken.

@@ -11,7 +11,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.BenchAutopilot
 {
-    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.3.0.5")]
+    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.3.0.6")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -26,8 +26,11 @@ namespace Tikiz.BenchAutopilot
             var pace = new AcceptableValueRange<float>(0.05f, 2f);
             planKey = Config.Entry("Rebuild", "Key", Key.Digit3, "Taste", "Key", group: "1|Umbauen|Rebuilding", help: "An der Werkbank: starten, anhalten, fortsetzen. Mit Umschalt zur nächsten Vorlage.|At the workbench: start, stop, continue. With Shift: next build plan.");
             planName = Config.Entry("Rebuild", "Plan", "", "Vorlage", "Build plan", null, (Func<string[]>)PlanNames, group: "1|Umbauen|Rebuilding", help: "Nach dieser Vorlage werden deine eigenen PCs umgebaut.|Your own PCs are rebuilt from this plan.");
+            refurb = Config.Entry("Rebuild", "Refurbish", planName.Value.Length == 0, "Angekaufte PCs", "Bought PCs", group: "1|Umbauen|Rebuilding", help: "Aufbereiten: reinigen, Defektes ersetzen, Fehlendes ergänzen, Paste erneuern, testen. Der PC bleibt sonst, wie er ist. Oder komplett nach deiner Vorlage umbauen. Umschalt + Taste wechselt an der Werkbank.|Refurbish: clean, replace what is broken, fit what is missing, renew the paste, test. Otherwise the PC stays as it is. Or rebuild it completely from your build plan. Shift + key switches at the bench.", names: "True=Aufbereiten/Refurbish;False=Nach Vorlage umbauen/Rebuild from plan");
+            useUsed = Config.Entry("Rebuild", "UseUsed", true, "Gebrauchte Teile verwenden", "Use used parts", group: "1|Umbauen|Rebuilding", help: "Beim Aufbereiten zuerst gebrauchte Teile aus dem Werkstattlager nehmen, dann neue, und erst bestellen, wenn nichts da ist. Aus: nur neue Teile.|When refurbishing, take used parts from the workshop storage first, then new ones, and order only when nothing is there. Off: new parts only.", needs: "Refurbish");
+            anyFit = Config.Entry("Rebuild", "AnyFit", true, "Auch andere passende Teile", "Other fitting parts too", group: "1|Umbauen|Rebuilding", help: "Gibt es das gleiche Modell nicht, kommt das günstigste Teil hinein, das passt. Aus: nur das gleiche Modell.|If the same model is not to be had, the cheapest part that fits goes in. Off: the same model only.", needs: "Refurbish");
             planTest = Config.Entry("Rebuild", "SystemAndStressTest", true, "System und Stresstest", "System and stress test", group: "1|Umbauen|Rebuilding", help: "Installiert danach das System und lässt den Stresstest laufen.|Installs the system afterwards and runs the stress test.");
-            clean = Config.Entry("Rebuild", "CleanTradeIn", true, "Vorher reinigen", "Clean first", group: "1|Umbauen|Rebuilding", help: "Schmutzige angekaufte PCs werden vor dem Umbau gereinigt.|Dirty bought PCs are cleaned before the rebuild.");
+            clean = Config.Entry("Rebuild", "CleanTradeIn", true, "Vorher reinigen", "Clean first", group: "1|Umbauen|Rebuilding", help: "Schmutzige angekaufte PCs werden zuerst gereinigt.|Dirty bought PCs are cleaned first.");
             leaveOn = Config.Entry("Rebuild", "LeaveOn", true, "PC danach anlassen", "Leave the PC on", group: "1|Umbauen|Rebuilding", help: "Sonst wird der PC nach dem Stresstest ausgeschaltet.|Otherwise the PC is switched off after the stress test.");
             repair = Config.Entry("Repair", "CustomerPCs", true, "Kunden-PCs reparieren", "Repair customer PCs", group: "2|Kunden-PCs|Customer PCs", help: "Dieselbe Taste erledigt auch die Aufträge von Kunden.|The same key also does the jobs of customers.");
             viruses = Config.Entry("Repair", "Viruses", true, "Viren entfernen", "Remove viruses", group: "2|Kunden-PCs|Customer PCs", help: "Sonst entfernst du Viren selbst.|Otherwise you remove viruses yourself.", needs: "CustomerPCs");

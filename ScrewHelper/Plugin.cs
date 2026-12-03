@@ -19,7 +19,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.ScrewHelper
 {
-    [BepInPlugin("tikiz.screwhelper", "Tikiz Screw Helper", "1.3.0.5")]
+    [BepInPlugin("tikiz.screwhelper", "Tikiz Screw Helper", "1.3.0.6")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;

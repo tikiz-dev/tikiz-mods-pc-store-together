@@ -55,7 +55,7 @@ namespace Tikiz.BranchManager
             MachineSpawner book = buyPcs.Value ? SceneLookup.First<MachineSpawner>() : null;
             int most = Number(maxOpen.Value);
             if (book == null || !TooMany(book)) return "";
-            return T(" Kein Ankauf, es warten schon ", " No purchases, already ") + Backlog(book) + T(" von höchstens ", " of at most ") + most + T(" angekauften PCs auf den Umbau.", " bought PCs wait to be rebuilt.");
+            return T(" Kein Ankauf, es warten schon ", " No purchases, already ") + Backlog(book) + T(" von höchstens ", " of at most ") + most + T(" angekauften PCs auf die Werkbank.", " bought PCs wait for the bench.");
         }
 
         private bool DoTrade()
@@ -196,7 +196,7 @@ namespace Tikiz.BranchManager
                 if (r == "no")
                 {
                     NotNow(-100 - offer.Id, 60f);
-                    string why = TooMany(book) ? Backlog(book) + T(" angekaufte PCs warten noch auf den Umbau.", " bought PCs still wait to be rebuilt.") : T("Das Geld reicht nicht, der Puffer bleibt.", "Not enough money, the buffer stays.");
+                    string why = TooMany(book) ? Backlog(book) + T(" angekaufte PCs warten noch auf die Werkbank.", " bought PCs still wait for the bench.") : T("Das Geld reicht nicht, der Puffer bleibt.", "Not enough money, the buffer stays.");
                     if (told.Add(offer.Id)) Did(T("Verkäufer wartet, kein Ankauf: ", "A seller waits, no purchase: ") + why);
                     yield break;
                 }

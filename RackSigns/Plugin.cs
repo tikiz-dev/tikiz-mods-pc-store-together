@@ -18,7 +18,7 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.3.0.5")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.3.0.6")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f;

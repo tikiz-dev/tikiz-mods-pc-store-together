@@ -9,7 +9,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.Common
 {
-    // Sells workshop parts through the game itself. Reserved parts and customer parts stay untouched.
+    // Sells workshop parts through the game itself. Reserved parts, customer parts and what is kept for a bought PC stay untouched.
     internal sealed class Seller
     {
         internal string Result = "";
@@ -27,7 +27,7 @@ namespace Tikiz.Common
         {
             if (p == null || !s.CanSellPart(p.partId, c, out long _)) return 0;
             if (c != PartCondition.Broken && NeededByJob(p.partId)) return 0;
-            return s.AvailablePartCount(p.partId, c);
+            return Math.Max(0, s.AvailablePartCount(p.partId, c) - Shared.KeptCount(Code(p.partId, c), 0));
         }
 
         internal int Total(ShopProgress s, PartCondition c, out long cents)

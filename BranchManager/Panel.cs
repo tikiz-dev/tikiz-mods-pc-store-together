@@ -209,7 +209,7 @@ namespace Tikiz.BranchManager
             var carry = new List<PcMobility>();
             for (int round = 0; round < 2; round++)
             {
-                if (round == 0) Area("Werkstatt", "Workshop"); else Area("Umbau", "Rebuild");
+                if (round == 0) Area("Werkstatt", "Workshop"); else Area("Angekauft", "Bought");
                 foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                 {
                     if (pc == null || load == pc || !Mine(pc) || pc.IsBenched || (pc.Assembly.RepairJobId == 0) != (round == 1)) continue;
@@ -261,8 +261,8 @@ namespace Tikiz.BranchManager
                 if (boxes > 0) todo.Add(T("Lager: ", "Storage: ") + T("holt Pakete: ", "fetches parcels: ") + boxes);
             }
             // 6. Bought PCs on the bench, then the desk, then the office
-            Area("Umbau", "Rebuild");
-            foreach (PcMobility pc in own) Next(T("baut um: ", "rebuilds: ") + Title(pc), Key(pc));
+            Area("Angekauft", "Bought");
+            foreach (PcMobility pc in own) Next(T("macht fertig: ", "works on: ") + Title(pc), Key(pc));
             foreach (PcMobility pc in carry) Next(T("bringt zur Werkbank: ", "carries to the bench: ") + Title(pc), Key(pc));
             if (onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open) hold.Add(T("Büro: erst wenn der Laden offen ist", "Office: only while the shop is open"));
             else Office(s);
@@ -347,12 +347,12 @@ namespace Tikiz.BranchManager
                 {
                     int n = 0;
                     foreach (int q in sets[sets.Count - 1].Values) n += q;
-                    string parts = T("Teile für Umbau: ", "Parts for rebuilds: "), many = n + T(" für ", " for ") + sets.Count + (sets.Count == 1 ? " PC" : " PCs");
+                    string parts = T("Teile für Angekaufte: ", "Parts for bought PCs: "), many = n + T(" für ", " for ") + sets.Count + (sets.Count == 1 ? " PC" : " PCs");
                     if (full) hold.Add(parts + busy);
                     else if (waiting > 0L) hold.Add(parts + saving);
                     else
                     {
-                        if (Time.time >= partsNext) Due(T("bestellt Teile für den Umbau: ", "orders parts for rebuilds: ") + many, "PC Parts Store", 0);
+                        if (Time.time >= partsNext) Due(T("bestellt Teile für angekaufte PCs: ", "orders parts for bought PCs: ") + many, "PC Parts Store", 0);
                         office.Add(parts + T("bestellt ", "orders ") + many);
                     }
                 }
@@ -382,7 +382,7 @@ namespace Tikiz.BranchManager
                 }
                 string buys = T("Ankauf: ", "Purchases: ");
                 bool open = book.TradeGateNow == TradeGate.Open;
-                if (buyPcs.Value && TooMany(book)) { if (deal != null || look > 0) hold.Add(buys + Backlog(book) + T(" von ", " of ") + maxOpen.Value + T(" warten auf Umbau, kein Ankauf", " wait to be rebuilt, no purchase")); }
+                if (buyPcs.Value && TooMany(book)) { if (deal != null || look > 0) hold.Add(buys + Backlog(book) + T(" von ", " of ") + maxOpen.Value + T(" warten noch auf die Werkbank, kein Ankauf", " still wait for the bench, no purchase")); }
                 else if (deal != null && !can) hold.Add(buys + deal);
                 else if (deal != null)
                 {

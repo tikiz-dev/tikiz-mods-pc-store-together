@@ -42,6 +42,15 @@ namespace Tikiz.BenchAutopilot
                 StartRepair(a, job);
                 return "run";
             }
+            if (IsRefurb(a))
+            {
+                if (a.ReadyForSale) return "done";
+                if (planReason.Length > 0) return "no";
+                if (planMissing > 0) return "parts";
+                if (!start) return "start";
+                StartRefurb(a);
+                return "run";
+            }
             if (a.RepairJobId != 0 || planNames.Count == 0) return "no";
             if (a.ReadyForSale && planOpen == 0) return "done";
             if (planReason.Length > 0) return "no";
@@ -85,6 +94,9 @@ namespace Tikiz.BenchAutopilot
         internal bool Works(PcAssembly a) { return Running(a) != null; }
 
         internal bool SellsBroken { get { return sellBroken.Value; } }
+
+        // Bought PCs are refurbished with used parts from the storage
+        internal bool WantsUsed { get { return refurb != null && refurb.Value && useUsed.Value; } }
 
         // The PC is on: what happens now happens on the monitor
         internal bool AtScreen(PcAssembly a) { return Running(a) != null && ((bool)a.IsPoweredOn || (bool)a.PowerSwitchOn); }

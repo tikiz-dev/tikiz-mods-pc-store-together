@@ -24,7 +24,7 @@ namespace Tikiz.BranchManager
         {
             const string g = "6|Werkstatt|Workshop";
             junkBroken = Config.Entry("Workshop", "JunkBroken", true, "Defektes im Lager verkaufen", "Sell broken parts in the storage", group: g, help: "Verkauft defekte Teile, die im Werkstattlager liegen.|Sells broken parts that lie in the workshop storage.");
-            junkUsed = Config.Entry("Workshop", "JunkUsed", true, "Gebrauchtes im Lager verkaufen", "Sell used parts in the storage", group: g, help: "Verkauft gebrauchte Teile, die im Werkstattlager liegen. Was ein offener Auftrag braucht, bleibt.|Sells used parts that lie in the workshop storage. What an open job needs stays.");
+            junkUsed = Config.Entry("Workshop", "JunkUsed", true, "Gebrauchtes im Lager verkaufen", "Sell used parts in the storage", group: g, help: "Verkauft gebrauchte Teile, die im Werkstattlager liegen. Was ein offener Auftrag oder ein angekaufter PC in Arbeit braucht, bleibt. Werden angekaufte PCs mit gebrauchten Teilen aufbereitet, bleibt Gebrauchtes liegen, solange noch ein angekaufter PC darauf wartet.|Sells used parts that lie in the workshop storage. What an open job or a bought PC in work needs stays. If bought PCs are refurbished with used parts, used parts stay as long as a bought PC still waits for them.");
         }
 
         // How many parts would go, and optionally which
@@ -33,20 +33,30 @@ namespace Tikiz.BranchManager
             if (!junkBroken.Value && !junkUsed.Value) return 0;
             ShopProgress s = Shop;
             int n = 0;
+            bool used = junkUsed.Value && !UsedKept();
             if (junkBroken.Value) n += junkCount.Total(s, PartCondition.Broken, out long _);
-            if (junkUsed.Value) n += junkCount.Total(s, PartCondition.Used, out long _);
+            if (used) n += junkCount.Total(s, PartCondition.Used, out long _);
             if (n == 0 || into == null) return n;
             foreach (PartDefinition p in s.Parts.Parts)
             {
                 if (p == null) continue;
                 foreach (PartCondition c in new[] { PartCondition.Broken, PartCondition.Used })
                 {
-                    if (c == PartCondition.Broken ? !junkBroken.Value : !junkUsed.Value) continue;
+                    if (c == PartCondition.Broken ? !junkBroken.Value : !used) continue;
                     int k = s.AvailablePartCount(p.partId, c);
                     if (k > 0) into[Tikiz.Common.Seller.Code(p.partId, c)] = k;
                 }
             }
             return n;
+        }
+
+        // Used parts stay while a bought PC still waits to be refurbished with them. With no such PC around they are sold like before.
+        private bool UsedKept()
+        {
+            if (engine == null || !ownPcs.Value || !engine.WantsUsed) return false;
+            foreach (PcStore.Bench.PcMobility pc in PcStore.SceneSet<PcStore.Bench.PcMobility>.Active)
+                if (pc != null && pc.Assembly != null && pc.Assembly.IsDocumentReady && pc.Assembly.TradeInId != 0 && pc.Assembly.RepairJobId == 0 && !pc.Assembly.ReadyForSale) return true;
+            return false;
         }
 
         private int junkShown;

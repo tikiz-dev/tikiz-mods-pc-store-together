@@ -37,6 +37,7 @@ namespace Tikiz.BenchAutopilot
             if (HudAnnounce == null) L.LogWarning("Game notice not found.");
             planKey.SettingChanged += delegate { try { if (tile != null) { TileShortcut.SetValue(tile, KeyName); TileKey.Invoke(tile, null); } } catch (Exception e) { L.LogWarning(e.Message); } };
             planName.SettingChanged += delegate { planNext = 0f; tileNext = 0f; };
+            refurb.SettingChanged += delegate { planNext = 0f; tileNext = 0f; };
         }
 
         private string KeyName { get { return KeyText(planKey.Value); } }
@@ -45,8 +46,26 @@ namespace Tikiz.BenchAutopilot
         private void NextPlan(PcAssembly a)
         {
             string[] all = PlanNames();
-            if (all.Length == 0) { Tell(T("Noch keine Vorlage gespeichert.", "No build plan saved yet.")); return; }
             if (Running(a) != null) return;
+            // A bought PC: refurbishing comes first in the row, then the build plans
+            if (a.TradeInId != 0 && a.RepairJobId == 0)
+            {
+                int at = refurb.Value ? -1 : Array.IndexOf(all, planName.Value);
+                if (at + 1 >= all.Length)
+                {
+                    if (refurb.Value) { Tell(T("Noch keine Vorlage gespeichert. Es bleibt beim Aufbereiten.", "No build plan saved yet. It stays with refurbishing.")); return; }
+                    refurb.Value = true;
+                    planNext = 0f; tileNext = 0f;
+                    Tell(T("Aufbereiten: nur reparieren, was nötig ist", "Refurbish: only repair what is needed"));
+                    return;
+                }
+                refurb.Value = false;
+                planName.Value = all[at + 1];
+                planNext = 0f; tileNext = 0f;
+                Tell(T("Umbau nach Vorlage: ", "Rebuild from plan: ") + planName.Value);
+                return;
+            }
+            if (all.Length == 0) { Tell(T("Noch keine Vorlage gespeichert.", "No build plan saved yet.")); return; }
             planName.Value = all[(Array.IndexOf(all, planName.Value) + 1) % all.Length];
             planNext = 0f; tileNext = 0f;
             Tell(T("Vorlage: ", "Build plan: ") + planName.Value);
@@ -93,6 +112,7 @@ namespace Tikiz.BenchAutopilot
                 Rebuild r = Running(a), last = Last(a);
                 if (r != null) { on = true; can = true; t = Cut(r.Text, 34); }
                 else if (IsRepair(a)) { Look(a); t = RepairTile(a, last, out can); }
+                else if (IsRefurb(a)) { Look(a); t = RefurbTile(a, last, out can); }
                 else
                 {
                     Look(a);
@@ -127,12 +147,13 @@ namespace Tikiz.BenchAutopilot
             {
                 if (Time.unscaledTime < startedAt + 1f) return;
                 r.Stop = true;
-                Tell((r is Repair ? T("Reparatur angehalten. Weiter geht es mit ", "Repair stopped. Continue with ") : T("Umbau angehalten. Weiter geht es mit ", "Rebuild stopped. Continue with ")) + KeyName + ".");
+                Tell((r is Repair ? T("Reparatur angehalten. Weiter geht es mit ", "Repair stopped. Continue with ") : r is Refurbish ? T("Aufbereitung angehalten. Weiter geht es mit ", "Refurbishing stopped. Continue with ") : T("Umbau angehalten. Weiter geht es mit ", "Rebuild stopped. Continue with ")) + KeyName + ".");
                 return;
             }
             planNext = 0f; Look(a);
             if (Shared.Busy.Contains(a)) { Tell(T("Daran arbeitet gerade die Filialleitung.", "The branch manager is working on this PC.")); return; }
             if (IsRepair(a)) { PressRepair(a); return; }
+            if (IsRefurb(a)) { PressRefurb(a); return; }
             if (planMissing > 0 && planReason.Length == 0) { PressOrder(a); return; }
             if (planBlock.Length > 0) { Tell(planBlock); return; }
             if (planOpen == 0 && a.ReadyForSale) { Tell(T("Der PC ist schon fertig umgebaut und kann in den Verkauf.", "This PC is already finished and ready for sale.")); return; }

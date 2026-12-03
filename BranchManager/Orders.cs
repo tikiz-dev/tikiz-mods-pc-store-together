@@ -17,7 +17,7 @@ namespace Tikiz.BranchManager
     public sealed partial class Plugin
     {
         private ConfigEntry<bool> orderParts, orderStock, soldOut, orderPlan;
-        private ConfigEntry<string> minCartons, perDay;
+        private ConfigEntry<string> minCartons, perDay, spare;
         private long stockSpent;
         private readonly Dictionary<int, int> reserve = new Dictionary<int, int>();
         private int reserveAll;
@@ -29,16 +29,17 @@ namespace Tikiz.BranchManager
             orderStock = Config.Entry("Orders", "Stock", true, "Ware für die Regale bestellen", "Order stock for the shelves", group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Bestellt nach, was in den Verkaufsregalen fehlt.|Reorders what is missing on the shelves.");
             minCartons = Choice("Orders", "MinCartons", "full", "Ware: Bestellung ab", "Stock: order from", List("1", "3", "5", "8", "full"), group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Sammelt erst so viele Kartons, dann wird bestellt. Spart Lieferkosten.|Collects this many cartons before ordering. Saves delivery fees.", needs: "Stock", names: "full=Volle Lieferung/Full delivery;1=1 Karton/1 carton;*=# Kartons/# cartons");
             perDay = Choice("Orders", "StockPerDay", "∞", "Ware: höchstens pro Tag", "Stock: at most per day", List("$500", "$1000", "$2500", "$5000", "$10000", "$25000", "$50000", "∞"), group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Höchstens so viel Geld für Ware an einem Tag.|At most this much for stock per day.", needs: "Stock", names: "∞=Keine Grenze/No limit");
+            spare = Choice("Orders", "SpareCartons", "1", "Ware: Reservekartons", "Stock: spare cartons", List("0", "1", "2", "3", "4", "5", "6", "8", "10"), group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "So viele Kartons je Produkt bleiben zusätzlich im Lager, wenn das Regal voll ist. Nutzt du die Mod Stock Manager, gelten die Werte von dort.|This many cartons per product stay in the storage on top of a full shelf. If you use the Stock Manager mod, its values apply.", needs: "Stock", names: "0=Keine/None;1=1 Karton/1 carton;*=# Kartons/# cartons");
             soldOut = Config.Entry("Orders", "SoldOutAtOnce", true, "Ausverkauftes sofort bestellen", "Order sold out products at once", group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Ausverkauftes wartet nicht, bis genug Kartons zusammen sind.|Sold out products do not wait for a full order.", needs: "Stock");
             Stock.ReserveOf = part => reserve.TryGetValue(part, out int n) ? n : reserveAll;
         }
 
         private static DeliveryService Delivery { get { return Shop.GetComponent<DeliveryService>(); } }
 
-        // The spare cartons set in Stock Manager count here too
+        // Her own setting, unless Stock Manager is used: then the spare cartons set there count
         private void ReadReserve()
         {
-            reserve.Clear(); reserveAll = 1;
+            reserve.Clear(); reserveAll = Number(spare.Value);
             string p = Path.Combine(Paths.ConfigPath, "tikiz.stockmanager.slot" + Career.ActiveSlot + ".txt");
             if (!File.Exists(p)) return;
             foreach (string line in File.ReadAllLines(p))
@@ -123,7 +124,7 @@ namespace Tikiz.BranchManager
             List<Dictionary<int, int>> sets = Wanted(true);
             for (int k = sets.Count - 1; k >= 0; k--)
             {
-                string text = k == 0 ? T("Teile für den Umbau bestellt, ", "Parts for a rebuild ordered, ") : T("Teile für den Umbau von ", "Parts for rebuilding ") + (k + 1) + T(" PCs bestellt, ", " PCs ordered, ");
+                string text = k == 0 ? T("Teile für einen angekauften PC bestellt, ", "Parts for a bought PC ordered, ") : T("Teile für ", "Parts for ") + (k + 1) + T(" angekaufte PCs bestellt, ", " bought PCs ordered, ");
                 if (!Order(sets[k], text, Free)) continue;
                 waiting = 0L;
                 return true;

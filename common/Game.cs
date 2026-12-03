@@ -61,6 +61,26 @@ namespace Tikiz.Common
             set { AppDomain.CurrentDomain.SetData("tikiz.watching", value); }
         }
 
+        // Used parts that belong to a bought PC that is being refurbished or waits for it, by machine: part * 4 + condition, how many.
+        // Nobody sells them and no other PC takes them.
+        internal static Dictionary<int, Dictionary<long, int>> Kept
+        {
+            get
+            {
+                var d = AppDomain.CurrentDomain.GetData("tikiz.kept") as Dictionary<int, Dictionary<long, int>>;
+                if (d == null) { d = new Dictionary<int, Dictionary<long, int>>(); AppDomain.CurrentDomain.SetData("tikiz.kept", d); }
+                return d;
+            }
+        }
+
+        // except: the PC that asks, its own parts are not held against it
+        internal static int KeptCount(long code, int except)
+        {
+            int n = 0;
+            foreach (KeyValuePair<int, Dictionary<long, int>> k in Kept) if (k.Key != except && k.Value.TryGetValue(code, out int m)) n += m;
+            return n;
+        }
+
         internal static HashSet<object> Busy
         {
             get
