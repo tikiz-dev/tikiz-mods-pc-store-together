@@ -1,6 +1,6 @@
 # Tikiz Mods for PC Store Together
 
-Ten small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
+Eleven small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
 
 *[Deutsche Anleitung weiter unten](#deutsch)*
 
@@ -16,6 +16,7 @@ Ten small, separate BepInEx mods for [PC Store Together](https://store.steampowe
 | **Tikiz Quick Sell** | Two buttons in the workshop storage to sell all broken or all used parts | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/25) |
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
+| **Tikiz Rack Fix** | Pick up a storage rack even when every bay is full, and cartons land in the bay you aim at | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/30) |
 
 Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 
@@ -72,6 +73,11 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - Look at a PC storage shelf and press **O**: type a text, choose one of twelve colours.
 - The same window tells the branch manager what the shelf is for: bought, rebuilt, new jobs, finished jobs, waits for parts, only for me. Several purposes can be ticked for one shelf.
 
+## Tikiz Rack Fix
+- Two fixes for the storage racks that hold cartons, each with its own switch.
+- Holding **E** packs a rack wherever you aim at it, also when every bay is full. A short press still takes the carton.
+- Aim at the board of a bay and the carton lands in that bay, not in the one below.
+
 ## Settings
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
 
@@ -102,7 +108,7 @@ Needs the .NET SDK and BepInEx in the game folder.
 
 # Deutsch
 
-Zehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
+Elf kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
 
 - **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage), bereitet angekaufte PCs auf (nur Defektes und Fehlendes ersetzen, Teile zuerst aus dem Lager) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
 - **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen.
@@ -113,6 +119,7 @@ Zehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was
 - **Tikiz Real Names:** echte Marken- und Produktnamen für 214 Produkte, im Spiel an- und abschaltbar.
 - **Tikiz Quick Sell:** zwei Knöpfe im Werkstattlager, alle defekten oder alle gebrauchten Teile verkaufen.
 - **Tikiz Rack Signs:** eigene Schilder über den PC-Regalen (**O**). Im selben Fenster legst du fest, wofür die Filialleitung das Regal nutzt.
+- **Tikiz Rack Fix:** E halten nimmt ein Lagerregal auch dann auf, wenn alle Fächer voll sind (kurz E nimmt weiter den Karton), und ein Karton landet in dem Fach, auf dessen Boden du zielst.
 - **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.
