@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -340,7 +340,7 @@ namespace Tikiz.BranchManager
             BenchStation free = null;
             PcMobility own = null;
             int count = 0, open = 0, keep = 0;
-            if ((benches.Value || ownPcs.Value) && canCarry)
+            if ((benches.Value || ownPcs.Value || buildOwn.Value) && canCarry)
             {
                 foreach (BenchStation b in SceneSet<BenchStation>.Active)
                 {
@@ -415,8 +415,8 @@ namespace Tikiz.BranchManager
                 if (best != null) { Begin(Fetch(best, best.GetComponent<StockBox>(), rack), T("holt ein Paket", "fetches a parcel")); return true; }
                 if (trashed != null) { Begin(Empty(trashed), T("räumt einen leeren Karton weg", "clears away an empty carton")); return true; }
             }
-            // Bought PCs last
-            if (ownPcs.Value)
+            // Bought PCs last, then the ones she builds herself
+            if (ownPcs.Value || buildOwn.Value)
             {
                 foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                 {
@@ -426,6 +426,7 @@ namespace Tikiz.BranchManager
                 }
                 if (own != null && free != null && open > keep) { Begin(ToBench(own, free), T("bringt einen PC zur Werkbank", "carries a PC to the workbench")); return true; }
             }
+            if (OwnDue(s, free, open, keep, out int ownCase)) { Begin(StartOwn(ownCase, free), T("holt ein Gehäuse für einen neuen PC", "fetches a case for a new PC")); return true; }
             return false;
         }
 
@@ -483,9 +484,11 @@ namespace Tikiz.BranchManager
                     if (s.NeededWorkshopPart(j, q.Key) > s.AvailablePartCount(q.Key, PartCondition.New, j.Id)) { needed.Add(q.Key); wanted.Add(q.Key); }
             }
             foreach (KeyValuePair<int, int[]> q in Shared.Needs) foreach (int id in q.Value) wanted.Add(id);
-            if (engine == null || !ownPcs.Value) return;
-            foreach (PcMobility pc in SceneSet<PcMobility>.Active)
-                if (Mine(pc) && pc.Assembly.RepairJobId == 0 && Bench(pc.Assembly, false) == "parts") engine.Short(pc.Assembly, needed);
+            if (engine == null) return;
+            if (ownPcs.Value)
+                foreach (PcMobility pc in SceneSet<PcMobility>.Active)
+                    if (Mine(pc) && pc.Assembly.RepairJobId == 0 && Bench(pc.Assembly, false) == "parts") engine.Short(pc.Assembly, needed);
+            OwnShort(needed);
         }
 
         // A customer waits for something in it
@@ -529,7 +532,7 @@ namespace Tikiz.BranchManager
         {
             if (pc == null || pc.Assembly == null || !pc.Assembly.IsDocumentReady || !Free1(pc) || pc.IsAtShopDesk || pc.Assembly.IsTheShopPc || Current() == pc.Assembly) return false;
             int job = pc.Assembly.RepairJobId;
-            if (job == 0) return ownPcs.Value && pc.Assembly.TradeInId != 0;
+            if (job == 0) return pc.Assembly.TradeInId != 0 ? ownPcs.Value : buildOwn.Value && Hers(pc.Assembly);
             if (!benches.Value || !Shop.TryRepair(job, out RepairJob j)) return false;
             if (j.IsPerformanceContract && custom.Value != "build" && j.Status == RepairStatus.InWorkshop && (engine == null || !engine.Works(pc.Assembly))) return false;
             return j.Status == RepairStatus.InWorkshop || j.Status == RepairStatus.CollectionScheduled;

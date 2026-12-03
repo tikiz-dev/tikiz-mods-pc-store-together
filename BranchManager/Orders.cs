@@ -119,7 +119,17 @@ namespace Tikiz.BranchManager
             waiting = 0L;
             // The customer pays for these parts, so only the buffer holds them back and not the bills of the week
             if (orderParts.Value && Order(Missing(), T("Teile bestellt für ", "Parts ordered for "), Shop.AvailableCashCents - Cents(buffer.Value))) return true;
-            if (waiting > 0L || !orderPlan.Value || !ownPcs.Value || engine == null) return false;
+            if (waiting > 0L || engine == null) return false;
+            if (orderPlan.Value && (ownPcs.Value || buildOwn.Value) && OrderWaiting()) return true;
+            // Last: the case and the parts for the next PC she builds for sale
+            if (waiting > 0L || !buildOwn.Value) return false;
+            Dictionary<int, int> own = OwnNeeds();
+            if (own.Count > 0 && Order(own, T("Teile für einen neuen PC bestellt, ", "Parts for a new PC ordered, "), Free)) { waiting = 0L; return true; }
+            return false;
+        }
+
+        private bool OrderWaiting()
+        {
             // For all bought PCs that wait in one order. If the money is not enough for all, for as many as it is enough.
             List<Dictionary<int, int>> sets = Wanted(true);
             for (int k = sets.Count - 1; k >= 0; k--)

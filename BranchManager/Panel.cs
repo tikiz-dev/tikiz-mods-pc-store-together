@@ -264,6 +264,7 @@ namespace Tikiz.BranchManager
             Area("Angekauft", "Bought");
             foreach (PcMobility pc in own) Next(T("macht fertig: ", "works on: ") + Title(pc), Key(pc));
             foreach (PcMobility pc in carry) Next(T("bringt zur Werkbank: ", "carries to the bench: ") + Title(pc), Key(pc));
+            OwnLines();
             if (onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open) hold.Add(T("Büro: erst wenn der Laden offen ist", "Office: only while the shop is open"));
             else Office(s);
         }

@@ -99,7 +99,8 @@ namespace Tikiz.BranchManager
             int use = on != null ? RackUse.Of(on.InstanceId) : 0;
             if (RackUse.Has(use, RackUse.Mine)) return false;
             // A PC the player has built himself only from a shelf that is meant for it
-            if (pc.Assembly.TradeInId == 0) return RackUse.Has(use, RackUse.Rebuilt);
+            // What she has built herself goes on sale as soon as it is finished
+            if (pc.Assembly.TradeInId == 0) return Hers(pc.Assembly) ? Bench(pc.Assembly, false) == "done" : RackUse.Has(use, RackUse.Rebuilt);
             return !ownPcs.Value || Bench(pc.Assembly, false) == "done" || Bench(pc.Assembly, false) == "no";
         }
 

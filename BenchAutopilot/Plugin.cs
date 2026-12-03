@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -11,7 +11,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.BenchAutopilot
 {
-    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.3.0.6")]
+    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.3.0.7")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -28,7 +28,8 @@ namespace Tikiz.BenchAutopilot
             planName = Config.Entry("Rebuild", "Plan", "", "Vorlage", "Build plan", null, (Func<string[]>)PlanNames, group: "1|Umbauen|Rebuilding", help: "Nach dieser Vorlage werden deine eigenen PCs umgebaut.|Your own PCs are rebuilt from this plan.");
             refurb = Config.Entry("Rebuild", "Refurbish", planName.Value.Length == 0, "Angekaufte PCs", "Bought PCs", group: "1|Umbauen|Rebuilding", help: "Aufbereiten: reinigen, Defektes ersetzen, Fehlendes ergänzen, Paste erneuern, testen. Der PC bleibt sonst, wie er ist. Oder komplett nach deiner Vorlage umbauen. Umschalt + Taste wechselt an der Werkbank.|Refurbish: clean, replace what is broken, fit what is missing, renew the paste, test. Otherwise the PC stays as it is. Or rebuild it completely from your build plan. Shift + key switches at the bench.", names: "True=Aufbereiten/Refurbish;False=Nach Vorlage umbauen/Rebuild from plan");
             useUsed = Config.Entry("Rebuild", "UseUsed", true, "Gebrauchte Teile verwenden", "Use used parts", group: "1|Umbauen|Rebuilding", help: "Beim Aufbereiten zuerst gebrauchte Teile aus dem Werkstattlager nehmen, dann neue, und erst bestellen, wenn nichts da ist. Aus: nur neue Teile.|When refurbishing, take used parts from the workshop storage first, then new ones, and order only when nothing is there. Off: new parts only.", needs: "Refurbish");
-            anyFit = Config.Entry("Rebuild", "AnyFit", true, "Auch andere passende Teile", "Other fitting parts too", group: "1|Umbauen|Rebuilding", help: "Gibt es das gleiche Modell nicht, kommt das günstigste Teil hinein, das passt. Aus: nur das gleiche Modell.|If the same model is not to be had, the cheapest part that fits goes in. Off: the same model only.", needs: "Refurbish");
+            swap = Config.Entry("Rebuild", "Replacement", "equal", "Ersatzteile", "Replacement parts", null, (Func<string[]>)SwapModes, group: "1|Umbauen|Rebuilding", help: "Womit ein defektes Teil ersetzt wird. Gleichwertig: das gleiche Modell, sonst ein passendes, das mindestens so viel wert ist. Ein Teil, das ganz fehlt, wird immer durch das günstigste passende ergänzt.|What a broken part is replaced with. Equal: the same model, otherwise one that fits and is worth at least as much. A part that is missing altogether is always filled with the cheapest one that fits.", needs: "Refurbish", names: "same=Gleiches Modell/Same model;equal=Gleichwertig/Equal or better;cheapest=Günstigstes passendes/Cheapest that fits");
+            spareCase = Config.Entry("Rebuild", "SpareCase", true, "Gehäuse mitbestellen", "Order a case as well", group: "1|Umbauen|Rebuilding", help: "Baust du einen eigenen PC nach Vorlage und bestellst die fehlenden Teile, kommt ein neues Gehäuse derselben Art mit, wenn keins mehr im Werkstattlager ist. So kannst du gleich den nächsten anfangen.|When you build a PC of your own from a plan and order the missing parts, a new case of the same kind comes along if none is left in the workshop storage. So you can start the next one right away.");
             planTest = Config.Entry("Rebuild", "SystemAndStressTest", true, "System und Stresstest", "System and stress test", group: "1|Umbauen|Rebuilding", help: "Installiert danach das System und lässt den Stresstest laufen.|Installs the system afterwards and runs the stress test.");
             clean = Config.Entry("Rebuild", "CleanTradeIn", true, "Vorher reinigen", "Clean first", group: "1|Umbauen|Rebuilding", help: "Schmutzige angekaufte PCs werden zuerst gereinigt.|Dirty bought PCs are cleaned first.");
             leaveOn = Config.Entry("Rebuild", "LeaveOn", true, "PC danach anlassen", "Leave the PC on", group: "1|Umbauen|Rebuilding", help: "Sonst wird der PC nach dem Stresstest ausgeschaltet.|Otherwise the PC is switched off after the stress test.");

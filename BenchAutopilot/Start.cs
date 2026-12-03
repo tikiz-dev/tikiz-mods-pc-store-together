@@ -1,6 +1,8 @@
 // Starting a rebuild or a repair. Used by the tile of the bench autopilot and, in its own DLL, by the branch manager.
 using System.Collections.Generic;
+using PcStore;
 using PcStore.Bench;
+using PcStore.World;
 using PcStore.Parts;
 using PcStore.Shop;
 using UnityEngine;
@@ -20,7 +22,7 @@ namespace Tikiz.BenchAutopilot
         {
             startedAt = Time.unscaledTime;
             rebuilds.RemoveAll(x => x.Done && x.A == a);
-            var n = new Rebuild(this, a, planName.Value, new List<int>(planParts), planTest.Value);
+            var n = new Rebuild(this, a, planUsed, new List<int>(planParts), planTest.Value);
             claims.Remove(a);
             rebuilds.Add(n); StartCoroutine(n.Run());
         }
@@ -94,6 +96,47 @@ namespace Tikiz.BenchAutopilot
         internal bool Works(PcAssembly a) { return Running(a) != null; }
 
         internal bool SellsBroken { get { return sellBroken.Value; } }
+
+        internal static string[] AllPlans() { return PlanNames(); }
+
+        // This PC is built from this plan, whatever the settings say
+        internal void Pin(PcAssembly a, string plan)
+        {
+            if (planOf.TryGetValue(a.MachineId, out string old) && old == plan) return;
+            planOf[a.MachineId] = plan; planNext = 0f;
+        }
+
+        // The case and the parts of a build plan. An empty name is the first plan.
+        internal bool PlanOf(string plan, out string name, out int caseId, out List<int> parts)
+        {
+            name = ""; caseId = 0; parts = new List<int>();
+            StoreCareer c = StoreCareer.Instance;
+            ShopProgress s = SceneLookup.First<ShopProgress>();
+            if (c == null || c.BuildLibrary == null || !c.BuildLibrary.IsReady || s == null) return false;
+            bool found = false;
+            for (int round = 0; round < 2 && !found; round++)
+                foreach (KeyValuePair<int, BuildPlan> p in c.BuildLibrary.All)
+                {
+                    if (round == 0 && p.Value.Name.ToString() != plan) continue;
+                    name = p.Value.Name.ToString();
+                    foreach (int id in p.Value.PartIds)
+                    {
+                        PartDefinition d = id > 0 ? s.Parts.GetOrNull(id) : null;
+                        if (d is CaseDefinition) caseId = id;
+                        else if (d != null && Order(d.Category) < 99) parts.Add(id);
+                    }
+                    found = true;
+                    break;
+                }
+            return found && parts.Count > 0;
+        }
+
+        // New ones in the storage that nobody else is waiting for
+        internal int FreeNew(int part)
+        {
+            ShopProgress s = SceneLookup.First<ShopProgress>();
+            return s == null ? 0 : s.AvailablePartCount(part, PartCondition.New) - Promised(part, null) - Claimed(part, null);
+        }
 
         // Bought PCs are refurbished with used parts from the storage
         internal bool WantsUsed { get { return refurb != null && refurb.Value && useUsed.Value; } }

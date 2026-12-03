@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Reflection;
 using BepInEx;
@@ -16,7 +16,7 @@ using static Tikiz.Common.Lang;
 namespace Tikiz.AutoDay
 {
     // Opens the shop by itself after "next day", and ends the day by itself once it is 21:00 and the last customer has left. Both can be ticked on the daily report. The speed of the clock is in the settings.
-    [BepInPlugin("tikiz.autoday", "Tikiz Auto Day", "1.3.0.6")]
+    [BepInPlugin("tikiz.autoday", "Tikiz Auto Day", "1.3.0.7")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -24,7 +24,7 @@ namespace Tikiz.AutoDay
         private static readonly string[] Speeds = { "0.25×", "0.5×", "0.75×", Normal, "1.5×", "2×", "3×", "5×", "10×", "20×" };
         private static readonly MethodInfo StartTick = AccessTools.PropertySetter(typeof(ShopClock), "PhaseStartTick");
         private static readonly AccessTools.FieldRef<StoreCareerHud, TMP_Text> DayLine = AccessTools.FieldRefAccess<StoreCareerHud, TMP_Text>("dayLine");
-        private static ConfigEntry<bool> start, end;
+        private static ConfigEntry<bool> start, end, skip;
         private static ConfigEntry<string> speed;
         private static float rest;
         private static bool broken;
@@ -40,10 +40,12 @@ namespace Tikiz.AutoDay
             L = Logger;
             start = Config.Entry("Day", "AutoStart", false, "Laden selbst öffnen", "Open the shop automatically", help: "Der Laden öffnet morgens von selbst.|The shop opens by itself in the morning.");
             end = Config.Entry("Day", "AutoEnd", false, "Tag selbst beenden", "End the day automatically", help: "Der Tag endet von selbst, sobald du ihn nach Ladenschluss auch selbst beenden könntest. Autopilot und Filialleitung machen am nächsten Tag weiter.|The day ends by itself as soon as you could end it yourself after closing time. The autopilot and the branch manager go on the next day.");
+            skip = Config.Entry("Day", "SkipReport", false, "Tagesbericht überspringen", "Skip the daily report", help: "Statt des Berichts kommt eine kurze Nacht: Es wird dunkel, du siehst den Umsatz des Tages, dann beginnt der nächste Morgen. Mit den beiden Schaltern darüber läuft der Laden Tag für Tag durch.|Instead of the report there is a short night: the screen goes dark, you see the revenue of the day, then the next morning begins. With the two switches above the shop runs day after day.");
             Func<string[]> steps = () => Speeds;
             speed = Config.Entry("Day", "Speed", Normal, "Tempo der Uhr", "Speed of the clock", null, steps, help: "Nur die Uhr wird schneller. Kunden und Personal behalten ihr Tempo.|Only the clock changes. Customers and staff keep their pace.");
             InitKeys();
             var h = new Harmony("tikiz.autoday");
+            InitNight(h);
             try
             {
                 h.Patch(AccessTools.Method(typeof(StoreCareerHud), "ShowReportSummary"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterReport)));
@@ -60,7 +62,7 @@ namespace Tikiz.AutoDay
             L.LogInfo("Tikiz Auto Day ready");
         }
 
-        private void OnSwitch(bool on) { last = null; open = false; readySince = 0f; rest = 0f; broken = false; Hide(); }
+        private void OnSwitch(bool on) { last = null; open = false; readySince = 0f; rest = 0f; broken = false; Hide(); EndNight(); }
 
         private static float Factor()
         {
@@ -111,6 +113,7 @@ namespace Tikiz.AutoDay
         private void Update()
         {
             Keys();
+            if (nightCanvas != null && Time.unscaledTime > nightUntil) EndNight();
             if (Time.unscaledTime < next) return;
             next = Time.unscaledTime + 0.25f;
             try
@@ -119,6 +122,8 @@ namespace Tikiz.AutoDay
                 if (k == null) { last = null; open = false; readySince = 0f; return; }
                 // Only the step from the report into the next morning counts, not a loaded save and not a shop closed by hand
                 if (last == k && phase == ShopPhase.DailyReport && k.Phase == ShopPhase.Closed && k.Day == day + 1) { open = start.Value; openUntil = Time.unscaledTime + 60f; }
+                // Only a day that has just ended here is skipped, not a save that was loaded into its report
+                if (last == k && phase != ShopPhase.DailyReport && k.Phase == ShopPhase.DailyReport && skip.Value && nightCanvas == null) StartCoroutine(Night(k));
                 last = k; phase = k.Phase; day = k.Day;
                 if (open) Open(k);
                 End(k);

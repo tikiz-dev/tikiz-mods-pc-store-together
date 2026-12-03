@@ -17,7 +17,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.6")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.7")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -65,6 +65,7 @@ namespace Tikiz.BranchManager
             InitOrders();
             InitSale();
             InitJunk();
+            InitOwn();
             fee = Config.Bind("Pay", "HireCost", 5000, new ConfigDescription("Hiring fee in dollars.", null, "hidden"));
             wage = Config.Bind("Pay", "DailyWage", 100, new ConfigDescription("Wage per productive day in dollars.", null, "hidden"));
             var h = new Harmony("tikiz.branchmanager");

@@ -17,18 +17,18 @@ Ten small, separate BepInEx mods for [PC Store Together](https://store.steampowe
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 
-Version numbers start with the game version they were made for: `1.3.0.6` was made for game version 1.3.0 (Steam build 27037810).
+Version numbers start with the game version they were made for: `1.3.0.7` was made for game version 1.3.0 (Steam build 27037810).
 
 ## Tikiz Bench Autopilot
 - Adds a tile **[3]** to the bar at the bottom of the workbench. One press starts it, another press stops it, the next one continues.
 - Own PCs: rebuilds them from the build plans you save in the game. **Shift + 3** switches to the next plan. The case always stays.
-- Bought PCs can be refurbished instead: the autopilot cleans them, looks for the fault, replaces only what is broken, fits what is missing, renews old thermal paste, and runs system install and stress test. Parts come from your workshop storage first, used ones too if you want, and only the rest is ordered. **Shift + 3** switches between refurbishing and your build plans.
+- Bought PCs can be refurbished instead: the autopilot cleans them, looks for the fault, replaces only what is broken, fits what is missing, renews old thermal paste, and runs system install and stress test. Parts come from your workshop storage first, used ones too if you want, and only the rest is ordered. You choose what replaces a broken part: the same model only, something of equal value, or the cheapest part that fits. **Shift + 3** switches between refurbishing and your build plans.
 - Customer PCs: build from list, upgrade, fix a fault, thermal paste, cleaning and viruses. Thermal paste is only replaced if the stress test fails.
 - When a bought PC is rebuilt from a plan it keeps its trade-in status: the new drive goes in first, then everything else is swapped. At least one part always stays fitted.
 - Screws, standoffs, levers, thermal paste, dust, case panel, USB stick, operating system and stress test, all visible on the bench and its monitor.
 - Takes as long as by hand by default, can be set faster.
 - You can walk away, even outside the shop. Several benches can work at the same time. The PC only has to stay on its bench.
-- Missing parts? The tile shows the number and the price including delivery. Press 3 to order them.
+- Missing parts? The tile shows the number and the price including delivery. Press 3 to order them. For a PC you build yourself a new case of the same kind comes along if none is left in the storage (can be switched off).
 - Unfinished work is recognised, even after a restart. The customer is notified when the job is done (can be switched off).
 
 ## Tikiz Stock Manager
@@ -43,6 +43,7 @@ Version numbers start with the game version they were made for: `1.3.0.6` was ma
 - Fetches delivered parcels, several parts at once in a crate or whole loads with the game's box trolley, and brings the empty cartons to the bin.
 - Builds PCs from a list and custom PCs from the empty case on. A custom PC you have started with your own parts is left alone.
 - Refurbishes bought PCs, or rebuilds them to your build plan if you prefer, and puts them on a sales display with a price: the price the game recommends, plus or minus a markup you choose. Parts are ordered for all waiting PCs in one order and set aside for each PC. If every display is taken, finished PCs wait on a storage shelf until a place is free.
+- Builds PCs for sale from scratch if you want: orders the case and the parts of a build plan you choose, builds the PC on a free bench and puts it on sale. You set how many of them should be there at a time, and when one is sold the next is built. This comes after all other work. The log says for every build what the parts cost and what price the game recommends.
 - Accepts repair jobs (every kind can be switched on or off), buys PCs from the Tradeyard with a least profit you set and haggles first (up to a number of bought PCs in reserve that you choose), orders the parts your jobs still need, reorders stock, marks the mail that is dealt with as read and deletes the mail of finished jobs, and sells broken and used parts that lie in the workshop storage.
 - A panel at the edge of the screen can show what is being done right now, what comes next and what has to wait. The shop computer shows the matching app while the manager works there.
 - **V** lets you see through the manager's eyes. The mouse looks around, V or Esc takes you back.
@@ -54,6 +55,8 @@ Version numbers start with the game version they were made for: `1.3.0.6` was ma
 
 ## Tikiz Auto Day
 - Two ticks on the daily report: open the shop automatically, end the day automatically.
+- A third switch in the settings skips the daily report: the screen goes dark for a moment, shows the revenue of the day, and the next morning begins. With all three on, the shop runs day after day without a stop.
+- You can choose to stay where you are when a new day begins, instead of being put in front of the shop.
 - The day ends as soon as you could end it yourself after closing time. A running autopilot or the branch manager simply goes on the next morning.
 - Plus and minus change the speed of the clock from 0.25x to 20x. Only the clock changes, customers, staff and walking keep their pace.
 

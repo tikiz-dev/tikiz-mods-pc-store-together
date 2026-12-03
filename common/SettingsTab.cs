@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
@@ -119,13 +119,14 @@ namespace Tikiz.Common
         private static string GroupName(string g) { return Half(g.Substring(g.IndexOf('|') + 1), '|'); }
 
         // Only options that have an effect right now
-        private static bool Useful(PluginInfo m, ConfigEntryBase e)
+        private static bool Useful(PluginInfo m, ConfigEntryBase e, int depth = 0)
         {
             string need = Tag(e, "needs:");
-            if (need == null) return true;
+            if (need == null || depth > 4) return true;
             bool want = !need.StartsWith("!");
+            // A switch that is hidden itself hides what hangs on it
             foreach (ConfigDefinition d in m.Instance.Config.Keys)
-                if (d.Key == need.TrimStart('!') && m.Instance.Config[d].BoxedValue is bool b) return b == want;
+                if (d.Key == need.TrimStart('!') && m.Instance.Config[d].BoxedValue is bool b) return b == want && Useful(m, m.Instance.Config[d], depth + 1);
             return true;
         }
 
@@ -202,10 +203,18 @@ namespace Tikiz.Common
             {
                 string need = Tag(e, "needs:");
                 if (need != null && all.Exists(x => x.Definition.Key == need.TrimStart('!'))) continue;
-                l.Add(e);
-                foreach (ConfigEntryBase c in all) { string n = Tag(c, "needs:"); if (n != null && n.TrimStart('!') == e.Definition.Key) l.Add(c); }
+                Below(all, e, l, 0);
             }
             return l;
+        }
+
+        // The option, then everything that hangs on it, and what hangs on that
+        private static void Below(List<ConfigEntryBase> all, ConfigEntryBase e, List<ConfigEntryBase> l, int depth)
+        {
+            if (l.Contains(e)) return;
+            l.Add(e);
+            if (depth > 4) return;
+            foreach (ConfigEntryBase c in all) { string n = Tag(c, "needs:"); if (n != null && n.TrimStart('!') == e.Definition.Key) Below(all, c, l, depth + 1); }
         }
 
         private static void Go(SettingsPanel owner, string where, string focus) { here = where; noticeFor = ""; Focus.SetValue(owner, focus); Rebuild.Invoke(owner, null); }

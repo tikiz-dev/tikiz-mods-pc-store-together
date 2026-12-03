@@ -47,6 +47,7 @@ namespace Tikiz.BenchAutopilot
         {
             string[] all = PlanNames();
             if (Running(a) != null) return;
+            planOf.Remove(a.MachineId);
             // A bought PC: refurbishing comes first in the row, then the build plans
             if (a.TradeInId != 0 && a.RepairJobId == 0)
             {
@@ -121,7 +122,7 @@ namespace Tikiz.BenchAutopilot
                     // Angefangener Umbau: neue Teile der Vorlage stecken schon drin, aber der PC ist noch nicht verkaufsbereit. Gilt auch nach einem Neustart.
                     bool ready = planNames.Count > 0 && planOpen == 0 && a.ReadyForSale, begun = planInside > 0 && !a.ReadyForSale;
                     if (begun) t = T("Umbau fortsetzen", "Continue rebuild");
-                    if (planNames.Count > 0 && planBlock.Length == 0) t += "\n" + Cut(planName.Value, 18);
+                    if (planNames.Count > 0 && planBlock.Length == 0) t += "\n" + Cut(planUsed, 18);
                     if (order) t = OrderTile();
                     else if (last != null && last.Ok && Time.unscaledTime < last.ShowUntil) t = T("Fertig", "Done");
                     else if (ready) t = T("Fertig umgebaut", "Rebuild done");
@@ -159,7 +160,7 @@ namespace Tikiz.BenchAutopilot
             if (planOpen == 0 && a.ReadyForSale) { Tell(T("Der PC ist schon fertig umgebaut und kann in den Verkauf.", "This PC is already finished and ready for sale.")); return; }
             bool goOn = planInside > 0;
             StartRebuild(a);
-            Tell(goOn ? T("Umbau auf ", "Rebuild to ") + planName.Value + T(" geht weiter. Du kannst weggehen.", " continues. You can walk away.") : T("Umbau auf ", "Rebuild to ") + planName.Value + T(" läuft. Du kannst weggehen.", " started. You can walk away."));
+            Tell(goOn ? T("Umbau auf ", "Rebuild to ") + planUsed + T(" geht weiter. Du kannst weggehen.", " continues. You can walk away.") : T("Umbau auf ", "Rebuild to ") + planUsed + T(" läuft. Du kannst weggehen.", " started. You can walk away."));
         }
 
         // Grosse Einblendung des Spiels, auch wenn man nicht an der Werkbank steht

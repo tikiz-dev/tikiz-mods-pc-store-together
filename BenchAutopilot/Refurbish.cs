@@ -1,4 +1,4 @@
-// Bought PCs are made fit for sale as they are: cleaned, the broken part replaced, a missing part fitted, fresh thermal paste where it is needed, system and stress test.
+﻿// Bought PCs are made fit for sale as they are: cleaned, the broken part replaced, a missing part fitted, fresh thermal paste where it is needed, system and stress test.
 // Parts come from the workshop storage first, used ones too if wanted, and are only ordered when nothing there fits.
 using System;
 using System.Collections;
@@ -16,7 +16,10 @@ namespace Tikiz.BenchAutopilot
 {
     public sealed partial class Plugin
     {
-        private ConfigEntry<bool> refurb, useUsed, anyFit;
+        private ConfigEntry<bool> refurb, useUsed, spareCase;
+        // same, equal, cheapest
+        private ConfigEntry<string> swap;
+        private static string[] SwapModes() { return new[] { "same", "equal", "cheapest" }; }
         // Bought PCs that have been looked into. Only then is known what they need.
         private readonly HashSet<int> looked = new HashSet<int>();
         // What was in a PC and worked before it was taken apart, by machine: slot, part, condition. So everything that has to come out on the way goes back in.
@@ -64,14 +67,16 @@ namespace Tikiz.BenchAutopilot
                 if (useUsed.Value && Take(a, s, old, PartCondition.Used, taken)) { f.Part = old; f.Cond = PartCondition.Used; f.Have = true; return f; }
                 if (Take(a, s, old, PartCondition.New, taken)) { f.Part = old; f.Have = true; return f; }
             }
-            bool other = same == null || anyFit.Value;
+            // Another model: for a missing part always, for a broken one as chosen. "Equal" never puts in something worth less than what was there.
+            bool other = same == null || swap.Value != "same";
+            int least = same != null && swap.Value != "cheapest" ? s.WholesaleCents(same) : 0;
             if (other)
                 foreach (PartCondition c in useUsed.Value ? new[] { PartCondition.Used, PartCondition.New } : new[] { PartCondition.New })
                 {
                     PartDefinition best = null;
                     foreach (PartDefinition d in s.Parts.Parts)
                     {
-                        if (d == null || d.Category != q.Category || d.partId == old || InStock(a, s, d.partId, c, taken) <= 0) continue;
+                        if (d == null || d.Category != q.Category || d.partId == old || s.WholesaleCents(d) < least || InStock(a, s, d.partId, c, taken) <= 0) continue;
                         if (!FitRules.CheckFit(d, in q, a, out _)) continue;
                         if (best == null || s.WholesaleCents(d) < s.WholesaleCents(best)) best = d;
                     }
@@ -84,7 +89,7 @@ namespace Tikiz.BenchAutopilot
                 PartDefinition best = null;
                 foreach (PartDefinition d in s.Parts.Parts)
                 {
-                    if (d == null || d.Category != q.Category || !s.WorkshopPartUnlocked(d) || !FitRules.CheckFit(d, in q, a, out _)) continue;
+                    if (d == null || d.Category != q.Category || s.WholesaleCents(d) < least || !s.WorkshopPartUnlocked(d) || !FitRules.CheckFit(d, in q, a, out _)) continue;
                     if (best == null || s.WholesaleCents(d) < s.WholesaleCents(best)) best = d;
                 }
                 if (best != null) f.Part = best.partId;
@@ -141,7 +146,7 @@ namespace Tikiz.BenchAutopilot
                 if (best.Have) { long code = Seller.Code(best.Part, best.Cond); taken.TryGetValue(code, out int t); taken[code] = t + 1; }
                 l.Add(best);
             }
-            foreach (Fix f in l) if (f.Part <= 0) { block = T("Kein passender Ersatz zu bekommen: ", "No fitting replacement to be had: ") + a.Catalog.GetOrNull(f.Old).displayName + (anyFit.Value ? "." : T(". Mit „Auch andere passende Teile“ ginge ein anderes Modell.", ". With \"Other fitting parts too\" another model would do.")); break; }
+            foreach (Fix f in l) if (f.Part <= 0) { block = T("Kein passender Ersatz zu bekommen: ", "No fitting replacement to be had: ") + a.Catalog.GetOrNull(f.Old).displayName + (swap.Value != "same" ? "." : T(". Mit „Gleichwertig“ ginge ein anderes Modell.", ". With \"Equal or better\" another model would do.")); break; }
             return l;
         }
 

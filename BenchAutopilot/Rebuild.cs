@@ -1,4 +1,4 @@
-// Umbau nach Vorlage: PC ausschlachten, Teile der gespeicherten Vorlage einbauen, System, Stresstest, ausschalten.
+﻿// Umbau nach Vorlage: PC ausschlachten, Teile der gespeicherten Vorlage einbauen, System, Stresstest, ausschalten.
 // Laeuft je PC eigenstaendig weiter, auch wenn der Spieler weggeht.
 using System;
 using System.Collections;
@@ -27,7 +27,9 @@ namespace Tikiz.BenchAutopilot
         private List<int> planParts = new List<int>();
         private PcAssembly planFor;
         private float planNext;
-        private string planBlock = "", planReason = "";
+        private string planBlock = "", planReason = "", planUsed = "";
+        // PCs that are built from a plan of their own, by machine. The others follow the plan in the settings.
+        private readonly Dictionary<int, string> planOf = new Dictionary<int, string>();
         private int planMissing, planOpen, planInside;
 
         private Rebuild Running(PcAssembly a) { foreach (Rebuild r in rebuilds) if (!r.Done && r.A == a) return r; return null; }
@@ -107,8 +109,9 @@ namespace Tikiz.BenchAutopilot
             if (IsRefurb(a)) { LookRefurb(a); return; }
             foreach (KeyValuePair<string, List<int>> p in Plans(a)) planNames.Add(p.Key);
             if (planNames.Count == 0) { planBlock = T("Noch keine Vorlage gespeichert.", "No build plan saved yet."); return; }
-            if (!planNames.Contains(planName.Value)) planName.Value = planNames[0];
-            foreach (KeyValuePair<string, List<int>> p in Plans(a)) if (p.Key == planName.Value) { planParts = p.Value; break; }
+            if (planOf.TryGetValue(a.MachineId, out string own) && planNames.Contains(own)) planUsed = own;
+            else { if (!planNames.Contains(planName.Value)) planName.Value = planNames[0]; planUsed = planName.Value; }
+            foreach (KeyValuePair<string, List<int>> p in Plans(a)) if (p.Key == planUsed) { planParts = p.Value; break; }
             ShopProgress s = a.WorkshopLedger;
             if (s == null || !s.IsReady) { planBlock = T("Werkstattlager ist noch nicht bereit.", "Workshop storage is not ready yet."); return; }
             var ids = new List<int>(planParts);
@@ -127,6 +130,13 @@ namespace Tikiz.BenchAutopilot
                 missing += gap; planOpen += open; planInside += inside;
                 LookOrder(a, s, id, open, gap);
                 if (gap > 0) gaps += (gaps.Length > 0 ? ", " : "") + (gap > 1 ? gap + "x " : "") + d.displayName;
+            }
+            // A PC built from scratch has used up its case. With the missing parts comes a case for the next one, if none is left.
+            if (spareCase != null && spareCase.Value && orderUnits > 0 && a.TradeInId == 0 && a.RepairJobId == 0 && !a.IsTheShopPc && a.InstalledCase != null)
+            {
+                int c = a.InstalledCase.partId;
+                var road = s.GetComponent<DeliveryService>();
+                if (s.WorkshopPartUnlocked(a.InstalledCase) && s.AvailablePartCount(c, PartCondition.New) + (road != null ? road.IncomingUnits(c) : 0) + s.PhysicalUnitsForJob(c) <= 0) { orderIds.Add(c); orderCounts.Add(1); orderUnits++; }
             }
             PriceOrder(s);
             if (a.IsTheShopPc) planBlock = T("Das ist dein Laden-PC, der bleibt, wie er ist.", "This is your shop PC, it stays as it is.");
