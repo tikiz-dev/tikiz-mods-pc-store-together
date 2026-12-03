@@ -29,6 +29,9 @@ jobs:
           - { mod: QuickSell, name: Tikiz Quick Sell, file: 8498064 }
           - { mod: RackSigns, name: Tikiz Rack Signs, file: 8498067 }
           - { mod: SkipIntro, name: Tikiz Skip Intro, file: 8498085 }
+          - { mod: RackFix, name: Tikiz Rack Fix, file: 8516043 }
+          - { mod: SmartHelpers, name: Tikiz Smart Helpers, file: 8516577 }
+          - { mod: Tablet, name: Tikiz Tablet, file: 8516655 }
     steps:
       - name: Get the ZIP from the release
         id: zip
