@@ -26,7 +26,7 @@ namespace Tikiz.BranchManager
             bool at = Ready && hired && shift && body != null && atDesk && task.Count == 0 && Career.Clock.Phase != ShopPhase.DailyReport && !(onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open);
             if (!at) { if (screenApp.Length > 0) ShowOffice("", 0); return; }
             if (Time.unscaledTime < screenNext) return;
-            screenNext = Time.unscaledTime + 0.5f;
+            screenNext = Time.unscaledTime + 1.5f;
             office.Clear(); officeNow = null; officeApp = ""; officeId = 0;
             Shop.CopyRepairs(seen);
             Office(Shop);

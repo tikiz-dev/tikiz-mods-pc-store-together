@@ -21,7 +21,7 @@ using Tikiz.Common;
 namespace Tikiz.RealNames
 {
     // Real brand and product names. Only texts in memory are changed: no save file, no prices, no part ids. Can be switched off while playing.
-    [BepInPlugin("tikiz.realnames", "Tikiz Real Names", "1.3.0.4")]
+    [BepInPlugin("tikiz.realnames", "Tikiz Real Names", "1.3.0.5")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private sealed class Real { internal string Brand, Name, De, En; internal bool HasType; }

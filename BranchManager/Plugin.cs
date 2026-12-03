@@ -17,7 +17,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.4")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.3.0.5")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -162,6 +162,18 @@ namespace Tikiz.BranchManager
             Shop.MasterPayCashierWages(wage.Value * 100L);
         }
 
+        private float notifyLate;
+
+        // Finished repairs whose customer does not know yet get the "ready" mail, wherever the PC stands
+        private void Unnotified()
+        {
+            if (Time.unscaledTime < notifyLate || engine == null || !Ready || !hired || !shift) return;
+            notifyLate = Time.unscaledTime + 3f;
+            foreach (PcStore.Bench.PcMobility pc in PcStore.SceneSet<PcStore.Bench.PcMobility>.Active)
+                if (pc != null && pc.Assembly != null && pc.Assembly.RepairJobId > 0 && engine.NotifyIfDone(pc.Assembly, out string who))
+                    Did(T("Kunde benachrichtigt, der PC ist fertig: ", "Customer told, the PC is ready: ") + who);
+        }
+
         private void Did(string text)
         {
             Worked();
@@ -178,6 +190,7 @@ namespace Tikiz.BranchManager
         {
             try { Watch(); } catch (Exception e) { L.LogWarning("View: " + e.Message); Unwatch(); }
             try { Trace(); } catch (Exception) { traceNext = Time.unscaledTime + 30f; }
+            try { Unnotified(); } catch (Exception e) { notifyLate = Time.unscaledTime + 30f; L.LogWarning("Notify: " + e.Message); }
             try { Monitor(); } catch (Exception e) { screenBroken = true; L.LogWarning("Monitor in the office: " + e.Message); }
             try { Sheet(); } catch (Exception e) { sheetNext = Time.unscaledTime + 10f; L.LogWarning("Plan: " + e); }
             try
@@ -207,7 +220,7 @@ namespace Tikiz.BranchManager
                     {
                         if (Pick()) return;
                         // Not at once: what has just been finished may have made the next thing possible
-                        if (figure && !atDesk && Time.time > taskOver + 2.5f) { Begin(ToOffice(), ""); return; }
+                        if (figure && !atDesk && !resting && Time.time > taskOver + 2.5f) { Begin(ToOffice(), ""); return; }
                         if (Time.time <= taskOver + 2.5f) pickNext = Time.time + 0.4f;
                     }
                 }
@@ -218,6 +231,8 @@ namespace Tikiz.BranchManager
                 if (DoJob() || DoParts() || DoTrade() || DoStock() || DoJunk() || ReadMail()) { visit = true; return; }
                 if (visit) { visit = false; pickNext = 0f; }
                 officeNext = Time.time + 90f; urgentNext = Time.time + 20f;
+                // Nothing left at the computer: wait at the service desk instead
+                if (figure && atDesk) { Begin(ToRest(), T("geht zum Tresen und wartet", "walks to the desk and waits")); return; }
             }
             catch (Exception e) { since = -20f; L.LogWarning("Work: " + e); }
         }

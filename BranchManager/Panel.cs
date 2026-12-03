@@ -103,7 +103,18 @@ namespace Tikiz.BranchManager
 
         private static string Who(RepairJob j) { return KindText(j) + T(" für ", " for ") + RepairRules.CustomerName(j.AppearanceSeed); }
 
+        // The plan is built for the panel and the journal, at most twice a second
+        private string writeLast;
+        private float writeAt = -100f;
+
         private string Write()
+        {
+            if (writeLast != null && Time.unscaledTime - writeAt < 0.5f) return writeLast;
+            writeAt = Time.unscaledTime;
+            return writeLast = WriteNow();
+        }
+
+        private string WriteNow()
         {
             todo.Clear(); hold.Clear(); office.Clear(); officeNow = null; officeApp = ""; officeId = 0;
             string now;
@@ -114,7 +125,7 @@ namespace Tikiz.BranchManager
             {
                 try { Gather(); } catch (Exception e) { hold.Add(e.Message); }
                 bool desk = atDesk && task.Count == 0;
-                now = doing.Length > 0 ? doing : !desk ? T("geht zum Büro", "walks to the office") : onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open ? T("wartet im Büro, der Laden ist zu", "waits in the office, the shop is closed") : T("Büro: ", "Office: ") + (officeNow != null ? officeNow + " (" + Mathf.Max(0, Mathf.CeilToInt(OfficeSeconds - since)) + " s)" : T("nichts zu tun, wartet auf Arbeit", "nothing to do, waits for work"));
+                now = doing.Length > 0 ? doing : resting && task.Count == 0 ? T("wartet am Tresen, nichts zu tun", "waits at the desk, nothing to do") : !desk ? T("geht zum Büro", "walks to the office") : onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open ? T("wartet im Büro, der Laden ist zu", "waits in the office, the shop is closed") : T("Büro: ", "Office: ") + (officeNow != null ? officeNow + " (" + Mathf.Max(0, Mathf.CeilToInt(OfficeSeconds - since)) + " s)" : T("nichts zu tun, wartet auf Arbeit", "nothing to do, waits for work"));
             }
             var b = new StringBuilder();
             b.Append("<b><color=#8FD9A8>").Append(T("Jetzt", "Now")).Append("</color></b>\n<b>").Append(Plain(now)).Append("</b>");
@@ -233,7 +244,7 @@ namespace Tikiz.BranchManager
                 foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                 {
                     if (pc == null || load == pc || !ForSale(pc)) continue;
-                    if (OnSale(pc)) { if (pc.DisplayPriceCents <= 0) Next(T("preist aus: ", "puts a price on: ") + Title(pc), Key(pc)); }
+                    if (OnSale(pc)) { if (NeedsPrice(pc)) Next((pc.DisplayPriceCents > 0 ? T("ändert Preis: ", "changes price: ") : T("preist aus: ", "puts a price on: ")) + Title(pc), Key(pc)); }
                     else if (slots) Next(T("stellt aus: ", "puts up: ") + Title(pc), Key(pc));
                     else Hold(T("kein Platz im Verkaufsregal: ", "no room on a display: ") + Title(pc));
                 }
@@ -319,7 +330,7 @@ namespace Tikiz.BranchManager
             if (orderParts.Value)
             {
                 int n = 0;
-                foreach (int q in Missing().Values) n += q;
+                foreach (int q in MissingShown().Values) n += q;
                 string parts = T("Teile für Aufträge: ", "Parts for jobs: ");
                 if (n > 0 && full) hold.Add(parts + busy);
                 else if (n > 0 && waiting > 0L) hold.Add(parts + saving);
@@ -365,12 +376,13 @@ namespace Tikiz.BranchManager
                     if (sheet == null || !sheet.Valid) continue;
                     long worth = pc ? (careful.Value ? sheet.NetWorst : ((long)sheet.NetBest + sheet.NetWorst) / 2) : sheet.StockCents;
                     if (worth - offer.PriceCents < Cents(pc ? minProfit.Value : minPart.Value) || deal != null) continue;
-                    dealId = offer.Id; can = offer.PriceCents <= Free;
-                    deal = can ? T("kauft ", "buys ") + TradeInText.Title(in offer, sheet) + T(", Gewinn ", ", profit ") + Money(worth - offer.PriceCents) : T("Geld reicht nicht für ", "not enough money for ") + TradeInText.Title(in offer, sheet);
+                    // The same money as when buying: what is saved for parts is not spent on PCs
+                    dealId = offer.Id; can = offer.PriceCents <= Free - waiting;
+                    deal = can ? T("kauft ", "buys ") + TradeInText.Title(in offer, sheet) + T(", Gewinn ", ", profit ") + Money(worth - offer.PriceCents) : T("Geld reicht nicht für ", "not enough money for ") + TradeInText.Title(in offer, sheet) + " (" + Money(offer.PriceCents) + (waiting > 0L ? T(", gespart wird für Teile", ", saving for parts") : "") + ")";
                 }
                 string buys = T("Ankauf: ", "Purchases: ");
                 bool open = book.TradeGateNow == TradeGate.Open;
-                if (buyPcs.Value && book.OpenTradeIns >= Number(maxOpen.Value)) { if (deal != null || look > 0) hold.Add(buys + book.OpenTradeIns + T(" von ", " of ") + maxOpen.Value + T(" offen, kein Ankauf", " open, no purchase")); }
+                if (buyPcs.Value && TooMany(book)) { if (deal != null || look > 0) hold.Add(buys + Backlog(book) + T(" von ", " of ") + maxOpen.Value + T(" warten auf Umbau, kein Ankauf", " wait to be rebuilt, no purchase")); }
                 else if (deal != null && !can) hold.Add(buys + deal);
                 else if (deal != null)
                 {
@@ -391,7 +403,7 @@ namespace Tikiz.BranchManager
             }
             if (JunkDue)
             {
-                int junk = Junk(null);
+                int junk = JunkShown();
                 if (junk > 0)
                 {
                     Due(T("räumt das Lager auf, verkauft Defektes und Gebrauchtes: ", "tidies the storage, sells broken and used parts: ") + junk, "", 0);
@@ -400,10 +412,12 @@ namespace Tikiz.BranchManager
             }
             int mail = 0, mailId = 0;
             foreach (RepairJob j in seen) if (j.MailUnread && j.Status != RepairStatus.Offered) { if (mail == 0) mailId = j.Id; mail++; }
-            if (mail > 0)
+            int done = ToDelete();
+            if (mail > 0 || done > 0)
             {
-                Due(T("liest E-Mails: ", "reads mail: ") + mail, "Mail", mailId);
-                office.Add(T("E-Mails: ", "Mail: ") + T("liest ", "reads ") + mail);
+                string what = (mail > 0 ? T("liest ", "reads ") + mail : "") + (mail > 0 && done > 0 ? ", " : "") + (done > 0 ? T("löscht ", "deletes ") + done + T(" erledigte", " finished") : "");
+                Due(T("E-Mails: ", "mail: ") + what, "Mail", mailId);
+                office.Add(T("E-Mails: ", "Mail: ") + what);
             }
         }
     }

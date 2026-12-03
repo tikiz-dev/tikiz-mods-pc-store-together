@@ -56,7 +56,28 @@ namespace Tikiz.BranchManager
             pushing = null;
             if (t == null) return;
             if (agent != null) agent.speed = 1.9f;
-            try { var nav = Carve.GetValue(t) as NavMeshObstacle; if (nav != null && Usable(t)) nav.enabled = true; } catch (Exception) { }
+            // Only back at its place it blocks the way again like any trolley. Anywhere else nobody gets stuck behind it.
+            bool home = !homes.TryGetValue(t.TrolleyIndex, out KeyValuePair<Vector3, float> h) || (t.UncarriedPosition - h.Key).sqrMagnitude < 0.25f;
+            try { var nav = Carve.GetValue(t) as NavMeshObstacle; if (nav != null && Usable(t)) nav.enabled = home; } catch (Exception) { }
+            if (!home) L.LogInfo("Trolley left on the way, it does not block anybody and goes back next");
+        }
+
+        private readonly Dictionary<int, int> backTries = new Dictionary<int, int>();
+
+        // A trolley she has taken and not brought back yet
+        private bool TrolleyAway(out BoxTrolley trolley, out WorkshopRack rack)
+        {
+            trolley = null; rack = null;
+            if (homes.Count == 0 || pushing != null || !figureReady) return false;
+            foreach (BoxTrolley t in SceneSet<BoxTrolley>.Active)
+            {
+                if (!Usable(t) || !homes.ContainsKey(t.TrolleyIndex) || Later(Key(t))) continue;
+                rack = Rack();
+                if (rack == null) return false;
+                trolley = t;
+                return true;
+            }
+            return false;
         }
 
         // Cartons and cases, not the single small parts
@@ -80,6 +101,8 @@ namespace Tikiz.BranchManager
             foreach (int gone in new List<int>(homes.Keys)) { BoxTrolley t = BoxTrolley.Find(gone); if (t == null || t.IsCarried) homes.Remove(gone); }
             foreach (BoxTrolley t in SceneSet<BoxTrolley>.Active)
                 if (Usable(t) && homes.ContainsKey(t.TrolleyIndex) && !Later(Key(t))) { trolley = t; return true; }
+            foreach (BoxTrolley t in SceneSet<BoxTrolley>.Active)
+                if (Usable(t) && !Later(Key(t)) && t.RiderCount > 0 && Loaded(t, s)) { trolley = t; return true; }
             int bulky = 0;
             foreach (StockBoxMobility m in SceneBoxes()) if (Bulky(m, s)) bulky++;
             if (bulky < 2) return false;
@@ -92,6 +115,19 @@ namespace Tikiz.BranchManager
                 best = way; trolley = t;
             }
             return trolley != null;
+        }
+
+        // Only workshop cartons and empty ones ride on it, nothing of the player's
+        private bool Loaded(BoxTrolley t, ShopProgress s)
+        {
+            t.Riders(riders);
+            if (riders.Count == 0) return false;
+            foreach (StockBoxMobility m in riders)
+            {
+                StockBox box = m != null ? m.GetComponent<StockBox>() : null;
+                if (box == null || !(Emptied(m) || ForWorkshop(box, s))) return false;
+            }
+            return true;
         }
 
         // With a trolley in front she stops further away
@@ -127,9 +163,11 @@ namespace Tikiz.BranchManager
             if (!homes.ContainsKey(id)) homes[id] = new KeyValuePair<Vector3, float>(t.UncarriedPosition, t.UncarriedRotation.eulerAngles.y);
             pushing = t;
             t.Riders(riders);
-            if (riders.Count == 0)
+            bool more = false;
+            foreach (StockBoxMobility m in SceneBoxes()) if (Bulky(m, Shop)) { more = true; break; }
+            if (t.RiderCount < BoxTrolleyRules.MaxBoxes && more)
             {
-                // Load: the nearest first, then everything around it
+                // Load: the nearest first, then everything around it, also onto what is already on it
                 stepAt = 1;
                 taskEnd = Time.time + 180f;
                 StockBoxMobility first = null;
@@ -167,10 +205,10 @@ namespace Tikiz.BranchManager
                 taskEnd = Time.time + 180f;
                 yield return PushTo(rack.transform.position, rack.transform);
                 if (pushing != t) yield break;
-                if (!arrived) { LetGo(); NotNow(Key(t), 60f); yield break; }
+                if (!arrived) L.LogInfo("Workshop storage not reached with the trolley, it goes back with the cartons");
                 stepAt = 4;
                 int units = 0, cartons = 0;
-                for (int i = riders.Count - 1; i >= 0; i--)
+                for (int i = arrived ? riders.Count - 1 : -1; i >= 0; i--)
                 {
                     StockBoxMobility m = riders[i];
                     StockBox box = m != null ? m.GetComponent<StockBox>() : null;
@@ -215,10 +253,19 @@ namespace Tikiz.BranchManager
                 arrived = false;
                 if (NavMesh.SamplePosition(stand, out NavMeshHit hit, 0.8f, -1)) yield return Walk(hit.position, home.Key);
                 if (pushing != t) yield break;
-                LetGo();
-                if (arrived && Usable(t)) t.MasterMoveTo(home.Key, home.Value);
-                else L.LogInfo("Trolley stays where it is");
-                homes.Remove(id);
+                if (arrived && Usable(t))
+                {
+                    t.MasterMoveTo(home.Key, home.Value);
+                    LetGo();
+                    homes.Remove(id); backTries.Remove(id);
+                }
+                else
+                {
+                    backTries.TryGetValue(id, out int n);
+                    backTries[id] = ++n;
+                    if (n >= 3) { L.LogInfo("Trolley stays where it is, its place cannot be reached"); LetGo(); homes.Remove(id); backTries.Remove(id); }
+                    else { L.LogInfo("Trolley place not reached, again in a moment"); LetGo(); NotNow(Key(t), 20f); yield break; }
+                }
             }
             LetGo();
             NotNow(Key(t), 5f);

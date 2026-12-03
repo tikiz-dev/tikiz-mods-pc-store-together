@@ -35,6 +35,17 @@ namespace Tikiz.BenchAutopilot
             return true;
         }
 
+        // A repair that is done but the customer was never told, for example because the game was closed during the stress test
+        internal bool NotifyIfDone(PcAssembly a, out string who)
+        {
+            who = "";
+            if (!notifyAuto.Value || !Host(a) || a.RepairJobId <= 0 || Running(a) != null) return false;
+            if (!Job(a, out RepairJob job) || job.Status != RepairStatus.InWorkshop || !Finished(a, job)) return false;
+            if (!Notify(a, job.Id, out _)) return false;
+            who = RepairRules.CustomerName(job.AppearanceSeed);
+            return true;
+        }
+
         private void LookNotify()
         {
             if (!notifyHand.Value || Time.unscaledTime < notifyNext) return;

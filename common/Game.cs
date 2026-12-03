@@ -73,18 +73,47 @@ namespace Tikiz.Common
     }
 
     // What a PC storage shelf is meant for. Chosen in the window of the rack signs, followed by the branch manager.
+    // A shelf can have several purposes: the value is a set of bits, 0 is no purpose (anything). "Only for me" stands alone.
     internal static class RackUse
     {
         internal const int Any = 0, Bought = 1, Rebuilt = 2, NewJobs = 3, DoneJobs = 4, Parts = 5, Mine = 6;
 
+        // Another key than before, so an older DLL of one mod never reads single purposes as sets
         internal static Dictionary<int, int> All
         {
             get
             {
-                var d = AppDomain.CurrentDomain.GetData("tikiz.racks") as Dictionary<int, int>;
-                if (d == null) { d = new Dictionary<int, int>(); AppDomain.CurrentDomain.SetData("tikiz.racks", d); }
+                var d = AppDomain.CurrentDomain.GetData("tikiz.racks2") as Dictionary<int, int>;
+                if (d == null) { d = new Dictionary<int, int>(); AppDomain.CurrentDomain.SetData("tikiz.racks2", d); }
                 return d;
             }
+        }
+
+        internal static int Bit(int use) { return use <= 0 ? 0 : 1 << use; }
+
+        internal static int Of(int shelf) { return All.TryGetValue(shelf, out int k) ? k : 0; }
+
+        // Fits a shelf with this set for that kind of PC. Any: only shelves without a purpose.
+        internal static bool Fits(int set, int use) { return use == Any ? set == 0 : (set & Bit(use)) != 0; }
+
+        internal static bool Has(int set, int use) { return (set & Bit(use)) != 0; }
+
+        internal static string Names(int set)
+        {
+            if (set == 0) return "";
+            var l = new List<string>();
+            for (int i = 1; i <= Mine; i++) if (Has(set, i)) l.Add(Name(i));
+            return string.Join(", ", l.ToArray());
+        }
+
+        // File line value: "m" and the set. Old files hold one purpose as a plain number.
+        internal static bool Parse(string v, out int set)
+        {
+            set = 0;
+            if (v.StartsWith("m")) return int.TryParse(v.Substring(1), out set);
+            if (!int.TryParse(v, out int one)) return false;
+            set = Bit(one);
+            return true;
         }
 
         internal static string Name(int use)

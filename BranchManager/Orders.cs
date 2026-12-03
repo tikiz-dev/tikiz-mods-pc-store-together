@@ -50,6 +50,17 @@ namespace Tikiz.BranchManager
         }
 
         // What the open jobs still need, with everything that is in storage, in boxes or on the way taken off once
+        private Dictionary<int, int> missingLast;
+        private float missingAt = -100f;
+
+        // For showing: a few seconds old is fine
+        private Dictionary<int, int> MissingShown()
+        {
+            if (missingLast != null && Time.unscaledTime - missingAt < 3f) return missingLast;
+            missingAt = Time.unscaledTime;
+            return missingLast = Missing();
+        }
+
         private Dictionary<int, int> Missing()
         {
             ShopProgress s = Shop;
@@ -109,7 +120,7 @@ namespace Tikiz.BranchManager
             if (orderParts.Value && Order(Missing(), T("Teile bestellt für ", "Parts ordered for "), Shop.AvailableCashCents - Cents(buffer.Value))) return true;
             if (waiting > 0L || !orderPlan.Value || !ownPcs.Value || engine == null) return false;
             // For all bought PCs that wait in one order. If the money is not enough for all, for as many as it is enough.
-            List<Dictionary<int, int>> sets = Wanted();
+            List<Dictionary<int, int>> sets = Wanted(true);
             for (int k = sets.Count - 1; k >= 0; k--)
             {
                 string text = k == 0 ? T("Teile für den Umbau bestellt, ", "Parts for a rebuild ordered, ") : T("Teile für den Umbau von ", "Parts for rebuilding ") + (k + 1) + T(" PCs bestellt, ", " PCs ordered, ");
@@ -122,7 +133,17 @@ namespace Tikiz.BranchManager
 
         // What the bought PCs that wait still need: entry k is for the first k + 1 of them together.
         // Every PC keeps what is meant for it, so parts that lie in the storage for one are not counted for the next.
-        private List<Dictionary<int, int>> Wanted()
+        private List<Dictionary<int, int>> wantedLast;
+        private float wantedAt = -100f;
+
+        private List<Dictionary<int, int>> Wanted(bool fresh = false)
+        {
+            if (!fresh && wantedLast != null && Time.unscaledTime - wantedAt < 3f) return wantedLast;
+            wantedAt = Time.unscaledTime;
+            return wantedLast = WantedNow();
+        }
+
+        private List<Dictionary<int, int>> WantedNow()
         {
             var sets = new List<Dictionary<int, int>>();
             var keep = new HashSet<PcStore.Bench.PcAssembly>();

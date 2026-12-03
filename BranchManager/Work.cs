@@ -22,8 +22,11 @@ namespace Tikiz.BranchManager
     public sealed partial class Plugin
     {
         private ConfigEntry<bool> takeIn, handOver, parcels, benches, ownPcs, makeRoom, tidy, trash;
-        private ConfigEntry<string> keepFree;
+        private ConfigEntry<string> keepFree, shelveDone;
         private static readonly MethodInfo Staff = AccessTools.PropertySetter(typeof(CheckoutRegister), "StaffServing");
+        private static readonly MethodInfo TillVersion = AccessTools.PropertySetter(typeof(CheckoutRegister), "Version");
+        // The till she is working. If she has to leave before the sale is done, it is given back, otherwise no player could finish it.
+        private CheckoutRegister serving;
         private readonly Stack<IEnumerator> task = new Stack<IEnumerator>();
         private readonly Dictionary<int, float> later = new Dictionary<int, float>();
         private readonly List<RepairJob> jobsNow = new List<RepairJob>();
@@ -43,6 +46,7 @@ namespace Tikiz.BranchManager
             ownPcs = Config.Entry("Workshop", "OwnPcs", true, "Angekaufte PCs umbauen", "Rebuild bought PCs", group: "7|Angekaufte PCs umbauen|Rebuilding bought PCs", help: "Baut angekaufte PCs nach einer Vorlage um, die du im Spiel gespeichert hast.|Rebuilds bought PCs from a build plan you saved in the game.");
             tidy = Config.Entry("Workshop", "TidyDesk", true, "Tresen frei räumen", "Clear the service desk", group: "6|Werkstatt|Workshop", help: "Stellt abgegebene und angekaufte PCs vom Tresen ins PC-Regal, wenn keine Werkbank frei ist.|Puts PCs left at the desk on the PC storage shelf when no bench is free.");
             makeRoom = Config.Entry("Workshop", "MakeRoom", true, "Werkbank frei räumen", "Clear the workbench", group: "6|Werkstatt|Workshop", help: "Stellt fertige und wartende PCs ins PC-Regal, wenn die Werkbank gebraucht wird.|Puts finished and waiting PCs on the PC storage shelf when the bench is needed.");
+            shelveDone = Choice("Workshop", "ShelveDone", "needed", "Fertige PCs ins Regal", "Finished PCs to the shelf", List("needed", "now"), group: "6|Werkstatt|Workshop", help: "Wann ein fertiger Kunden-PC von der Werkbank ins PC-Regal kommt. Hat ein Regal den Zweck dafür, kommt er immer sofort dorthin.|When a finished customer PC goes from the bench to the PC storage shelf. If a shelf is meant for finished PCs, it always goes there at once.", needs: "MakeRoom", names: "needed=Wenn die Werkbank gebraucht wird/When the bench is needed;now=Sofort/At once");
             orderPlan = Config.Entry("Workshop", "PlanParts", true, "Teile dafür bestellen", "Order the parts for it", group: "7|Angekaufte PCs umbauen|Rebuilding bought PCs", help: "Bestellt, was für den nächsten Umbau fehlt. Einen PC nach dem anderen.|Orders what the next rebuild needs. One PC after the other.", needs: "OwnPcs");
             keepFree = Choice("Workshop", "KeepFree", "0", "Werkbänke nur für dich", "Workbenches only for you", List("0", "1", "2"), group: "6|Werkstatt|Workshop", help: "Diese Werkbänke bleiben für dich. Eine benutzt sie immer.|These benches stay yours. One is always used.", names: "0=Keine/None");
             try { h.Patch(AccessTools.Method(typeof(ShopProgress), "HandOverReady"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterHandOverReady))); }
@@ -76,7 +80,8 @@ namespace Tikiz.BranchManager
         private void Stop()
         {
             if (engine != null) engine.StopWork(null);
-            task.Clear(); wait = 0f; handing = null; doing = ""; atDesk = visit = false; handsOn = false; attending = null;
+            FreeTill();
+            task.Clear(); wait = 0f; handing = null; doing = ""; atDesk = visit = resting = false; handsOn = false; attending = null;
             LetGo();
             // An empty carton on the way to the bin does not come back to the door
             if (load is StockBoxMobility carton && carton.Object != null && carton.Object.IsValid && !carton.IsCarried && carton.TryGetComponent(out StockBox box) && box.IsDocumentReady && !box.IsComponentParcel && !box.IsPackage && box.Count <= 0)
@@ -95,8 +100,49 @@ namespace Tikiz.BranchManager
             steps = new string[0]; stepAt = 0;
             counter = toOffice = false; untouched = true;
             if (what.Length > 0) L.LogInfo("Does: " + what); else L.LogInfo("Walks to the office");
-            task.Push(t); wait = 0f; taskEnd = Time.time + 180f; atDesk = false;
+            task.Push(t); wait = 0f; taskEnd = Time.time + 180f; atDesk = resting = false;
             if (doing != what) { doing = what; version++; }
+        }
+
+        // With nothing to do she waits next to the service desk, ready for the next customer, and leaves the computer free
+        private bool resting;
+
+        private bool RestSpot(out Vector3 at, out Vector3 look)
+        {
+            at = look = Vector3.zero;
+            CheckoutStation desk = Shop.RepairDesk;
+            if (desk == null || desk.Definition == null || !desk.Definition.cashierAnchor.IsPlaced || body == null) return false;
+            Vector3 mid = desk.transform.TransformPoint(desk.Definition.colliderCenter);
+            Vector3 till = desk.transform.TransformPoint(desk.Definition.cashierAnchor.localPosition);
+            Vector3 out1 = mid - till; out1.y = 0f;
+            if (out1.sqrMagnitude < 0.01f) out1 = desk.transform.forward;
+            out1.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, out1);
+            // Beside the till, so the player can still stand at it, or a little behind it
+            foreach (float back in new[] { 0f, 0.6f, 1.1f })
+                foreach (float d in new[] { 1.3f, -1.3f, 1.8f, -1.8f, 0.9f, -0.9f })
+                {
+                    Vector3 p = till + side * d - out1 * back;
+                    p.y = body.transform.position.y;
+                    if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 0.5f, -1) || (hit.position - till).sqrMagnitude < 0.5f || !Route(hit.position, out _)) continue;
+                    at = hit.position; look = hit.position + out1 * 3f;
+                    return true;
+                }
+            return false;
+        }
+
+        private IEnumerator ToRest()
+        {
+            Steps(T("geht zum Tresen", "walks to the desk"), T("wartet auf Arbeit", "waits for work"));
+            arrived = false;
+            if (RestSpot(out Vector3 at, out Vector3 look)) yield return Walk(at, look);
+            else L.LogInfo("No free spot beside the till, waits near the desk");
+            // Anywhere at the desk is still better than at the computer
+            CheckoutStation desk = Shop.RepairDesk;
+            if (!arrived && desk != null && desk.Definition != null) yield return WalkTo(desk.transform.TransformPoint(desk.Definition.colliderCenter), desk.transform);
+            if (!arrived) L.LogInfo("The desk cannot be reached, waits where she is");
+            stepAt = 1;
+            resting = true;
         }
 
         private void Step()
@@ -126,7 +172,8 @@ namespace Tikiz.BranchManager
 
         private bool Interrupted()
         {
-            if (untouched || counter || handsOn || attending != null || Time.time < askNext || !(load == null || load is StockBoxMobility)) return false;
+            // A trolley tour is finished first, the trolley must never stand in the way
+            if (pushing != null || untouched || counter || handsOn || attending != null || Time.time < askNext || !(load == null || load is StockBoxMobility)) return false;
             askNext = Time.time + 0.5f;
             bool desk = Called();
             if (!desk && (toOffice || load != null || pushing != null || !Pressing())) return false;
@@ -270,6 +317,9 @@ namespace Tikiz.BranchManager
             CheckoutRegister till = desk != null ? desk.GetComponent<CheckoutRegister>() : null;
             s.CopyRepairs(jobsNow);
             bool player = till != null && till.HasPlayerAttendant();
+            // A sale she once began and that nobody may finish: with handing over switched off she will not come back for it
+            if (till != null && serving == null && !handOver.Value && till.IsReady && till.Phase != CheckoutPhase.Idle && (bool)till.StaffServing) { serving = till; FreeTill(); }
+            if (TrolleyAway(out BoxTrolley away, out WorkshopRack awayRack)) { Begin(Haul(away, awayRack), T("bringt den Wagen zurück", "brings the trolley back")); return true; }
             if (AtTheDesk(s, desk, till, player, true)) return true;
             // The computer: at once for new jobs and missing parts, otherwise every one and a half minutes
             if (Time.time >= urgentNext && Urgent(out string why))
@@ -317,7 +367,7 @@ namespace Tikiz.BranchManager
                 if (makeRoom.Value)
                     foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                     {
-                        bool needed = customer || own != null || open <= keep;
+                        bool needed = customer || own != null || open <= keep || shelveDone.Value == "now";
                         if (!Mine(pc) || !pc.IsBenched || Later(Key(pc)) || Bench(pc.Assembly, false) != "done" || !Store(pc, "done", !needed, out ShelfUnit shelf, out int slot)) continue;
                         Begin(Away(pc, shelf, slot, "done"), T("stellt einen fertigen PC ins Regal", "puts a finished PC on the shelf"));
                         return true;
@@ -497,7 +547,7 @@ namespace Tikiz.BranchManager
                 foreach (ShelfUnit u in ShelfUnit.All())
                 {
                     if (u == null || !u.IsDocumentReady || u.Definition == null || !u.Definition.customPcDisplay || !u.Definition.pcStorage) continue;
-                    if ((RackUse.All.TryGetValue(u.InstanceId, out int use) ? use : RackUse.Any) != want) continue;
+                    if (!RackUse.Fits(RackUse.Of(u.InstanceId), want)) continue;
                     for (int i = 0; i < 32; i++)
                         if (u.Definition.TryGetSlot(i, out _) && PcMobility.OnDisplay(u.InstanceId, i) == null) { shelf = u; slot = i; return true; }
                 }
@@ -514,10 +564,13 @@ namespace Tikiz.BranchManager
         }
 
         // ---------------------------------------------------------------- Service desk
+        private bool deskTold;
+
         private IEnumerator ToDesk(CheckoutStation desk)
         {
             Vector3 mid = desk.transform.TransformPoint(desk.Definition.colliderCenter);
             Vector3 stand = desk.transform.TransformPoint(desk.Definition.cashierAnchor.localPosition);
+            if (!deskTold) { deskTold = true; L.LogInfo("Service desk: place behind the till " + stand.ToString("F2") + ", middle " + mid.ToString("F2")); }
             arrived = false;
             if (desk.Definition.cashierAnchor.IsPlaced && NavMesh.SamplePosition(stand, out NavMeshHit hit, 0.8f, -1)) yield return Walk(hit.position, mid);
             if (!arrived) yield return WalkTo(mid, desk.transform);
@@ -630,6 +683,7 @@ namespace Tikiz.BranchManager
             stepAt = 2;
             yield return Pay(till);
             since8.Remove(-1); since8.Remove(-50000 - j.Id);
+            if (till != null && till.IsReady && till.Phase != CheckoutPhase.Idle) { L.LogInfo("Handed over, but the payment is still open, job " + j.Id); yield break; }
             Did(T("PC herausgegeben an ", "Handed over the PC of ") + RepairRules.CustomerName(j.AppearanceSeed) + (j.QuotedCents > 0 ? ", " + Money(j.QuotedCents) : ""));
         }
 
@@ -645,13 +699,35 @@ namespace Tikiz.BranchManager
         private IEnumerator Pay(CheckoutRegister till)
         {
             float end = Time.time + 60f;
+            // The time limit of the walk before it must not cut the sale short
+            taskEnd = Math.Max(taskEnd, end + 10f);
+            if (till != null && till.IsReady && till.Phase != CheckoutPhase.Idle) L.LogInfo("Takes the money (" + till.Phase + ")" + (till.HasPlayerAttendant() ? ", a player stands at the till" : ""));
             while (till != null && till.IsReady && till.Phase != CheckoutPhase.Idle && Time.time < end)
             {
                 // A player who only stands there does not matter, one who works the till does
-                if (till.Cashier != Fusion.PlayerRef.None) yield break;
-                if (!(bool)till.StaffServing) { Staff.Invoke(till, new object[] { (Fusion.NetworkBool)true }); yield return 0.8f; }
+                if (till.Cashier != Fusion.PlayerRef.None) break;
+                if (!(bool)till.StaffServing) { Staff.Invoke(till, new object[] { (Fusion.NetworkBool)true }); serving = till; yield return 0.8f; }
+                serving = till;
                 if (!till.MasterStaffStep()) yield return 0.5f; else yield return 1.1f;
             }
+            // Not finished: the till goes back to the player, and she does not take it again right away
+            if (FreeTill()) NotNow(-1, 45f);
+        }
+
+        // Ends her part of a sale that is not done, so a player can work the till. A finished sale has reset the till by itself.
+        private bool FreeTill()
+        {
+            CheckoutRegister till = serving;
+            serving = null;
+            try
+            {
+                if (till == null || !till.IsReady || !till.HasStateAuthority || till.Phase == CheckoutPhase.Idle || !(bool)till.StaffServing) return false;
+                Staff.Invoke(till, new object[] { (Fusion.NetworkBool)false });
+                if (TillVersion != null) TillVersion.Invoke(till, new object[] { till.Version + 1 });
+                L.LogInfo("Left the till before the sale was done (" + till.Phase + "), it is free for the player");
+                return true;
+            }
+            catch (Exception e) { L.LogWarning("Till: " + e.Message); return false; }
         }
 
         // ---------------------------------------------------------------- Parcels

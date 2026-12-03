@@ -18,7 +18,7 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.3.0.4")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.3.0.5")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f;
@@ -113,7 +113,7 @@ namespace Tikiz.RackSigns
                 foreach (string line in File.ReadAllLines(UseFile(slot)))
                 {
                     string[] f = line.Split(' ');
-                    if (f.Length == 2 && int.TryParse(f[0], out int shelf) && int.TryParse(f[1], out int use)) RackUse.All[shelf] = use;
+                    if (f.Length == 2 && int.TryParse(f[0], out int shelf) && RackUse.Parse(f[1], out int use) && use != 0) RackUse.All[shelf] = use;
                 }
             if (slot < 0 || !File.Exists(SlotFile(slot))) return;
             foreach (string line in File.ReadAllLines(SlotFile(slot)))
@@ -129,7 +129,7 @@ namespace Tikiz.RackSigns
             foreach (KeyValuePair<int, string> s in signs) b.AppendLine(s.Key + " " + s.Value);
             File.WriteAllText(SlotFile(slot), b.ToString(), new UTF8Encoding(true));
             b.Clear();
-            foreach (KeyValuePair<int, int> s in RackUse.All) b.AppendLine(s.Key + " " + s.Value);
+            foreach (KeyValuePair<int, int> s in RackUse.All) b.AppendLine(s.Key + " m" + s.Value);
             if (b.Length > 0 || File.Exists(UseFile(slot))) File.WriteAllText(UseFile(slot), b.ToString());
         }
 
@@ -148,7 +148,7 @@ namespace Tikiz.RackSigns
             {
                 if (!Wanted(u) || !signs.TryGetValue(u.InstanceId, out string text)) continue;
                 int id = u.InstanceId;
-                string use = RackUse.All.TryGetValue(id, out int k) && k != RackUse.Any ? RackUse.Name(k) : "";
+                string use = RackUse.Names(RackUse.Of(id));
                 seen.Add(id);
                 boards.TryGetValue(id, out GameObject g);
                 if (g == null || drawn[id] != text + use || g.transform.parent != u.transform) { if (g != null) Destroy(g); boards[id] = g = Board(u, text, use); drawn[id] = text + use; }

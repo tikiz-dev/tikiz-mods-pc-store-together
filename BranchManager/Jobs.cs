@@ -10,7 +10,7 @@ namespace Tikiz.BranchManager
     // Repair jobs from the mail. What the game itself would refuse (capacity, skills, licences) is never tried.
     public sealed partial class Plugin
     {
-        private ConfigEntry<bool> takeJobs, takeVirus, takeUpgrade, takeFault, takePaste, takeClean, takeList;
+        private ConfigEntry<bool> takeJobs, takeVirus, takeUpgrade, takeFault, takePaste, takeClean, takeList, deleteDone;
         private ConfigEntry<string> maxJobs, custom;
         private readonly List<RepairJob> all = new List<RepairJob>();
         private readonly Dictionary<int, float> refused = new Dictionary<int, float>();
@@ -25,6 +25,7 @@ namespace Tikiz.BranchManager
             takePaste = Config.Entry("Jobs", "Paste", true, "Wärmeleitpaste erneuern", "Renew thermal paste", group: "3|Aufträge annehmen|Accepting jobs", needs: "Accept");
             takeClean = Config.Entry("Jobs", "Clean", true, "Reinigen", "Cleaning", group: "3|Aufträge annehmen|Accepting jobs", needs: "Accept");
             takeList = Config.Entry("Jobs", "List", true, "PC nach Liste bauen", "Build from list", group: "3|Aufträge annehmen|Accepting jobs", help: "Neuer PC, der Kunde gibt jedes Teil vor.|A new PC, the customer names every part.", needs: "Accept");
+            deleteDone = Config.Entry("Jobs", "DeleteDone", true, "Erledigte E-Mails löschen", "Delete finished mail", group: "3|Aufträge annehmen|Accepting jobs", help: "Löscht die E-Mails von abgeschlossenen, abgelehnten und erstatteten Aufträgen, so bleibt der Posteingang übersichtlich.|Deletes the mail of closed, declined and refunded jobs, so the inbox stays tidy.");
             custom = Choice("Jobs", "CustomPc", "build", "Wunsch-PC", "Custom PC", List("build", "self", "no"), group: "3|Aufträge annehmen|Accepting jobs", help: "Der Kunde nennt nur ein Ziel und ein Budget, zum Beispiel ein Spiel.|The customer only names a goal and a budget, a game for example.", needs: "Accept", names: "build=Annehmen und bauen/Accept and build;self=Annehmen, du baust/Accept, you build;no=Nicht annehmen/Do not accept");
         }
 
@@ -54,8 +55,8 @@ namespace Tikiz.BranchManager
             foreach (PcStore.World.ShelfUnit u in PcStore.World.ShelfUnit.All())
             {
                 if (u == null || !u.IsDocumentReady || u.Definition == null || !u.Definition.customPcDisplay || !u.Definition.pcStorage) continue;
-                int use = RackUse.All.TryGetValue(u.InstanceId, out int k) ? k : RackUse.Any;
-                if (use == RackUse.Mine || use == RackUse.Bought || use == RackUse.Rebuilt) continue;
+                int use = RackUse.Of(u.InstanceId);
+                if (RackUse.Has(use, RackUse.Mine) || (use != 0 && !RackUse.Has(use, RackUse.NewJobs) && !RackUse.Has(use, RackUse.DoneJobs) && !RackUse.Has(use, RackUse.Parts))) continue;
                 for (int i = 0; i < 32; i++) if (u.Definition.TryGetSlot(i, out _) && PcStore.Bench.PcMobility.OnDisplay(u.InstanceId, i) == null) free++;
             }
             // A PC can also stand on a bench that nobody uses
@@ -102,20 +103,32 @@ namespace Tikiz.BranchManager
         }
 
         // Mail she has dealt with counts as read. Offers that are still open stay unread, they are waiting for somebody.
+        // Mail of jobs that are over is deleted, if wanted.
         private bool ReadMail()
         {
             ShopProgress s = Shop;
             s.CopyRepairs(all);
-            int n = 0;
+            int n = 0, gone = 0;
             foreach (RepairJob j in all)
             {
+                if (Deletable(j) && s.ValidateRepairAction(j.Id, 5, s.Runner.LocalPlayer, out _)) { s.RequestRepairAction(j.Id, 5); gone++; continue; }
                 if (!j.MailUnread || j.Status == RepairStatus.Offered) continue;
                 if (!s.ValidateRepairAction(j.Id, 3, s.Runner.LocalPlayer, out _)) continue;
                 s.RequestRepairAction(j.Id, 3);
                 n++;
             }
             if (n > 0) L.LogInfo(T("E-Mails gelesen: ", "Mail read: ") + n);
-            return n > 0;
+            if (gone > 0) L.LogInfo(T("Erledigte E-Mails gelöscht: ", "Finished mail deleted: ") + gone);
+            return n + gone > 0;
+        }
+
+        private bool Deletable(RepairJob j) { return deleteDone.Value && j.Terminal && !j.MailDeletedFlag; }
+
+        private int ToDelete()
+        {
+            int n = 0;
+            foreach (RepairJob j in seen) if (Deletable(j)) n++;
+            return n;
         }
 
         private bool DoJob()

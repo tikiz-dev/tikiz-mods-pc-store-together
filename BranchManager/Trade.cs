@@ -27,19 +27,35 @@ namespace Tikiz.BranchManager
             walkIns = Config.Entry("Trade", "WalkIns", true, "PCs von Verkäufern im Laden", "PCs from sellers in the shop", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft Leuten PCs ab, die damit zum Technikservice kommen.|Buys PCs from people who bring them to the service desk.");
             minProfit = Choice("Trade", "MinProfit", "$100", "Mindestgewinn je PC", "Least profit per PC", List("$0", "$50", "$100", "$150", "$200", "$300", "$500", "$750", "$1000"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Darunter wird nicht gekauft. Nach Abzug von Kaufpreis und Reparatur.|Nothing is bought below this, after price and repair.");
             careful = Config.Entry("Trade", "Careful", true, "Unbekannte Fehler", "Unknown faults", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Ist der Fehler unbekannt, zählt der teuerste mögliche oder der durchschnittliche.|If the fault is unknown, the most expensive one counts, or the average.", names: "True=Vorsichtig rechnen/Calculate carefully;False=Mutig rechnen/Calculate boldly");
-            maxOpen = Choice("Trade", "MostOpen", "12", "Angekaufte PCs höchstens", "Bought PCs at most", List("1", "2", "3", "4", "5", "6", "8", "10", "12"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft nicht weiter, solange so viele angekaufte PCs herumstehen.|Stops buying while this many bought PCs are around.");
+            maxOpen = Choice("Trade", "MostOpen", "12", "Angekaufte PCs auf Vorrat", "Bought PCs in reserve", List("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "35", "40", "45", "50", "∞"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft nicht weiter, solange so viele angekaufte PCs noch nicht im Verkauf stehen, umgebaut oder nicht. PCs im Verkaufsregal zählen nicht mit.|Stops buying while this many bought PCs are not on sale yet, rebuilt or not. PCs on a sales display do not count.", names: "∞=Unbegrenzt/No limit");
             buyParts = Config.Entry("Trade", "BuyParts", false, "Einzelne Teile ankaufen", "Buy single parts", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft auch einzelne Bauteile aus den Anzeigen.|Also buys single parts from the listings.");
             minPart = Choice("Trade", "MinPartProfit", "$10", "Mindestgewinn je Teil", "Least profit per part", List("$0", "$5", "$10", "$25", "$50", "$100"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", needs: "BuyParts");
             haggle = Choice("Trade", "Haggle", "10 %", "Handeln", "Haggling", List("0 %", "10 %", "20 %", "30 %"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "So viel weniger wird zuerst geboten.|The first offer is this much lower.", names: "0 %=Nicht handeln/No haggling;*=# weniger bieten/Offer # less");
         }
+
+        // Bought PCs that still take work: those on a sales display only wait for customers and do not count
+        private float backlogNext;
+        private int backlog;
+
+        private int Backlog(MachineSpawner book)
+        {
+            if (Time.unscaledTime < backlogNext) return backlog;
+            backlogNext = Time.unscaledTime + 1f;
+            int onSale = 0;
+            foreach (PcStore.Bench.PcMobility pc in PcStore.SceneSet<PcStore.Bench.PcMobility>.Active)
+                if (pc != null && pc.Assembly != null && pc.Assembly.IsDocumentReady && pc.Assembly.TradeInId != 0 && OnSale(pc)) onSale++;
+            return backlog = Math.Max(0, book.OpenTradeIns - onSale);
+        }
+
+        private bool TooMany(MachineSpawner book) { return book != null && maxOpen.Value != "∞" && Backlog(book) >= Number(maxOpen.Value); }
 
         // Why no more PCs are bought, empty while there is room
         private string TradeFull()
         {
             MachineSpawner book = buyPcs.Value ? SceneLookup.First<MachineSpawner>() : null;
             int most = Number(maxOpen.Value);
-            if (book == null || book.OpenTradeIns < most) return "";
-            return T(" Kein Ankauf, es sind schon ", " No purchases, there are already ") + book.OpenTradeIns + T(" von höchstens ", " of at most ") + most + T(" angekauften PCs offen.", " bought PCs open.");
+            if (book == null || !TooMany(book)) return "";
+            return T(" Kein Ankauf, es warten schon ", " No purchases, already ") + Backlog(book) + T(" von höchstens ", " of at most ") + most + T(" angekauften PCs auf den Umbau.", " bought PCs wait to be rebuilt.");
         }
 
         private bool DoTrade()
@@ -54,7 +70,7 @@ namespace Tikiz.BranchManager
             {
                 bool pc = o.Kind != TradeKind.Part;
                 if (o.Source != TradeSource.Listing || o.Phase == TradeStage.Agreed || (pc ? !buyPcs.Value : !buyParts.Value)) continue;
-                if (pc && book.OpenTradeIns >= Number(maxOpen.Value)) continue;
+                if (pc && TooMany(book)) continue;
                 if (Deal(book, o, free) == "done") return true;
             }
             return false;
@@ -167,7 +183,7 @@ namespace Tikiz.BranchManager
             {
                 if (book == null || Seller(offer) == null || !book.TryTradeOffer(offer.Id, out offer) || offer.Phase == TradeStage.Agreed) yield break;
                 string r = "no";
-                if (book.OpenTradeIns < Number(maxOpen.Value))
+                if (!TooMany(book))
                 {
                     Customer seller = Seller(offer);
                     PcMobility pc = seller != null ? seller.CarriedRepairPc : null;
@@ -180,7 +196,7 @@ namespace Tikiz.BranchManager
                 if (r == "no")
                 {
                     NotNow(-100 - offer.Id, 60f);
-                    string why = book.OpenTradeIns >= Number(maxOpen.Value) ? book.OpenTradeIns + T(" angekaufte PCs sind noch offen.", " bought PCs are still open.") : T("Das Geld reicht nicht, der Puffer bleibt.", "Not enough money, the buffer stays.");
+                    string why = TooMany(book) ? Backlog(book) + T(" angekaufte PCs warten noch auf den Umbau.", " bought PCs still wait to be rebuilt.") : T("Das Geld reicht nicht, der Puffer bleibt.", "Not enough money, the buffer stays.");
                     if (told.Add(offer.Id)) Did(T("Verkäufer wartet, kein Ankauf: ", "A seller waits, no purchase: ") + why);
                     yield break;
                 }

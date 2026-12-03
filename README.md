@@ -17,7 +17,7 @@ Ten small, separate BepInEx mods for [PC Store Together](https://store.steampowe
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 
-Version numbers start with the game version they were made for: `1.3.0.4` was made for game version 1.3.0 (Steam build 27037810).
+Version numbers start with the game version they were made for: `1.3.0.5` was made for game version 1.3.0 (Steam build 27037810).
 
 ## Tikiz Bench Autopilot
 - Adds a tile **[3]** to the bar at the bottom of the workbench. One press starts it, another press stops it, the next one continues.
@@ -37,11 +37,12 @@ Version numbers start with the game version they were made for: `1.3.0.4` was ma
 
 ## Tikiz Branch Manager
 - A new employee on the Employees page: $5000 once, then $100 per day with work done. Needs no other mod.
-- Walks around in the shop: takes in customer PCs, carries them to the workbench, repairs them step by step, hands them over and takes the money. Customers at the desk and new jobs come first, and while a stress test runs the manager does something else.
+- Walks around in the shop: takes in customer PCs, carries them to the workbench, repairs them step by step, hands them over and takes the money. Customers at the desk and new jobs come first, and while a stress test runs the manager does something else. With nothing to do the manager waits beside the service desk.
+- Finished customer PCs go from the bench to a storage shelf when the bench is needed, or at once if you prefer.
 - Fetches delivered parcels, several parts at once in a crate or whole loads with the game's box trolley, and brings the empty cartons to the bin.
 - Builds PCs from a list and custom PCs from the empty case on. A custom PC you have started with your own parts is left alone.
 - Rebuilds bought PCs to your build plan and puts them on a sales display with a price: the price the game recommends, plus or minus a markup you choose. Parts are ordered for all waiting PCs in one order and set aside for each PC. If every display is taken, finished PCs wait on a storage shelf until a place is free.
-- Accepts repair jobs (every kind can be switched on or off), buys PCs from the Tradeyard with a least profit you set and haggles first, orders the parts your jobs still need, reorders stock, marks the mail that is dealt with as read, and sells broken and used parts that lie in the workshop storage.
+- Accepts repair jobs (every kind can be switched on or off), buys PCs from the Tradeyard with a least profit you set and haggles first (up to a number of bought PCs in reserve that you choose), orders the parts your jobs still need, reorders stock, marks the mail that is dealt with as read and deletes the mail of finished jobs, and sells broken and used parts that lie in the workshop storage.
 - A panel at the edge of the screen can show what is being done right now, what comes next and what has to wait. The shop computer shows the matching app while the manager works there.
 - **V** lets you see through the manager's eyes. The mouse looks around, V or Esc takes you back.
 - Always leaves a cash buffer, plus rent, wages and loan of the week if you want. Nothing is added to your save.
@@ -64,7 +65,7 @@ Version numbers start with the game version they were made for: `1.3.0.4` was ma
 
 ## Tikiz Rack Signs
 - Look at a PC storage shelf and press **O**: type a text, choose one of twelve colours.
-- The same window tells the branch manager what the shelf is for: bought, rebuilt, new jobs, finished jobs, waits for parts, only for me.
+- The same window tells the branch manager what the shelf is for: bought, rebuilt, new jobs, finished jobs, waits for parts, only for me. Several purposes can be ticked for one shelf.
 
 ## Settings
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.

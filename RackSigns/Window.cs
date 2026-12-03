@@ -150,11 +150,11 @@ namespace Tikiz.RackSigns
                 b.onClick.AddListener(new UnityAction(delegate { color = hex; Paint(); Focus(); }));
             }
             useFaces.Clear(); useTexts.Clear();
-            use = RackUse.All.TryGetValue(u.InstanceId, out int known) ? known : RackUse.Any;
+            use = RackUse.Of(u.InstanceId);
             bottom = 412f;
             if (u.Definition.pcStorage)
             {
-                Label(panel, T("Was die Filialleitung hier abstellt", "What the branch manager puts here"), 18, true, 32f, 404f, 696f, 28f);
+                Label(panel, T("Was die Filialleitung hier abstellt (mehrere möglich)", "What the branch manager puts here (several possible)"), 18, true, 32f, 404f, 696f, 28f);
                 for (int i = 0; i < 7; i++)
                 {
                     int to = i;
@@ -181,11 +181,16 @@ namespace Tikiz.RackSigns
         private static float bottom = 412f;
 
         // An empty sign, or one that only names the old purpose, takes the name of the new one
+        // Several purposes can be ticked. "Anything" clears them, "only for me" stands alone.
         private void Choose(int to)
         {
+            int next;
+            if (to == RackUse.Any) next = 0;
+            else if (to == RackUse.Mine) next = RackUse.Has(use, to) ? 0 : RackUse.Bit(to);
+            else next = (use & ~RackUse.Bit(RackUse.Mine)) ^ RackUse.Bit(to);
             string now = input.text.Trim();
-            if (now.Length == 0 || now == RackUse.Name(use)) input.text = to == RackUse.Any ? "" : RackUse.Name(to);
-            use = to;
+            if (now.Length == 0 || now == Game.Cut(RackUse.Names(use), 40)) input.text = Game.Cut(RackUse.Names(next), 40);
+            use = next;
             Paint();
         }
 
@@ -215,8 +220,9 @@ namespace Tikiz.RackSigns
         {
             for (int i = 0; i < useFaces.Count; i++)
             {
-                useFaces[i].color = i == use ? Color.white : new Color(1f, 1f, 1f, 0.12f);
-                useTexts[i].color = i == use ? new Color(0.1f, 0.12f, 0.14f) : Color.white;
+                bool on = i == RackUse.Any ? use == 0 : RackUse.Has(use, i);
+                useFaces[i].color = on ? Color.white : new Color(1f, 1f, 1f, 0.12f);
+                useTexts[i].color = on ? new Color(0.1f, 0.12f, 0.14f) : Color.white;
             }
         }
 
@@ -233,13 +239,13 @@ namespace Tikiz.RackSigns
         private void Keep(string text)
         {
             text = text.Replace("\n", " ").Replace("\r", " ").Trim();
-            if (text.Length == 0 && use != RackUse.Any) text = RackUse.Name(use);
+            if (text.Length == 0 && use != 0) text = Game.Cut(RackUse.Names(use), 40);
             try
             {
                 if (target != null)
                 {
                     if (text.Length == 0) signs.Remove(target.InstanceId); else signs[target.InstanceId] = text + " | " + color;
-                    if (use == RackUse.Any) RackUse.All.Remove(target.InstanceId); else RackUse.All[target.InstanceId] = use;
+                    if (use == 0) RackUse.All.Remove(target.InstanceId); else RackUse.All[target.InstanceId] = use;
                     Save();
                     Draw();
                 }

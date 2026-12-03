@@ -49,6 +49,16 @@ namespace Tikiz.BranchManager
             return n;
         }
 
+        private int junkShown;
+        private float junkShownAt = -100f;
+
+        private int JunkShown()
+        {
+            if (Time.unscaledTime - junkShownAt < 4f) return junkShown;
+            junkShownAt = Time.unscaledTime;
+            return junkShown = Junk(null);
+        }
+
         private bool JunkDue { get { return (junkBroken.Value || junkUsed.Value) && !junkRuns && Time.time >= junkNext; } }
 
         private bool DoJunk()
@@ -74,7 +84,7 @@ namespace Tikiz.BranchManager
         private void Trace()
         {
             if (Time.unscaledTime < traceNext || !Ready) return;
-            traceNext = Time.unscaledTime + 1f;
+            traceNext = Time.unscaledTime + 3f;
             ShopProgress s = Shop;
             int n = 0;
             string names = "";

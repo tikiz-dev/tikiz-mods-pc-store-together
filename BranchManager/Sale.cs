@@ -25,8 +25,64 @@ namespace Tikiz.BranchManager
         {
             const string g = "8|PCs verkaufen|Selling PCs";
             sellPcs = Config.Entry("Sale", "SellPcs", true, "Fertige PCs verkaufen", "Sell finished PCs", group: g, help: "Stellt fertig umgebaute PCs in ein Verkaufsregal für PCs und gibt ihnen einen Preis.|Puts finished rebuilt PCs on a sales display and gives them a price.");
-            markup = Choice("Sale", "Markup", "0", "Preis", "Price", List("-10", "-5", "0", "5", "10", "20"), group: g, help: "Auf den Preis, den das Spiel empfiehlt. Von dir gesetzte Preise bleiben.|On top of the price the game recommends. Prices you have set stay.", needs: "SellPcs", names: "0=Empfohlener Preis/Recommended price;-10=Empfehlung -10 %/Recommended -10 %;-5=Empfehlung -5 %/Recommended -5 %;*=Empfehlung +# %/Recommended +# %");
+            markup = Choice("Sale", "Markup", "0", "Preis", "Price", List("-10", "-5", "0", "5", "10", "20"), group: g, help: "Auf den Preis, den das Spiel empfiehlt. Ändert sich der Wert, passt die Filialleitung ihre eigenen Preise an. Von dir gesetzte Preise bleiben.|On top of the price the game recommends. When it changes, the branch manager adjusts her own prices. Prices you have set stay.", needs: "SellPcs", names: "0=Empfohlener Preis/Recommended price;-10=Empfehlung -10 %/Recommended -10 %;-5=Empfehlung -5 %/Recommended -5 %;*=Empfehlung +# %/Recommended +# %");
         }
+
+        // Prices she has set herself, per PC and save slot. Only those are changed when the markup changes, a price of the player stays.
+        private readonly Dictionary<int, int> ownPrices = new Dictionary<int, int>();
+        private string pricesOf;
+
+        private string PriceFile { get { return System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "tikiz.branchmanager.prices.slot" + Career.ActiveSlot + ".txt"); } }
+
+        private void LoadPrices()
+        {
+            string f = PriceFile;
+            if (pricesOf == f) return;
+            pricesOf = f;
+            ownPrices.Clear();
+            try
+            {
+                if (!System.IO.File.Exists(f)) return;
+                foreach (string line in System.IO.File.ReadAllLines(f))
+                {
+                    string[] x = line.Split(' ');
+                    if (x.Length == 2 && int.TryParse(x[0], out int id) && int.TryParse(x[1], out int cents)) ownPrices[id] = cents;
+                }
+            }
+            catch (System.Exception e) { L.LogWarning("Prices: " + e.Message); }
+        }
+
+        private void Priced(PcMobility pc, int cents)
+        {
+            LoadPrices();
+            ownPrices[pc.Assembly.MachineId] = cents;
+            // PCs that are gone are forgotten
+            var here = new HashSet<int>();
+            foreach (PcMobility m in SceneSet<PcMobility>.Active) if (m != null && m.Assembly != null) here.Add(m.Assembly.MachineId);
+            foreach (int id in new List<int>(ownPrices.Keys)) if (!here.Contains(id)) ownPrices.Remove(id);
+            var b = new System.Text.StringBuilder();
+            foreach (KeyValuePair<int, int> q in ownPrices) b.Append(q.Key).Append(' ').Append(q.Value).Append('\n');
+            try { System.IO.File.WriteAllText(PriceFile, b.ToString()); } catch (System.Exception e) { L.LogWarning("Prices: " + e.Message); }
+        }
+
+        // Set by her: remembered, or exactly what one of the markups gives (prices from before she remembered them)
+        private bool OwnPrice(PcMobility pc)
+        {
+            int now = pc.DisplayPriceCents;
+            if (now <= 0) return false;
+            LoadPrices();
+            if (ownPrices.TryGetValue(pc.Assembly.MachineId, out int set)) return set == now;
+            long rec = pc.Assembly.RecommendedPriceCents;
+            foreach (string o in new[] { "-10", "-5", "0", "5", "10", "20" })
+            {
+                int m = o.StartsWith("-") ? -Number(o.Substring(1)) : Number(o);
+                if (now == (int)System.Math.Max(100L, System.Math.Min(100000000L, rec * (100 + m) / 100L))) return true;
+            }
+            return false;
+        }
+
+        // A price that needs to be set or changed
+        private bool NeedsPrice(PcMobility pc) { return pc.DisplayPriceCents <= 0 || (OwnPrice(pc) && pc.DisplayPriceCents != SalePrice(pc)); }
 
         private int SalePrice(PcMobility pc)
         {
@@ -40,10 +96,10 @@ namespace Tikiz.BranchManager
             if (pc == null || pc.Assembly == null || !pc.Assembly.IsDocumentReady || !Free1(pc) || pc.IsAtShopDesk || pc.Assembly.IsTheShopPc || pc.Assembly.RepairJobId != 0 || Current() == pc.Assembly) return false;
             if (!pc.Assembly.ReadyForSale || (engine != null && engine.Works(pc.Assembly))) return false;
             ShelfUnit on = pc.IsOnDisplay ? ShelfUnit.Find(pc.DisplayShelfId) : null;
-            int use = on != null && RackUse.All.TryGetValue(on.InstanceId, out int k) ? k : RackUse.Any;
-            if (use == RackUse.Mine) return false;
+            int use = on != null ? RackUse.Of(on.InstanceId) : 0;
+            if (RackUse.Has(use, RackUse.Mine)) return false;
             // A PC the player has built himself only from a shelf that is meant for it
-            if (pc.Assembly.TradeInId == 0) return use == RackUse.Rebuilt;
+            if (pc.Assembly.TradeInId == 0) return RackUse.Has(use, RackUse.Rebuilt);
             return !ownPcs.Value || Bench(pc.Assembly, false) == "done" || Bench(pc.Assembly, false) == "no";
         }
 
@@ -76,8 +132,8 @@ namespace Tikiz.BranchManager
                 if (pc == null || pc.IsBenched != benched || Later(Key(pc)) || !ForSale(pc)) continue;
                 if (OnSale(pc))
                 {
-                    if (pc.DisplayPriceCents > 0) continue;
-                    Begin(Label(pc), T("preist einen PC aus", "puts a price on a PC"));
+                    if (!NeedsPrice(pc)) continue;
+                    Begin(Label(pc), pc.DisplayPriceCents > 0 ? T("ändert einen Preis", "changes a price") : T("preist einen PC aus", "puts a price on a PC"));
                     return true;
                 }
                 if (!SaleSlot(out ShelfUnit shelf, out int slot)) continue;
@@ -102,6 +158,7 @@ namespace Tikiz.BranchManager
             string t = Title(pc);
             int price = SalePrice(pc);
             pc.MasterRestoreDisplay(shelf.InstanceId, slot, price);
+            Priced(pc, pc.DisplayPriceCents);
             PutDown();
             NotNow(Key(pc), 5f);
             Did(T("Zum Verkauf: ", "For sale: ") + t + T(" für ", " for ") + Money(pc.DisplayPriceCents));
@@ -112,13 +169,15 @@ namespace Tikiz.BranchManager
             NotNow(Key(pc), 60f);
             Steps(T("geht zum PC", "walks to the PC"), T("preist ihn aus", "puts a price on it"));
             yield return WalkTo(pc.transform.position, Holder(pc));
-            if (!arrived || !ForSale(pc) || !OnSale(pc) || pc.DisplayPriceCents > 0) yield break;
+            if (!arrived || !ForSale(pc) || !OnSale(pc) || !NeedsPrice(pc)) yield break;
             stepAt = 1;
             yield return 0.8f;
+            int before = pc.DisplayPriceCents;
             int price = SalePrice(pc);
             SetPrice.Invoke(pc, new object[] { price });
+            Priced(pc, price);
             NotNow(Key(pc), 5f);
-            Did(T("Ausgepreist: ", "Priced: ") + Title(pc) + T(" für ", " for ") + Money(price));
+            Did((before > 0 ? T("Preis geändert: ", "Price changed: ") + Title(pc) + T(" von ", " from ") + Money(before) + T(" auf ", " to ") : T("Ausgepreist: ", "Priced: ") + Title(pc) + T(" für ", " for ")) + Money(price));
         }
     }
 }
