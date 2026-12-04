@@ -1,5 +1,6 @@
 # Uploads the ZIPs of a release to Nexus Mods as new file versions. Needs the repository secret NEXUSMODS_API_KEY.
 # A release holds only the mods that have changed: a mod without a ZIP in the release is skipped.
+# id = global Nexus mod id (game 11162 shifted by 32 bits plus the mod number), the v3 API wants that, not the page number.
 # Changelog per mod: release asset changelog-<Mod>.txt, otherwise changelog.txt for all, otherwise none. One change per line.
 name: Nexus Mods
 on:
@@ -20,19 +21,19 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - { mod: BenchAutopilot, name: Tikiz Bench Autopilot, file: 8497995, id: 18 }
-          - { mod: StockManager, name: Tikiz Stock Manager, file: 8498016, id: 19 }
-          - { mod: BranchManager, name: Tikiz Branch Manager, file: 8498031, id: 20 }
-          - { mod: Crate, name: Tikiz Crate, file: 8498040, id: 21 }
-          - { mod: AutoDay, name: Tikiz Auto Day, file: 8498046, id: 22 }
-          - { mod: ScrewHelper, name: Tikiz Screw Helper, file: 8498049, id: 23 }
-          - { mod: RealNames, name: Tikiz Real Names, file: 8498058, id: 24 }
-          - { mod: QuickSell, name: Tikiz Quick Sell, file: 8498064, id: 25 }
-          - { mod: RackSigns, name: Tikiz Rack Signs, file: 8498067, id: 26 }
-          - { mod: SkipIntro, name: Tikiz Skip Intro, file: 8498085, id: 27 }
-          - { mod: RackFix, name: Tikiz Rack Fix, file: 8516043, id: 30 }
-          - { mod: SmartHelpers, name: Tikiz Smart Helpers, file: 8516577, id: 31 }
-          - { mod: Tablet, name: Tikiz Tablet, file: 8516655, id: 32 }
+          - { mod: BenchAutopilot, name: Tikiz Bench Autopilot, file: 8497995, id: 47940424957970 }
+          - { mod: StockManager, name: Tikiz Stock Manager, file: 8498016, id: 47940424957971 }
+          - { mod: BranchManager, name: Tikiz Branch Manager, file: 8498031, id: 47940424957972 }
+          - { mod: Crate, name: Tikiz Crate, file: 8498040, id: 47940424957973 }
+          - { mod: AutoDay, name: Tikiz Auto Day, file: 8498046, id: 47940424957974 }
+          - { mod: ScrewHelper, name: Tikiz Screw Helper, file: 8498049, id: 47940424957975 }
+          - { mod: RealNames, name: Tikiz Real Names, file: 8498058, id: 47940424957976 }
+          - { mod: QuickSell, name: Tikiz Quick Sell, file: 8498064, id: 47940424957977 }
+          - { mod: RackSigns, name: Tikiz Rack Signs, file: 8498067, id: 47940424957978 }
+          - { mod: SkipIntro, name: Tikiz Skip Intro, file: 8498085, id: 47940424957979 }
+          - { mod: RackFix, name: Tikiz Rack Fix, file: 8516043, id: 47940424957982 }
+          - { mod: SmartHelpers, name: Tikiz Smart Helpers, file: 8516577, id: 47940424957983 }
+          - { mod: Tablet, name: Tikiz Tablet, file: 8516655, id: 47940424957984 }
     steps:
       - name: Get the ZIP from the release
         id: zip

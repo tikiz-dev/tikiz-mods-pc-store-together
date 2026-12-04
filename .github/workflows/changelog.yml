@@ -1,4 +1,5 @@
 # Adds the changelog of an already uploaded release to the Nexus Mods pages, without uploading the files again.
+# id = global Nexus mod id (game 11162 shifted by 32 bits plus the mod number).
 # Same rules as nexus.yml: changelog-<Mod>.txt or changelog.txt in the release, only for mods that have a ZIP in it.
 name: Nexus changelog
 on:
@@ -17,19 +18,19 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - { mod: BenchAutopilot, id: 18 }
-          - { mod: StockManager, id: 19 }
-          - { mod: BranchManager, id: 20 }
-          - { mod: Crate, id: 21 }
-          - { mod: AutoDay, id: 22 }
-          - { mod: ScrewHelper, id: 23 }
-          - { mod: RealNames, id: 24 }
-          - { mod: QuickSell, id: 25 }
-          - { mod: RackSigns, id: 26 }
-          - { mod: SkipIntro, id: 27 }
-          - { mod: RackFix, id: 30 }
-          - { mod: SmartHelpers, id: 31 }
-          - { mod: Tablet, id: 32 }
+          - { mod: BenchAutopilot, id: 47940424957970 }
+          - { mod: StockManager, id: 47940424957971 }
+          - { mod: BranchManager, id: 47940424957972 }
+          - { mod: Crate, id: 47940424957973 }
+          - { mod: AutoDay, id: 47940424957974 }
+          - { mod: ScrewHelper, id: 47940424957975 }
+          - { mod: RealNames, id: 47940424957976 }
+          - { mod: QuickSell, id: 47940424957977 }
+          - { mod: RackSigns, id: 47940424957978 }
+          - { mod: SkipIntro, id: 47940424957979 }
+          - { mod: RackFix, id: 47940424957982 }
+          - { mod: SmartHelpers, id: 47940424957983 }
+          - { mod: Tablet, id: 47940424957984 }
     steps:
       - name: Post the changelog
         env:
