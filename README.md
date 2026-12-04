@@ -95,7 +95,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
 
 ## Report a problem
-**Settings > Tikiz-Mods > Create report** writes a text file to `BepInEx/Tikiz-Reports`: versions, settings, log and the exact state of a PC whose rebuild stopped. Your Windows user name is removed. Nothing is sent by itself. Attach the file to a [new issue](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose).
+**Settings > Tikiz-Mods > Report a problem**, then click the mod that causes trouble. The report goes to tikiz.dev, you get a short code, the mod's Nexus page opens and the code is already copied: click into the comment box, press Ctrl+V, add what happened, send. No account needed. What is sent and for how long: [tikiz.dev/berichte](https://tikiz.dev/berichte). If sending fails, the report lands on your desktop instead. A button for GitHub is there as well. The report contains versions, settings, log and the exact state of a PC whose rebuild stopped. Your Windows user name is removed. Nothing is sent without your click. You can also open a [new issue](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose) yourself.
 
 ## Install
 1. Install [BepInEx 5 (x64, Mono)](https://github.com/BepInEx/BepInEx/releases) into the game folder and start the game once. Made and tested with 5.4.23.6.
@@ -139,7 +139,7 @@ Dreizehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur,
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.
 
-**Problem melden:** Einstellungen > Tikiz-Mods > Bericht erstellen. Die Textdatei liegt in `BepInEx/Tikiz-Reports`, dein Windows-Name wird entfernt, gesendet wird nichts von selbst. Häng sie an eine [neue Meldung](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose).
+**Problem melden:** Einstellungen > Tikiz-Mods > Problem melden, dann die Mod anklicken, die Probleme macht. Der Bericht geht an tikiz.dev, du bekommst einen kurzen Code, die Nexus-Seite der Mod öffnet sich und der Code ist schon kopiert: ins Kommentarfeld klicken, Strg+V, dazuschreiben was passiert ist, absenden. Ein Konto brauchst du nicht. Was gesendet wird: [tikiz.dev/berichte](https://tikiz.dev/berichte). Klappt das Senden nicht, liegt der Bericht stattdessen auf deinem Desktop. Einen Knopf für GitHub gibt es auch. Dein Windows-Name wird entfernt, ohne deinen Klick wird nichts gesendet. Du kannst auch selbst eine [neue Meldung](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose) anlegen.
 
 **Installation:** [BepInEx 5 (x64, Mono)](https://github.com/BepInEx/BepInEx/releases) in den Spielordner, Spiel einmal starten, dann die gewünschte Mod in den Spielordner entpacken. Erscheint kein Protokoll in `BepInEx/LogOutput.log`, in `BepInEx/config/BepInEx.cfg` den Wert `HideManagerGameObject` auf `true` setzen. Zum Entfernen die DLL löschen.
 

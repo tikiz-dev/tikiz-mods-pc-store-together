@@ -86,7 +86,13 @@ namespace Tikiz.BenchAutopilot
             Transform remove = bar.Find("Remove");
             UnityEngine.Events.UnityAction press = delegate { PressTile(); };
             var make = AccessTools.Method(typeof(WorkshopActionTile), "Create");
-            var made = (WorkshopActionTile)make.Invoke(null, new object[] { bar, "Rebuild", "tikiz.rebuild", T("Umbauen", "Rebuild"), KeyName, WorkshopActionIcon.Tools, press });
+            // Since the December 2026 update Create has an extra width parameter with a default. Reflection does not fill defaults, so we do it.
+            object[] mine = { bar, "Rebuild", "tikiz.rebuild", T("Umbauen", "Rebuild"), KeyName, WorkshopActionIcon.Tools, press };
+            ParameterInfo[] want = make.GetParameters();
+            object[] args = new object[want.Length];
+            for (int i = 0; i < want.Length; i++)
+                args[i] = i < mine.Length ? mine[i] : want[i].HasDefaultValue ? want[i].DefaultValue : want[i].ParameterType.IsValueType ? Activator.CreateInstance(want[i].ParameterType) : null;
+            var made = (WorkshopActionTile)make.Invoke(null, args);
             Func<string> words = () => tileText;
             TileWords.SetValue(made, words);
             TileRefresh.Invoke(made, null);

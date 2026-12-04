@@ -19,7 +19,7 @@ namespace Tikiz.Tablet
     // The shop computer from anywhere, like a tablet in your pocket: one key opens the same screen you get at the desk, without walking there.
     // A second key goes straight to one app (the employees by default), a third one to the settings of the Tikiz mods.
     // Nothing new is drawn: it is the computer of the game, only without the way to it.
-    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.3.0.1")]
+    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.4.0.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;

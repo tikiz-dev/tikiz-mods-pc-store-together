@@ -16,7 +16,7 @@ using static Tikiz.Common.Lang;
 namespace Tikiz.AutoDay
 {
     // Opens the shop by itself after "next day", and ends the day by itself once it is 21:00 and the last customer has left. Both can be ticked on the daily report. The speed of the clock is in the settings.
-    [BepInPlugin("tikiz.autoday", "Tikiz Auto Day", "1.3.0.7")]
+    [BepInPlugin("tikiz.autoday", "Tikiz Auto Day", "1.4.0.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;

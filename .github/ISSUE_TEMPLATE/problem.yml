@@ -23,7 +23,7 @@ body:
     id: report
     attributes:
       label: Report file / Bericht
-      description: Drag the file from BepInEx/Tikiz-Reports here. Have a look at it first, it is plain text. / Datei aus BepInEx/Tikiz-Reports hierher ziehen. Vorher gern ansehen, es ist reiner Text.
+      description: The report code from the game (Settings > Tikiz-Mods > Report a problem fills it in for you). If sending did not work, drag the file Tikiz-Report-... from your desktop here instead. / Der Bericht-Code aus dem Spiel (Einstellungen > Tikiz-Mods > Problem melden trägt ihn selbst ein). Hat das Senden nicht geklappt, stattdessen die Datei Tikiz-Report-... vom Desktop hierher ziehen.
     validations:
       required: true
   - type: input

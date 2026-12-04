@@ -16,7 +16,7 @@ namespace Tikiz.RackFix
     // Two fixes for the storage racks that hold cartons.
     // 1. A rack whose bays are all taken could not be picked up: the game only offers that on an empty bay. Now holding E packs the rack wherever you aim at it, a short press still takes the carton.
     // 2. Aiming at the board of a bay ended up in the bay below: the game follows the line of sight past the board to the middle of the rack. Now the board that is hit counts.
-    [BepInPlugin("tikiz.rackfix", "Tikiz Rack Fix", "1.3.0.1")]
+    [BepInPlugin("tikiz.rackfix", "Tikiz Rack Fix", "1.4.0.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;

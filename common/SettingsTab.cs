@@ -23,7 +23,7 @@ namespace Tikiz.Common
         private const string Mark = "tikiz.settingstab";
         // Raise by one whenever this file changes. The copy with the highest number draws the tab, whichever mod was loaded first,
         // so a single updated mod brings the newest settings page along and the others need no update.
-        private const int Level = 4;
+        private const int Level = 5;
         private static ManualLogSource log;
         private static ConfigEntryBase capture;
         private static readonly FieldInfo Panel = AccessTools.Field(typeof(SettingsPanel), "panel");
@@ -489,20 +489,77 @@ namespace Tikiz.Common
             Chevron.Invoke(null, new object[] { b.transform, "Chevron", 18f, 18f, direction, Ink });
         }
 
-        // "Report a problem": only writes a file and opens the page, the player sends it
+        // "Report a problem": sends the report to tikiz.dev only after the player's click and opens the page for the comment
         private static void Problem(RectTransform area, List<PluginInfo> mods)
         {
             Put(area, "tikiz report title", T("Problem melden", "Report a problem"), 26, 0f, 0f, PageW, 40f, true, Ink);
-            TMP_Text text = Put(area, "tikiz report label", T("Schreibt einen Bericht mit Versionen, Einstellungen und Protokoll. Gesendet wird nichts von selbst. Den Bericht hängst du an deine Meldung.", "Writes a report with versions, settings and log. Nothing is sent by itself. Attach the report to your message."), 18, 0f, 44f, PageW, 60f, false, Muted);
+            TMP_Text text = Put(area, "tikiz report label", T("Klick auf die Mod, die Probleme macht. Der Bericht geht an tikiz.dev, du bekommst einen kurzen Code, und die Seite der Mod öffnet sich im Browser. Dort ins Kommentarfeld klicken, Strg+V drücken, dazuschreiben was passiert ist, absenden. Ohne deinen Klick wird nichts gesendet.", "Click the mod that causes trouble. The report goes to tikiz.dev, you get a short code, and the mod's page opens in your browser. Click into the comment box there, press Ctrl+V, add what happened, send. Nothing is sent without your click."), 18, 0f, 44f, PageW, 96f, false, Muted);
             text.alignment = TextAlignmentOptions.TopLeft; text.textWrappingMode = TextWrappingModes.Normal;
-            Action write = delegate
+            int n = 0;
+            foreach (PluginInfo p in mods)
             {
-                try { string path = Report.Write(mods); text.text = T("Gespeichert: ", "Saved: ") + System.IO.Path.GetFileName(path); Report.Show(path); }
-                catch (Exception e) { text.text = e.Message; log.LogWarning("Report: " + e); }
-            };
-            Action page = delegate { Application.OpenURL(Report.IssueUrl); };
-            Press.Invoke(null, new object[] { area, "tikiz report write", T("Bericht erstellen", "Create report"), 0f, 116f, 300f, 52f, write });
-            Press.Invoke(null, new object[] { area, "tikiz report page", T("Meldeseite öffnen", "Open report page"), 316f, 116f, 300f, 52f, page });
+                PluginInfo m = p;
+                Action go = delegate { Send(text, mods, m, false); };
+                Press.Invoke(null, new object[] { area, "tikiz report mod " + n, m.Metadata.Name.Replace("Tikiz ", ""), (n % 3) * 240f, 148f + (n / 3) * 54f, 232f, 46f, go });
+                n++;
+            }
+            float y = 148f + ((n + 2) / 3) * 54f + 10f;
+            Put(area, "tikiz report github label", T("Mit GitHub-Konto geht es auch dort, der Code ist dann schon eingetragen. Was gesendet wird, steht auf tikiz.dev/berichte.", "With a GitHub account you can report there too, the code is filled in for you. What is sent is explained on tikiz.dev/berichte."), 16, 0f, y, PageW, 26f, false, Muted);
+            Action page = delegate { Send(text, mods, reported, true); };
+            Action info = delegate { Application.OpenURL(Report.InfoUrl); };
+            Press.Invoke(null, new object[] { area, "tikiz report page", T("Auf GitHub melden", "Report on GitHub"), 0f, y + 30f, 300f, 46f, page });
+            Press.Invoke(null, new object[] { area, "tikiz report info", T("Was wird gesendet?", "What is sent?"), 316f, y + 30f, 300f, 46f, info });
+        }
+
+        private static PluginInfo reported;
+        private static string lastCode;
+        private static bool sending;
+
+        // One click does everything that can be done for the player: report sent, code in the clipboard, the right page open.
+        // If sending fails, the report goes to the desktop and a short version into the clipboard instead.
+        private static void Send(TMP_Text text, List<PluginInfo> mods, PluginInfo about, bool github)
+        {
+            if (sending) return;
+            try
+            {
+                if (!github) { reported = about; lastCode = null; }
+                // GitHub after a mod click: the report is already there, sending it twice only counts against the limit
+                if (github && lastCode != null) { Done(text, about, lastCode, true); return; }
+                string full = Report.Build(mods);
+                sending = true;
+                text.text = T("Wird gesendet ...", "Sending ...");
+                Report.Upload(full, about, delegate (string code, string why)
+                {
+                    sending = false;
+                    try
+                    {
+                        if (code != null) { lastCode = code; log.LogInfo("Report sent, code " + code); Done(text, about, code, github); return; }
+                        log.LogWarning("Report could not be sent: " + why);
+                        string path = Report.Save(full), file = System.IO.Path.GetFileName(path);
+                        string where = Report.OnDesktop(path) ? T("auf deinem Desktop", "on your desktop") : T("im Spielordner unter BepInEx/Tikiz-Reports", "in the game folder under BepInEx/Tikiz-Reports");
+                        bool copied = Report.Copy(Report.Short(about));
+                        Application.OpenURL(github ? Report.GitHubUrl(about, null) : Report.NexusUrl(about));
+                        string paste = copied
+                            ? (github ? T("Dort ins Feld Bericht klicken und Strg+V drücken.", "Click into the report field there and press Ctrl+V.") : T("Dort ins Kommentarfeld klicken, Strg+V drücken, dazuschreiben was passiert ist, absenden.", "Click into the comment box there, press Ctrl+V, add what happened, send."))
+                            : T("Bitte die Datei öffnen und ihren Anfang einfügen.", "Please open the file and paste its beginning.");
+                        if (text != null) text.text = T("Senden hat gerade nicht geklappt (", "Sending did not work right now (") + why + T("). Die Seite ist trotzdem offen und eine Kurzfassung kopiert. ", "). The page is open anyway and a short version is copied. ") + paste + T(" Der ausführliche Bericht liegt ", " The full report is ") + where + ": " + file;
+                    }
+                    catch (Exception e) { if (text != null) text.text = e.Message; log.LogWarning("Report: " + e); }
+                });
+            }
+            catch (Exception e) { sending = false; text.text = e.Message; log.LogWarning("Report: " + e); }
+        }
+
+        private static void Done(TMP_Text text, PluginInfo about, string code, bool github)
+        {
+            string name = about == null ? "Tikiz Mods" : about.Metadata.Name + " " + about.Metadata.Version;
+            bool copied = Report.Copy("Tikiz report code " + code + " (" + name + ", game " + Application.version + ")\nWhat happened: ");
+            Application.OpenURL(github ? Report.GitHubUrl(about, code) : Report.NexusUrl(about));
+            string paste = github
+                ? T("Der Code ist dort schon eingetragen. Noch kurz schreiben, was passiert ist, und absenden.", "The code is already filled in there. Write briefly what happened and send.")
+                : copied ? T("Dort ins Kommentarfeld klicken, Strg+V drücken, dazuschreiben was passiert ist, absenden.", "Click into the comment box there, press Ctrl+V, add what happened, send.")
+                : T("Bitte den Code in deinen Kommentar schreiben und dazuschreiben, was passiert ist.", "Please write the code in your comment and add what happened.");
+            if (text != null) text.text = T("Gesendet, danke! Dein Code: ", "Sent, thank you! Your code: ") + code + ". " + T("Die Seite ist im Browser offen. ", "The page is open in your browser. ") + paste;
         }
 
         private static string Show(ConfigEntryBase e)
