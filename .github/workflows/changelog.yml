@@ -1,0 +1,54 @@
+# Adds the changelog of an already uploaded release to the Nexus Mods pages, without uploading the files again.
+# Same rules as nexus.yml: changelog-<Mod>.txt or changelog.txt in the release, only for mods that have a ZIP in it.
+name: Nexus changelog
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v1.4.0.0
+        required: true
+permissions:
+  contents: read
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { mod: BenchAutopilot, id: 18 }
+          - { mod: StockManager, id: 19 }
+          - { mod: BranchManager, id: 20 }
+          - { mod: Crate, id: 21 }
+          - { mod: AutoDay, id: 22 }
+          - { mod: ScrewHelper, id: 23 }
+          - { mod: RealNames, id: 24 }
+          - { mod: QuickSell, id: 25 }
+          - { mod: RackSigns, id: 26 }
+          - { mod: SkipIntro, id: 27 }
+          - { mod: RackFix, id: 30 }
+          - { mod: SmartHelpers, id: 31 }
+          - { mod: Tablet, id: 32 }
+    steps:
+      - name: Post the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          MOD: ${{ matrix.mod }}
+          ID: ${{ matrix.id }}
+          NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
+        run: |
+          gh release view "$TAG" --json assets -q '.assets[].name' > assets.txt
+          f=$(grep -m1 "^Tikiz$MOD-.*\.zip$" assets.txt || true)
+          if [ -z "$f" ]; then echo "No ZIP for $MOD in this release."; exit 0; fi
+          v=${f#Tikiz$MOD-}; v=${v%.zip}
+          gh release download "$TAG" --pattern "changelog-$MOD.txt" || gh release download "$TAG" --pattern "changelog.txt" || true
+          c=$(ls changelog-$MOD.txt changelog.txt 2>/dev/null | head -n 1)
+          if [ -z "$c" ]; then echo "No changelog for $MOD."; exit 0; fi
+          jq -n --arg version "$v" --rawfile changelog "$c" '{version: $version, changelog: $changelog}' > body.json
+          code=$(curl -s -o answer.txt -w '%{http_code}' -X POST "https://api.nexusmods.com/v3/mods/$ID/changelogs" \
+            -H "Content-Type: application/json" -H "apikey: $NEXUSMODS_API_KEY" -H "User-Agent: tikiz-changelog" --data @body.json)
+          echo "HTTP $code"; cat answer.txt; echo
+          test "$code" -lt 300

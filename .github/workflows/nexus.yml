@@ -1,5 +1,6 @@
 # Uploads the ZIPs of a release to Nexus Mods as new file versions. Needs the repository secret NEXUSMODS_API_KEY.
 # A release holds only the mods that have changed: a mod without a ZIP in the release is skipped.
+# Changelog per mod: release asset changelog-<Mod>.txt, otherwise changelog.txt for all, otherwise none. One change per line.
 name: Nexus Mods
 on:
   release:
@@ -19,19 +20,19 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - { mod: BenchAutopilot, name: Tikiz Bench Autopilot, file: 8497995 }
-          - { mod: StockManager, name: Tikiz Stock Manager, file: 8498016 }
-          - { mod: BranchManager, name: Tikiz Branch Manager, file: 8498031 }
-          - { mod: Crate, name: Tikiz Crate, file: 8498040 }
-          - { mod: AutoDay, name: Tikiz Auto Day, file: 8498046 }
-          - { mod: ScrewHelper, name: Tikiz Screw Helper, file: 8498049 }
-          - { mod: RealNames, name: Tikiz Real Names, file: 8498058 }
-          - { mod: QuickSell, name: Tikiz Quick Sell, file: 8498064 }
-          - { mod: RackSigns, name: Tikiz Rack Signs, file: 8498067 }
-          - { mod: SkipIntro, name: Tikiz Skip Intro, file: 8498085 }
-          - { mod: RackFix, name: Tikiz Rack Fix, file: 8516043 }
-          - { mod: SmartHelpers, name: Tikiz Smart Helpers, file: 8516577 }
-          - { mod: Tablet, name: Tikiz Tablet, file: 8516655 }
+          - { mod: BenchAutopilot, name: Tikiz Bench Autopilot, file: 8497995, id: 18 }
+          - { mod: StockManager, name: Tikiz Stock Manager, file: 8498016, id: 19 }
+          - { mod: BranchManager, name: Tikiz Branch Manager, file: 8498031, id: 20 }
+          - { mod: Crate, name: Tikiz Crate, file: 8498040, id: 21 }
+          - { mod: AutoDay, name: Tikiz Auto Day, file: 8498046, id: 22 }
+          - { mod: ScrewHelper, name: Tikiz Screw Helper, file: 8498049, id: 23 }
+          - { mod: RealNames, name: Tikiz Real Names, file: 8498058, id: 24 }
+          - { mod: QuickSell, name: Tikiz Quick Sell, file: 8498064, id: 25 }
+          - { mod: RackSigns, name: Tikiz Rack Signs, file: 8498067, id: 26 }
+          - { mod: SkipIntro, name: Tikiz Skip Intro, file: 8498085, id: 27 }
+          - { mod: RackFix, name: Tikiz Rack Fix, file: 8516043, id: 30 }
+          - { mod: SmartHelpers, name: Tikiz Smart Helpers, file: 8516577, id: 31 }
+          - { mod: Tablet, name: Tikiz Tablet, file: 8516655, id: 32 }
     steps:
       - name: Get the ZIP from the release
         id: zip
@@ -47,6 +48,9 @@ jobs:
           v=${f#Tikiz$MOD-}
           echo "file=$f" >> "$GITHUB_OUTPUT"
           echo "version=${v%.zip}" >> "$GITHUB_OUTPUT"
+          gh release download "$TAG" --pattern "changelog-$MOD.txt" || gh release download "$TAG" --pattern "changelog.txt" || true
+          c=$(ls changelog-$MOD.txt changelog.txt 2>/dev/null | head -n 1)
+          if [ -n "$c" ]; then { echo "changelog<<TIKIZ_END"; cat "$c"; echo; echo "TIKIZ_END"; } >> "$GITHUB_OUTPUT"; fi
       - name: Upload to Nexus Mods
         if: steps.zip.outputs.file != ''
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
@@ -60,3 +64,5 @@ jobs:
           archive_existing_version: true
           primary_mod_manager_download: true
           update_mod_version: true
+          mod_id: ${{ matrix.id }}
+          changelog: ${{ steps.zip.outputs.changelog }}
