@@ -432,7 +432,11 @@ namespace Tikiz.StockManager
                 Set(e, 5, r.Order > 0 ? r.Order + " " + T("Kart.", "ctn") + (r.InCart > 0 ? " +" + r.InCart : "") : r.InCart > 0 ? T("im Korb: ", "in cart: ") + r.InCart : "-", r.Order > 0 ? ShopPage.Warn : ShopPage.Muted);
                 cartons += r.Order; cost += r.Order * Stock.Shop.SupplierBoxCostCents(r.P);
             }
-            info.text = T("Fehlen: ", "Missing: ") + cartons + " " + T("Kartons, etwa ", "cartons, about ") + CommerceText.Money(cost) + "\n" + T("Freie Lagerfächer: ", "Free storage bays: ") + Stock.FreeBays + " / " + Stock.Bays + (Stock.Waiting + Stock.Coming > 0 ? T(", davon verplant: ", ", already spoken for: ") + (Stock.Waiting + Stock.Coming) : "");
+            int unwanted = 0;
+            foreach (Row r in Stock.Rows.Values) if (r.Unwanted && r.Cap > 0) unwanted++;
+            info.text = T("Fehlen: ", "Missing: ") + cartons + " " + T("Kartons, etwa ", "cartons, about ") + CommerceText.Money(cost)
+                + (unwanted > 0 ? T(" (", " (") + unwanted + T(" Artikel aus den Vorschlägen genommen, die bleiben weg)", " products taken out of the suggestions stay out)") : "")
+                + "\n" + T("Freie Lagerfächer: ", "Free storage bays: ") + Stock.FreeBays + " / " + Stock.Bays + (Stock.Waiting + Stock.Coming > 0 ? T(", davon verplant: ", ", already spoken for: ") + (Stock.Waiting + Stock.Coming) : "");
             Caption(main, T("In den Warenkorb", "Add to cart"));
             main.interactable = cartons > 0 && !busy;
         }

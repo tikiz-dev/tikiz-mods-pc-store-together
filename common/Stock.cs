@@ -14,6 +14,8 @@ namespace Tikiz.Common
     {
         internal PartDefinition P;
         internal int Cap, Shelf, Units, Cartons, Incoming, InCart, PerBox, Week, Price, Trade, Reserve, Order;
+        // Taken out of the suggestions in the game's shop (since game 1.4.0): the player does not want it reordered
+        internal bool Unwanted;
         internal int Have { get { return Shelf + Units + Incoming; } }
         internal int Target { get { return Cap + Reserve * PerBox; } }
     }
@@ -125,6 +127,7 @@ namespace Tikiz.Common
                 r.Trade = shop.WholesaleCents(r.P);
                 r.Week = goals != null && goals.IsReady ? goals.SoldThisWeek(r.P.partId) : 0;
                 r.Reserve = ReserveOf(r.P.partId);
+                r.Unwanted = goals != null && goals.IsReady && goals.IsUnsuggested(r.P.partId);
                 r.InCart = cart != null ? cart.CartonsOf(r.P.partId) : 0;
                 r.Order = Needed(r.Cap, r.Have + r.InCart * r.PerBox, r.PerBox, r.Reserve);
             }
@@ -134,7 +137,7 @@ namespace Tikiz.Common
         // Retail products with a licence. Components count only if they are sold on shelves.
         internal static bool Sold(PartDefinition p) { return p != null && p.IsSellable && (!p.IsInstallable || RetailAisles.For(p) != 0) && Shop.IsProductStocked(p); }
 
-        internal static bool Orderable(Row r) { return r.Cap > 0 && r.PerBox > 0 && Sold(r.P); }
+        internal static bool Orderable(Row r) { return r.Cap > 0 && r.PerBox > 0 && !r.Unwanted && Sold(r.P); }
 
         internal static int Market(PartDefinition p, int percent) { return (int)Math.Max(1L, (long)p.basePrice * (100 + percent) / 100L); }
 

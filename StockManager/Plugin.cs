@@ -14,7 +14,7 @@ using Tikiz.Common;
 namespace Tikiz.StockManager
 {
     // Three more pages in the game's Stock Manager: reorder with a reserve, all prices in one place, lost sales.
-    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.4.0.0")]
+    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.4.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource L;
