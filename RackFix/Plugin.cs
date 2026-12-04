@@ -13,15 +13,16 @@ using Tikiz.Common;
 
 namespace Tikiz.RackFix
 {
-    // Two fixes for the storage racks that hold cartons.
+    // Fixes for the storage racks that hold cartons, and one for the shop since game 1.4.0.
     // 1. A rack whose bays are all taken could not be picked up: the game only offers that on an empty bay. Now holding E packs the rack wherever you aim at it, a short press still takes the carton.
     // 2. Aiming at the board of a bay ended up in the bay below: the game follows the line of sight past the board to the middle of the rack. Now the board that is hit counts.
-    [BepInPlugin("tikiz.rackfix", "Tikiz Rack Fix", "1.4.0.0")]
+    [BepInPlugin("tikiz.rackfix", "Tikiz Rack Fix", "1.4.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
         private static Plugin I;
-        private static ConfigEntry<bool> aim, hold, trace;
+        private static ConfigEntry<bool> aim, hold, trace, street;
+        private static readonly List<GameObject> hidden = new List<GameObject>();
         private const float TapSeconds = 0.45f;
 
         private static readonly AccessTools.FieldRef<FirstPersonInteractor, CarriedObject> Carried = AccessTools.FieldRefAccess<FirstPersonInteractor, CarriedObject>("carried");
@@ -63,11 +64,44 @@ namespace Tikiz.RackFix
             catch (Exception e) { L.LogWarning("Aiming at racks stays as in the game: " + e.Message); }
             try { h.Patch(AccessTools.Method(typeof(FirstPersonInteractor), "UpdateShelfHold"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeHold)), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterHold))); }
             catch (Exception e) { L.LogWarning("Picking up full racks not possible: " + e.Message); }
+            street = Config.Entry("Shop", "HideStreetInside", true, "Straßenreste im Laden ausblenden", "Hide street leftovers inside", help: "Seit dem Spiel-Update 1.4.0 bleiben beim Vergrößern des Ladens Kanaldeckel und Parkplatz-Markierungen im Laden liegen. Die werden ausgeblendet.|Since game update 1.4.0, manhole covers and parking lot markings stay inside when the shop grows. They are hidden.");
+            try { h.Patch(AccessTools.Method(typeof(PcStore.Shop.PremisesExpansion), "Apply", new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool) }), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterExpansion))); }
+            catch (Exception e) { L.LogWarning("Street leftovers stay as in the game: " + e.Message); }
+            street.SettingChanged += delegate { OnSwitch(true); };
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Rack Fix ready");
         }
 
         private static bool On { get { return I != null && I.enabled; } }
+
+        // 3. Since game 1.4.0 the shop can grow towards the street, but street props stay where they were and end up on the shop floor.
+        // Only flat street props by name, and only where the game itself says "indoors", so nothing of the shop is touched.
+        private static void AfterExpansion(PcStore.Shop.PremisesExpansion __instance)
+        {
+            try
+            {
+                foreach (GameObject g in hidden) if (g != null && !g.activeSelf) g.SetActive(true);
+                hidden.Clear();
+                if (!On || !street.Value || __instance == null) return;
+                foreach (Transform t in UnityEngine.Object.FindObjectsOfType<Transform>())
+                {
+                    if (t == null) continue;
+                    string n = t.name;
+                    if (!n.StartsWith("AS_Manhole_Covers", StringComparison.Ordinal) && !n.StartsWith("AS_Line_", StringComparison.Ordinal)) continue;
+                    if (!__instance.ContainsIndoor(t.position)) continue;
+                    t.gameObject.SetActive(false);
+                    hidden.Add(t.gameObject);
+                }
+                if (hidden.Count > 0) L.LogInfo("Hidden street props inside the shop: " + hidden.Count);
+            }
+            catch (Exception e) { L.LogWarning("Street props: " + e.Message); }
+        }
+
+        private void OnSwitch(bool on)
+        {
+            PcStore.Shop.PremisesExpansion p = UnityEngine.Object.FindObjectOfType<PcStore.Shop.PremisesExpansion>();
+            if (p != null) AfterExpansion(p);
+        }
 
         private static void BeforeAimed(Ray ray, Transform hit, float hitDistance)
         {

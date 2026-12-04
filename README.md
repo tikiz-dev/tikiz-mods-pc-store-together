@@ -16,7 +16,7 @@ Thirteen small, separate BepInEx mods for [PC Store Together](https://store.stea
 | **Tikiz Quick Sell** | Two buttons in the workshop storage to sell all broken or all used parts | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/25) |
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
-| **Tikiz Rack Fix** | Pick up a storage rack even when every bay is full, and cartons land in the bay you aim at | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/30) |
+| **Tikiz Rack Fix** | Pick up a storage rack even when every bay is full, cartons land in the bay you aim at, and no manhole covers inside the grown shop | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/30) |
 | **Tikiz Smart Helpers** | Rules for your stock helpers: they pick up single items and opened cartons, and you decide how they use the storage racks | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/31) |
 | **Tikiz Tablet** | The shop computer from anywhere: one key opens it wherever you stand, another goes straight to the employees page | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/32) |
 
