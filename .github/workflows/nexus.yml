@@ -34,6 +34,7 @@ jobs:
           - { mod: RackFix, name: Tikiz Rack Fix, file: 8516043, id: 47940424957982 }
           - { mod: SmartHelpers, name: Tikiz Smart Helpers, file: 8516577, id: 47940424957983 }
           - { mod: Tablet, name: Tikiz Tablet, file: 8516655, id: 47940424957984 }
+          - { mod: TrolleyBay, name: Tikiz Trolley Bay, file: 8525103, id: 47940424957996 }
     steps:
       - name: Get the ZIP from the release
         id: zip

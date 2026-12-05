@@ -1,6 +1,6 @@
 # Tikiz Mods for PC Store Together
 
-Thirteen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
+Fourteen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
 
 *[Deutsche Anleitung weiter unten](#deutsch)*
 
@@ -17,8 +17,9 @@ Thirteen small, separate BepInEx mods for [PC Store Together](https://store.stea
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 | **Tikiz Rack Fix** | Pick up a storage rack even when every bay is full, cartons land in the bay you aim at, and no manhole covers inside the grown shop | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/30) |
-| **Tikiz Smart Helpers** | Rules for your stock helpers: they pick up single items and opened cartons, and you decide how they use the storage racks | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/31) |
-| **Tikiz Tablet** | The shop computer from anywhere: one key opens it wherever you stand, another goes straight to the employees page | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/32) |
+| **Tikiz Smart Helpers** | Rules for your stock helpers: they pack single items into cartons, push the box trolley for deliveries, take opened cartons, and you decide how they use the storage racks | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/31) |
+| **Tikiz Tablet** | The shop computer as a tablet in your hands: one key lifts it up wherever you stand, the shop stays visible around it | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/32) |
+| **Tikiz Trolley Bay** | Two parking slots for the box trolleys: they light up when you push a trolley over them and it glides in when you let go | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/44) |
 
 Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 
@@ -82,14 +83,23 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 
 ## Tikiz Smart Helpers
 - Rules for the stock helpers of the game, each with its own switch. Host only.
-- They collect single items from the floor: onto the sales shelf if it needs them, otherwise into a carton of the same product on a storage rack, and into a new carton if all of them are full.
+- They collect single items from the floor: onto the sales shelf if it needs them, otherwise into a carton of the same product on a storage rack.
+- Instead of carrying single items by hand they pack all items of the same product lying around into a new carton, which costs what an empty carton costs in the shop ($2), and put it away like a delivery.
+- For a delivery of two or more cartons outside, a helper fetches a free box trolley, loads up to five cartons, pushes it to the storage racks with both hands on the handle, carries the cartons into their bays one by one and brings the trolley back. Cartons already in the storage room are simply carried.
 - They take opened cartons from the floor and put away cartons you have carried yourself.
 - If you want: only into bays that already carry the label of the product, also products that have no place yet, and empty bays lose their label.
 
 ## Tikiz Tablet
 - **Tab** opens the shop computer wherever you stand, without walking to the desk. Tab again or Esc closes it, and you stand where you were.
 - **M** opens it straight on one app, the employees page by default. **F8** opens the settings of the Tikiz mods directly.
+- It comes up as a tablet: tilted from below into your hands, in a case with bezel and camera, a little smaller than the screen so the shop stays visible around it. Put away it tilts down out of view. The size can be set, the case switched off.
 - It is the computer of the game itself. As there you need free hands. All keys can be changed.
+
+## Tikiz Trolley Bay
+- Two parking slots for the box trolleys, drawn with the white parking lines of the game.
+- Push a trolley so it touches a free slot and the outline lights up green. Let go and it glides straight in.
+- When a save is loaded both trolleys start in their slots. **F7** sets the bay where you stand and look (per save). Without your own choice it uses the spot beside the delivery pallet.
+- Stock helpers of Tikiz Smart Helpers bring the trolley back here.
 
 ## Settings
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
@@ -121,7 +131,7 @@ Needs the .NET SDK and BepInEx in the game folder.
 
 # Deutsch
 
-Dreizehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
+Vierzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
 
 - **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage), bereitet angekaufte PCs auf (nur Defektes und Fehlendes ersetzen, Teile zuerst aus dem Lager) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
 - **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen.
@@ -133,8 +143,9 @@ Dreizehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur,
 - **Tikiz Quick Sell:** zwei Knöpfe im Werkstattlager, alle defekten oder alle gebrauchten Teile verkaufen.
 - **Tikiz Rack Signs:** eigene Schilder über den PC-Regalen (**O**). Im selben Fenster legst du fest, wofür die Filialleitung das Regal nutzt.
 - **Tikiz Rack Fix:** E halten nimmt ein Lagerregal auch dann auf, wenn alle Fächer voll sind (kurz E nimmt weiter den Karton), und ein Karton landet in dem Fach, auf dessen Boden du zielst.
-- **Tikiz Smart Helpers:** Regeln für die Lagerhelfer. Sie sammeln einzelne Artikel vom Boden auf, nehmen offene Kartons mit und räumen auch Kartons ein, die du angefasst hast. Wählbar: nur in beschriftete Fächer, neue Produkte einlagern, leere Fächer freigeben.
-- **Tikiz Tablet:** der Laden-PC von überall. **Tab** öffnet ihn, wo du gerade stehst, **M** direkt eine App (Standard: Mitarbeiter), **F8** die Einstellungen der Tikiz-Mods.
+- **Tikiz Smart Helpers:** Regeln für die Lagerhelfer. Sie packen herumliegende Einzelteile in einen neuen Karton (kostet wie ein leerer Karton im Laden), holen bei Lieferungen den Rollwagen und fahren bis zu fünf Kartons ins Lager, nehmen offene Kartons mit und räumen auch Kartons ein, die du angefasst hast. Wählbar: nur in beschriftete Fächer, neue Produkte einlagern, leere Fächer freigeben.
+- **Tikiz Tablet:** der Laden-PC als Tablet. **Tab** holt ihn hoch, wo du gerade stehst, im Gehäuse und etwas kleiner, der Laden bleibt drumherum sichtbar. **M** öffnet direkt eine App (Standard: Mitarbeiter), **F8** die Einstellungen der Tikiz-Mods.
+- **Tikiz Trolley Bay:** zwei Parkbuchten für die Rollwagen. Berührt ein Wagen eine freie Bucht, leuchtet sie grün, lässt du los, gleitet er hinein. **F7** setzt den Platz.
 - **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.

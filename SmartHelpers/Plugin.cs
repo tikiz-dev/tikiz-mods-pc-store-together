@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -17,12 +17,12 @@ namespace Tikiz.SmartHelpers
     // Rules for the stock helpers of the game (the assistants that refill shelves and put cartons away).
     // The game leaves opened cartons and cartons the player has touched on the floor. Here you choose what the helpers do with them,
     // whether they may start new bays, and whether an empty bay keeps its label.
-    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.0.0")]
-    public sealed class Plugin : BaseUnityPlugin
+    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.0.1")]
+    public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
         private static Plugin I;
-        private static ConfigEntry<bool> opened, moved, loose, labelled, fresh, free, trace, always;
+        private static ConfigEntry<bool> opened, moved, loose, pack, labelled, fresh, free, trace, always;
 
         private static readonly MethodInfo GetOpen = AccessTools.PropertyGetter(typeof(StockBox), "Open");
         private static readonly MethodInfo GetDelivered = AccessTools.PropertyGetter(typeof(StockBoxMobility), "IsAsDelivered");
@@ -36,6 +36,7 @@ namespace Tikiz.SmartHelpers
             opened = Config.Entry("Helpers", "OpenedCartons", true, "Offene Kartons mitnehmen", "Take opened cartons", help: "Auch geöffnete Kartons, die auf dem Boden liegen, werden zum Auffüllen genommen oder eingelagert. Aus: Sie bleiben liegen, wie im Spiel.|Opened cartons lying on the floor are used for refilling or put away as well. Off: they stay where they are, as in the game.");
             moved = Config.Entry("Helpers", "MovedCartons", true, "Angefasste Kartons einlagern", "Put away cartons you have moved", help: "Das Spiel lässt Kartons liegen, die du einmal in der Hand hattest. Mit diesem Schalter räumen die Helfer auch sie ins Lagerregal.|The game leaves cartons on the floor once you have carried them. With this switch the helpers put those on a storage rack too.");
             loose = Config.Entry("Helpers", "LooseItems", true, "Einzelne Artikel aufsammeln", "Collect single items", help: "Einzelne Artikel, die auf dem Boden liegen, kommen ins Verkaufsregal, wenn dort Platz fehlt, sonst in einen Karton desselben Produkts im Lagerregal. Sind alle Kartons davon voll, fängt der Helfer in einem freien Fach einen neuen an.|Single items lying on the floor go onto the sales shelf if it needs them, otherwise into a carton of the same product on a storage rack. If all of its cartons are full, the helper starts a new one in a free bay.");
+            pack = Config.Entry("Helpers", "PackLoose", true, "Einzelteile in Karton packen", "Pack single items into a carton", help: "Der Helfer nimmt keine einzelnen Artikel mehr in die Hand. Er packt alle gleichen Einzelteile im Umkreis von 3 m in einen neuen Karton und räumt den danach wie eine Lieferung ein. Jeder neue Karton kostet den normalen Preis eines leeren Kartons. Reicht das Geld nicht, bleiben die Teile liegen.|The helper no longer carries single items by hand. He packs all single items of the same product within 3 m into a new carton and then puts it away like a delivery. Every new carton costs the normal price of an empty carton. If the money is not there, the items stay where they are.", needs: "LooseItems");
             trace = Config.Hidden("Debug", "Trace", false, "Writes to the log what the helpers do because of these rules.");
             always = Config.Hidden("Debug", "NewCartonAlways", false, "For testing: a single item always starts a new carton, as if every carton of its product were full.");
             labelled = Config.Entry("Helpers", "LabelledOnly", false, "Nur in beschriftete Fächer", "Only into labelled bays", help: "Ein Karton kommt nur in ein Fach, das schon das Etikett dieses Produkts trägt. Die Helfer legen keine neuen Fächer an.|A carton only goes into a bay that already carries the label of its product. The helpers do not start new bays.");
@@ -54,8 +55,10 @@ namespace Tikiz.SmartHelpers
                 h.Patch(AccessTools.Method(typeof(StockBoxMobility), "MasterStaffStore"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeStaffStore)));
                 h.Patch(AccessTools.Method(typeof(ShelfUnit), "MasterStaffPlaceUnit"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforePlaceUnit)), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterPlaceUnit)), finalizer: new HarmonyMethod(typeof(Plugin), nameof(EndPlaceUnit)));
                 h.Patch(AccessTools.PropertyGetter(typeof(StockBox), "IsPackage"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterIsPackage)));
+                h.Patch(AccessTools.Method(typeof(StockBoxMobility), "MasterStaffTake"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeStaffTake)));
             }
             catch (Exception e) { L.LogWarning("Collecting single items not possible: " + e.Message); }
+            InitTrolley(h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Smart Helpers ready");
         }
@@ -243,6 +246,82 @@ namespace Tikiz.SmartHelpers
             catch (Exception e) { if (trace.Value) L.LogInfo("store: " + e.Message); return true; }
         }
 
+        // ---------------------------------------------------------------- Single items into a new carton
+        // The helper reaches a single item and would take it in his hand. Instead he packs it, and every single item of the same product
+        // lying around it, into a new carton of the product's own kind. The carton costs what an empty carton costs in the shop.
+        // The packing happens one frame later, so the game can finish its own step with the item still there.
+        private static readonly List<StockBox> packQueue = new List<StockBox>();
+
+        private static bool BeforeStaffTake(StockBoxMobility __instance, ref bool __result)
+        {
+            try
+            {
+                if (!On || !loose.Value || !pack.Value) return true;
+                StockBox b = __instance.Box;
+                if (b == null || !b.IsDocumentReady || !b.IsPackage || b.IsFlatPack || b.IsComponentParcel || b.StockCondition != PcStore.Shop.PartCondition.New) return true;
+                if (!packQueue.Contains(b)) packQueue.Add(b);
+                __result = false;
+                return false;
+            }
+            catch (Exception e) { if (trace.Value) L.LogInfo("pack: " + e.Message); return true; }
+        }
+
+        // What an empty carton costs in the shop. The game sells only some kinds empty (in build 27149238 only the large one, $2):
+        // a kind without its own price costs what the dearest empty carton on sale costs
+        private static long CartonPrice(PcStore.Parts.StockBoxDefinition kind, StockBox any)
+        {
+            if (kind.emptyBoxPriceCents > 0) return kind.emptyBoxPriceCents;
+            long best = 0;
+            try
+            {
+                var cat = any.BoxCatalog;
+                if (cat != null)
+                    for (int id = 1; id <= 32; id++)
+                    {
+                        var b = cat.GetOrNull(id);
+                        if (b != null && !b.flatPackOnly && b.emptyBoxPriceCents > best) best = b.emptyBoxPriceCents;
+                    }
+            }
+            catch (Exception) { }
+            return best;
+        }
+
+        private static void Pack(StockBox first)
+        {
+            if (first == null || first.Object == null || !first.Object.IsValid || !first.HasStateAuthority || !first.IsDocumentReady) return;
+            StockBoxMobility m0 = first.GetComponent<StockBoxMobility>();
+            if (m0 == null || m0.IsCarried || m0.IsStaffCarried || m0.IsOnStorageRack) return;
+            int part = first.ContentsPartId;
+            var kind = first.Definition; var what = first.Contents;
+            if (part == 0 || kind == null || what == null) return;
+            int cap = kind.CapacityFor(what);
+            if (cap <= 0) return;
+            Vector3 at = m0.transform.position;
+            var take = new List<StockBoxMobility> { m0 };
+            int count = Math.Max(1, first.Count);
+            foreach (CarriedObject o in CarriedObject.All())
+            {
+                if (!(o is StockBoxMobility m) || m == m0 || m.Box == null || !m.Box.IsDocumentReady || !m.HasStateAuthority) continue;
+                if (m.IsCarried || m.IsStaffCarried || m.IsFalling || m.IsRiding || m.IsOnStorageRack || m.IsPackedInRack) continue;
+                StockBox b = m.Box;
+                if (!b.IsPackage || b.IsFlatPack || b.IsComponentParcel || b.ContentsPartId != part || b.StockCondition != PcStore.Shop.PartCondition.New || b.Count <= 0) continue;
+                if ((m.transform.position - at).sqrMagnitude > 9f || count + b.Count > cap) continue;
+                take.Add(m); count += b.Count;
+            }
+            ShopProgress shop = SceneLookup.First<ShopProgress>();
+            StockBoxSpawner spawner = SceneLookup.First<StockBoxSpawner>();
+            if (shop == null || spawner == null) return;
+            long price = CartonPrice(kind, first);
+            if (price > 0 && !shop.MasterDebit(price, "stock_and_delivery")) { if (trace.Value) L.LogInfo("single items " + part + ": no money for a carton"); return; }
+            if (!spawner.MasterSpawnDelivered(kind.stockBoxId, part, count, at + Vector3.up * 0.05f, Quaternion.Euler(0f, m0.transform.eulerAngles.y, 0f)))
+            {
+                L.LogWarning("Could not make a carton for " + part + " (" + price / 100.0 + " paid)");
+                return;
+            }
+            foreach (StockBoxMobility m in take) m.Runner.Despawn(m.Object);
+            L.LogInfo(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} single items of {1} packed into a new carton for {2:0.00}", count, part, price / 100.0));
+        }
+
         // ---------------------------------------------------------------- Empty bays lose their label
         private float sweepNext;
         private readonly Dictionary<long, float> emptySince = new Dictionary<long, float>();
@@ -250,6 +329,11 @@ namespace Tikiz.SmartHelpers
 
         private void Update()
         {
+            if (packQueue.Count > 0)
+            {
+                var todo = packQueue.ToArray(); packQueue.Clear();
+                foreach (StockBox b in todo) { try { Pack(b); } catch (Exception e) { L.LogWarning("Packing single items: " + e.Message); } }
+            }
             if (Time.unscaledTime < sweepNext) return;
             sweepNext = Time.unscaledTime + 1f;
             if (!free.Value || labelled.Value || Remembered == null || Version == null) { emptySince.Clear(); return; }

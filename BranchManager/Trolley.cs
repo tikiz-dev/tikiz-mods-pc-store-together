@@ -37,7 +37,7 @@ namespace Tikiz.BranchManager
         // In a narrow aisle the game would take it for lost and put it outside
         private static bool BeforeSanity(BoxTrolley __instance) { return I == null || I.pushing != __instance; }
 
-        private static bool Usable(BoxTrolley t) { return t != null && t.Ready && t.Object != null && t.Object.IsValid && t.HasStateAuthority && !t.IsCarried && !t.IsFalling; }
+        private static bool Usable(BoxTrolley t) { return t != null && t.Ready && t.Object != null && t.Object.IsValid && t.HasStateAuthority && !t.IsCarried && !t.IsFalling && !TrolleyClaim.Busy(t, "manager"); }
 
         // Called every frame after the figure has moved
         private void Push()
@@ -55,6 +55,7 @@ namespace Tikiz.BranchManager
             BoxTrolley t = pushing;
             pushing = null;
             if (t == null) return;
+            TrolleyClaim.Release(t, "manager");
             if (agent != null) agent.speed = 1.9f;
             // Only back at its place it blocks the way again like any trolley. Anywhere else nobody gets stuck behind it.
             bool home = !homes.TryGetValue(t.TrolleyIndex, out KeyValuePair<Vector3, float> h) || (t.UncarriedPosition - h.Key).sqrMagnitude < 0.25f;
@@ -162,6 +163,7 @@ namespace Tikiz.BranchManager
             if (!arrived || !Usable(t)) { L.LogInfo("Trolley not reached"); if (homes.Remove(id)) NotNow(Key(t), 120f); else NotNow(Key(t), 60f); yield break; }
             if (!homes.ContainsKey(id)) homes[id] = new KeyValuePair<Vector3, float>(t.UncarriedPosition, t.UncarriedRotation.eulerAngles.y);
             pushing = t;
+            TrolleyClaim.Claim(t, "manager");
             t.Riders(riders);
             bool more = false;
             foreach (StockBoxMobility m in SceneBoxes()) if (Bulky(m, Shop)) { more = true; break; }
