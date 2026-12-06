@@ -35,6 +35,7 @@ jobs:
           - { mod: SmartHelpers, name: Tikiz Smart Helpers, file: 8516577, id: 47940424957983 }
           - { mod: Tablet, name: Tikiz Tablet, file: 8516655, id: 47940424957984 }
           - { mod: TrolleyBay, name: Tikiz Trolley Bay, file: 8525103, id: 47940424957996 }
+          - { mod: WorkshopJobs, name: Tikiz Workshop Jobs, file: 8536824, id: 47940424957997 }
     steps:
       - name: Get the ZIP from the release
         id: zip
