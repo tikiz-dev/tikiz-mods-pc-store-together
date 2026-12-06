@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -39,9 +39,20 @@ namespace Tikiz.Common
 
         internal static string Write(List<PluginInfo> mods) { return Save(Build(mods)); }
 
-        internal static string Build(List<PluginInfo> mods)
+        // kind: "Bug" oder "Suggestion" (vom Formular), Titel und Beschreibung stehen dann ganz oben. Das Protokoll geht immer mit.
+        internal static string Build(List<PluginInfo> mods, string kind = null, string title = null, string desc = null, string user = null, string about = null)
         {
             var s = new StringBuilder();
+            if (kind != null)
+            {
+                s.AppendLine("Type: " + kind);
+                if (!string.IsNullOrEmpty(about)) s.AppendLine("Mods: " + about);
+                s.AppendLine("User: " + (string.IsNullOrEmpty(user) ? "(none)" : user.Trim().Replace("\n", " ")));
+                s.AppendLine("Title: " + (string.IsNullOrEmpty(title) ? "(none)" : title.Trim().Replace("\n", " ")));
+                s.AppendLine("Description:");
+                s.AppendLine(string.IsNullOrEmpty(desc) ? "(none)" : desc.Trim());
+                s.AppendLine();
+            }
             s.AppendLine("Tikiz Mods report " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
             s.AppendLine("Game " + Application.version + ", Unity " + Application.unityVersion + ", BepInEx " + typeof(BaseUnityPlugin).Assembly.GetName().Version + ", language " + PcStore.Localization.Loc.CurrentCode);
             s.AppendLine("System " + SystemInfo.operatingSystem + ", " + Screen.width + "x" + Screen.height);

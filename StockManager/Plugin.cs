@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
@@ -14,7 +14,7 @@ using Tikiz.Common;
 namespace Tikiz.StockManager
 {
     // Three more pages in the game's Stock Manager: reorder with a reserve, all prices in one place, lost sales.
-    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.4.0.1")]
+    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.4.0.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource L;
@@ -45,6 +45,7 @@ namespace Tikiz.StockManager
                 h.Patch(AccessTools.Method(typeof(ShopProgress), "MasterMiss"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeQueue)));
             }
             catch (Exception e) { L.LogWarning("Lost sales not possible: " + e.Message); }
+            SortMenu.Init(Config, h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Stock Manager ready");
         }
@@ -52,6 +53,7 @@ namespace Tikiz.StockManager
         private void Update()
         {
             Store.Tick();
+            SortMenu.Tick();
             if (!autoPrice.Value || Time.unscaledTime < nextAuto) return;
             nextAuto = Time.unscaledTime + 5f;
             try

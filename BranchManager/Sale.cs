@@ -100,7 +100,7 @@ namespace Tikiz.BranchManager
             if (RackUse.Has(use, RackUse.Mine)) return false;
             // A PC the player has built himself only from a shelf that is meant for it
             // What she has built herself goes on sale as soon as it is finished
-            if (pc.Assembly.TradeInId == 0) return Hers(pc.Assembly) ? Bench(pc.Assembly, false) == "done" : RackUse.Has(use, RackUse.Rebuilt);
+            if (pc.Assembly.TradeInId == 0) return Hers(pc.Assembly) ? Bench(pc.Assembly, false) == "done" : RackUse.Has(use, RackUse.Built) || RackUse.Has(use, RackUse.Rebuilt);
             return !ownPcs.Value || Bench(pc.Assembly, false) == "done" || Bench(pc.Assembly, false) == "no";
         }
 
@@ -110,14 +110,19 @@ namespace Tikiz.BranchManager
             return on != null && on.Definition != null && on.Definition.customPcDisplay && !on.Definition.pcStorage;
         }
 
-        private static bool SaleSlot(out ShelfUnit shelf, out int slot)
+        // A display can be meant for bought (refurbished) or for newly built PCs (sign of Rack Signs). First one meant for this PC, then one without a purpose.
+        private static int SaleKind(PcMobility pc) { return pc.Assembly.TradeInId != 0 ? RackUse.Bought : RackUse.Built; }
+
+        private static bool SaleSlot(PcMobility pc, out ShelfUnit shelf, out int slot)
         {
-            foreach (ShelfUnit u in ShelfUnit.All())
-            {
-                if (u == null || !u.IsDocumentReady || u.Definition == null || !u.Definition.customPcDisplay || u.Definition.pcStorage) continue;
-                for (int i = 0; i < 32; i++)
-                    if (u.Definition.TryGetSlot(i, out _) && PcMobility.OnDisplay(u.InstanceId, i) == null) { shelf = u; slot = i; return true; }
-            }
+            foreach (int want in new[] { SaleKind(pc), RackUse.Any })
+                foreach (ShelfUnit u in ShelfUnit.All())
+                {
+                    if (u == null || !u.IsDocumentReady || u.Definition == null || !u.Definition.customPcDisplay || u.Definition.pcStorage) continue;
+                    if (!RackUse.Fits(RackUse.Of(u.InstanceId), want)) continue;
+                    for (int i = 0; i < 32; i++)
+                        if (u.Definition.TryGetSlot(i, out _) && PcMobility.OnDisplay(u.InstanceId, i) == null) { shelf = u; slot = i; return true; }
+                }
             shelf = null; slot = 0;
             return false;
         }
@@ -137,7 +142,7 @@ namespace Tikiz.BranchManager
                     Begin(Label(pc), pc.DisplayPriceCents > 0 ? T("ändert einen Preis", "changes a price") : T("preist einen PC aus", "puts a price on a PC"));
                     return true;
                 }
-                if (!SaleSlot(out ShelfUnit shelf, out int slot)) continue;
+                if (!SaleSlot(pc, out ShelfUnit shelf, out int slot)) continue;
                 Begin(Display(pc, shelf, slot), T("stellt einen PC zum Verkauf", "puts a PC up for sale"));
                 return true;
             }

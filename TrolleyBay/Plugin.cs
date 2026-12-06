@@ -16,7 +16,7 @@ namespace Tikiz.TrolleyBay
     // A fixed parking bay for the two box trolleys. Left anywhere else they stay where they are.
     // Let go near the bay, a trolley slides into its own place, both side by side. When a save is loaded, both start in the bay.
     // Every move goes through the game's own MasterMoveTo, so boxes on the trolley ride along and nothing is spawned or removed.
-    [BepInPlugin("tikiz.trolleybay", "Tikiz Trolley Bay", "1.4.0.0")]
+    [BepInPlugin("tikiz.trolleybay", "Tikiz Trolley Bay", "1.4.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;

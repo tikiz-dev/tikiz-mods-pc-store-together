@@ -11,7 +11,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.BenchAutopilot
 {
-    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.4.0.0")]
+    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.4.0.1")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;

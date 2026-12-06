@@ -23,7 +23,7 @@ namespace Tikiz.Common
         private const string Mark = "tikiz.settingstab";
         // Raise by one whenever this file changes. The copy with the highest number draws the tab, whichever mod was loaded first,
         // so a single updated mod brings the newest settings page along and the others need no update.
-        private const int Level = 5;
+        private const int Level = 6;
         private static ManualLogSource log;
         private static ConfigEntryBase capture;
         private static readonly FieldInfo Panel = AccessTools.Field(typeof(SettingsPanel), "panel");
@@ -282,7 +282,7 @@ namespace Tikiz.Common
             // Right: one card
             var rows = new List<ConfigEntryBase>();
             if (sel != null && Switch.IsOn(sel.Instance)) foreach (ConfigEntryBase e in Options(sel)) if (Group(e) == group) rows.Add(e);
-            float high = 84f + 16f;
+            float high = sel == null ? 640f : 84f + 16f;   // Meldeseite: Formular plus Mod-Knoepfe, mit Scrollen
             foreach (ConfigEntryBase e in rows) high += RowHeight(e);
             var area = (RectTransform)Scroll.Invoke(owner, new object[] { root, "Tikiz page", 0f, 600f, high });
             var view = (RectTransform)area.parent;
@@ -489,28 +489,119 @@ namespace Tikiz.Common
             Chevron.Invoke(null, new object[] { b.transform, "Chevron", 18f, 18f, direction, Ink });
         }
 
-        // "Report a problem": sends the report to tikiz.dev only after the player's click and opens the page for the comment
+        // "Report a problem" in zwei Schritten: 1. Mods waehlen (mehrere moeglich), "Weiter". 2. Art, Name (freiwillig), Titel, Beschreibung, "Senden".
+        // Ohne den Klick auf Senden geht nichts raus. Das Protokoll geht immer mit (ohne persoenliche Daten).
+        private static int kind;   // 0 = bug, 1 = suggestion
+        private static readonly List<PluginInfo> chosen = new List<PluginInfo>();
+        private static TMP_InputField userBox, titleBox, descBox;
+        private static RectTransform stepOne, stepTwo; private static Action restart;
+        private static RectTransform Box(RectTransform area, string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform)); var rt = (RectTransform)go.transform; rt.SetParent(area, false);
+            rt.anchorMin = new Vector2(0f, 1f); rt.anchorMax = new Vector2(1f, 1f); rt.pivot = new Vector2(0f, 1f); rt.anchoredPosition = Vector2.zero; rt.sizeDelta = new Vector2(0f, 1000f);
+            return rt;
+        }
+        private static string ChosenNames() { var l = new List<string>(); foreach (var p in chosen) l.Add(p.Metadata.Name.Replace("Tikiz ", "")); return string.Join(", ", l.ToArray()); }
+
         private static void Problem(RectTransform area, List<PluginInfo> mods)
         {
-            Put(area, "tikiz report title", T("Problem melden", "Report a problem"), 26, 0f, 0f, PageW, 40f, true, Ink);
-            TMP_Text text = Put(area, "tikiz report label", T("Klick auf die Mod, die Probleme macht. Der Bericht geht an tikiz.dev, du bekommst einen kurzen Code, und die Seite der Mod öffnet sich im Browser. Dort ins Kommentarfeld klicken, Strg+V drücken, dazuschreiben was passiert ist, absenden. Ohne deinen Klick wird nichts gesendet.", "Click the mod that causes trouble. The report goes to tikiz.dev, you get a short code, and the mod's page opens in your browser. Click into the comment box there, press Ctrl+V, add what happened, send. Nothing is sent without your click."), 18, 0f, 44f, PageW, 96f, false, Muted);
-            text.alignment = TextAlignmentOptions.TopLeft; text.textWrappingMode = TextWrappingModes.Normal;
+            chosen.Clear();
+            stepOne = Box(area, "tikiz report step one"); stepTwo = Box(area, "tikiz report step two");
+            // ---- Schritt 1: Mods waehlen
+            Put(stepOne, "tikiz report title", T("Problem melden oder Vorschlag machen", "Report a problem or suggest something"), 26, 0f, 0f, PageW, 40f, true, Ink);
+            TMP_Text hint1 = Put(stepOne, "tikiz report pick label", T("Um welche Mod geht es? Du kannst mehrere wählen.", "Which mod is it about? You can pick several."), 18, 0f, 44f, PageW, 30f, false, Muted);
+            var modButtons = new List<KeyValuePair<Button, PluginInfo>>();
+            Action markMods = delegate { foreach (var kv in modButtons) kv.Key.GetComponentInChildren<TMP_Text>().text = (chosen.Contains(kv.Value) ? "● " : "") + kv.Value.Metadata.Name.Replace("Tikiz ", ""); };
             int n = 0;
             foreach (PluginInfo p in mods)
             {
                 PluginInfo m = p;
-                Action go = delegate { Send(text, mods, m, false); };
-                Press.Invoke(null, new object[] { area, "tikiz report mod " + n, m.Metadata.Name.Replace("Tikiz ", ""), (n % 3) * 240f, 148f + (n / 3) * 54f, 232f, 46f, go });
+                Action toggle = delegate { if (chosen.Contains(m)) chosen.Remove(m); else chosen.Add(m); markMods(); };
+                var mb = (Button)Press.Invoke(null, new object[] { stepOne, "tikiz report mod " + n, m.Metadata.Name.Replace("Tikiz ", ""), (n % 3) * 240f, 84f + (n / 3) * 54f, 232f, 46f, toggle });
+                modButtons.Add(new KeyValuePair<Button, PluginInfo>(mb, m));
                 n++;
             }
-            float y = 148f + ((n + 2) / 3) * 54f + 10f;
-            Put(area, "tikiz report github label", T("Mit GitHub-Konto geht es auch dort, der Code ist dann schon eingetragen. Was gesendet wird, steht auf tikiz.dev/berichte.", "With a GitHub account you can report there too, the code is filled in for you. What is sent is explained on tikiz.dev/berichte."), 16, 0f, y, PageW, 26f, false, Muted);
-            Action page = delegate { Send(text, mods, reported, true); };
+            float y1 = 84f + ((n + 2) / 3) * 54f + 10f;
+            TMP_Text chosenLine = null; TMP_Text text = null;
+            Action next = delegate
+            {
+                if (chosen.Count == 0) { hint1.text = T("Bitte mindestens eine Mod wählen.", "Please pick at least one mod."); return; }
+                chosenLine.text = T("Betrifft: ", "About: ") + ChosenNames();
+                stepOne.gameObject.SetActive(false); stepTwo.gameObject.SetActive(true);
+            };
+            Accent((Button)Press.Invoke(null, new object[] { stepOne, "tikiz report next", T("Weiter", "Next"), 0f, y1, 472f, 52f, next }));
             Action info = delegate { Application.OpenURL(Report.InfoUrl); };
-            Press.Invoke(null, new object[] { area, "tikiz report page", T("Auf GitHub melden", "Report on GitHub"), 0f, y + 30f, 300f, 46f, page });
-            Press.Invoke(null, new object[] { area, "tikiz report info", T("Was wird gesendet?", "What is sent?"), 316f, y + 30f, 300f, 46f, info });
-        }
+            Press.Invoke(null, new object[] { stepOne, "tikiz report info", T("Was wird gesendet?", "What is sent?"), 480f, y1, 232f, 52f, info });
 
+            // ---- Schritt 2: Formular
+            Action back = delegate { stepTwo.gameObject.SetActive(false); stepOne.gameObject.SetActive(true); };
+            Press.Invoke(null, new object[] { stepTwo, "tikiz report back", T("‹ Zurück", "‹ Back"), 0f, 0f, 160f, 40f, back });
+            chosenLine = Put(stepTwo, "tikiz report chosen", "", 18, 176f, 6f, PageW - 176f, 30f, true, Ink);
+            text = Put(stepTwo, "tikiz report label", T("Ohne deinen Klick auf Senden geht nichts raus. Das Protokoll geht mit (ohne persönliche Daten), das hilft uns beim Verstehen.", "Nothing is sent until you click Send. The log goes along (no personal data), it helps us understand."), 16, 0f, 50f, PageW, 50f, false, Muted);
+            text.alignment = TextAlignmentOptions.TopLeft; text.textWrappingMode = TextWrappingModes.Normal;
+            Button bug = null, idea = null;
+            Action mark = delegate
+            {
+                if (bug != null) bug.GetComponentInChildren<TMP_Text>().text = (kind == 0 ? "● " : "○ ") + T("Fehler", "Bug");
+                if (idea != null) idea.GetComponentInChildren<TMP_Text>().text = (kind == 1 ? "● " : "○ ") + T("Vorschlag", "Suggestion");
+            };
+            bug = (Button)Press.Invoke(null, new object[] { stepTwo, "tikiz report kind bug", "", 0f, 106f, 232f, 46f, (Action)delegate { kind = 0; mark(); } });
+            idea = (Button)Press.Invoke(null, new object[] { stepTwo, "tikiz report kind idea", "", 240f, 106f, 232f, 46f, (Action)delegate { kind = 1; mark(); } });
+            mark();
+            TMP_FontAsset font = text.font;
+            Put(stepTwo, "tikiz report user label", T("Nutzername (freiwillig)", "User name (optional)"), 18, 0f, 164f, PageW, 26f, true, Ink);
+            userBox = Field(stepTwo, "tikiz report user box", 0f, 192f, PageW - 10f, 44f, T("z. B. dein Name auf Nexus Mods, dann können wir dir dort antworten", "e.g. your Nexus Mods name, so we can reply to you there"), false, 60, font);
+            Put(stepTwo, "tikiz report title label", T("Titel", "Title"), 18, 0f, 246f, PageW, 26f, true, Ink);
+            titleBox = Field(stepTwo, "tikiz report title box", 0f, 274f, PageW - 10f, 44f, T("Kurz, worum es geht", "In short, what it is about"), false, 120, font);
+            Put(stepTwo, "tikiz report desc label", T("Beschreibung", "Description"), 18, 0f, 328f, PageW, 26f, true, Ink);
+            descBox = Field(stepTwo, "tikiz report desc box", 0f, 356f, PageW - 10f, 120f, T("Was ist passiert oder was wünschst du dir? Wann tritt es auf?", "What happened or what would you like? When does it happen?"), true, 2000, font);
+            Action submit = delegate { if (chosen.Count > 0) Send(text, mods, chosen[0], false); };
+            Accent((Button)Press.Invoke(null, new object[] { stepTwo, "tikiz report send", T("Senden", "Send"), 0f, 492f, 472f, 52f, submit }));
+            restart = delegate { chosen.Clear(); markMods(); stepTwo.gameObject.SetActive(false); stepOne.gameObject.SetActive(true); hint1.text = T("Um welche Mod geht es? Du kannst mehrere wählen.", "Which mod is it about? You can pick several."); };
+            stepTwo.gameObject.SetActive(false);
+        }
+        // Hervorgehobener Knopf in der Farbe des Fertig-Knopfs der Einstellungen
+        private static void Accent(Button b)
+        {
+            if (b == null) return;
+            var img = b.GetComponent<Image>(); if (img != null) img.color = new Color32(244, 178, 136, 255);
+            var cb = b.colors; cb.normalColor = Color.white; cb.highlightedColor = new Color(1.06f, 1.06f, 1.06f); b.colors = cb;
+        }
+        // Eingabefeld im Stil der Einstellungen (helles Feld, dunkle Schrift)
+        private static TMP_InputField Field(RectTransform parent, string name, float x, float y, float w, float h, string hint, bool multi, int limit, TMP_FontAsset font)
+        {
+            var go = new GameObject(name, typeof(RectTransform)); var rt = (RectTransform)go.transform; rt.SetParent(parent, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f); rt.pivot = new Vector2(0f, 1f); rt.anchoredPosition = new Vector2(x, -y); rt.sizeDelta = new Vector2(w, h);
+            var bg = go.AddComponent<Image>(); bg.color = new Color32(250, 250, 248, 255);
+            var ol = go.AddComponent<UnityEngine.UI.Outline>(); ol.effectColor = Line; ol.effectDistance = new Vector2(1f, -1f);
+            var areaGo = new GameObject("Text Area", typeof(RectTransform), typeof(RectMask2D)); var art = (RectTransform)areaGo.transform; art.SetParent(rt, false);
+            art.anchorMin = Vector2.zero; art.anchorMax = Vector2.one; art.offsetMin = new Vector2(12f, 8f); art.offsetMax = new Vector2(-12f, -8f);
+            TextMeshProUGUI Make(string n, Color col, bool italic)
+            {
+                var tg = new GameObject(n, typeof(RectTransform)); var tr = (RectTransform)tg.transform; tr.SetParent(art, false);
+                tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = tr.offsetMax = Vector2.zero;
+                var t = tg.AddComponent<TextMeshProUGUI>(); if (font != null) t.font = font; t.fontSize = 18; t.color = col;
+                t.alignment = multi ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.Left; t.textWrappingMode = multi ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+                if (italic) t.fontStyle = FontStyles.Italic;
+                return t;
+            }
+            var ph = Make("Placeholder", Muted, true); ph.text = hint;
+            var txt = Make("Text", Ink, false);
+            var input = go.AddComponent<TMP_InputField>();
+            input.textViewport = art; input.textComponent = txt; input.placeholder = ph; input.characterLimit = limit;
+            input.lineType = multi ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
+            if (font != null) input.fontAsset = font; input.pointSize = 18; input.targetGraphic = bg; go.AddComponent<PassScroll>();   // Mausrad ueber dem Feld scrollt trotzdem die Seite
+            return input;
+        }
+        // Gibt das Mausrad an die umgebende Seite weiter (Eingabefelder wuerden es sonst schlucken)
+        internal sealed class PassScroll : MonoBehaviour, UnityEngine.EventSystems.IScrollHandler
+        {
+            public void OnScroll(UnityEngine.EventSystems.PointerEventData data)
+            {
+                var sr = transform.parent != null ? transform.parent.GetComponentInParent<ScrollRect>() : null;
+                if (sr != null) sr.OnScroll(data);
+            }
+        }
         private static PluginInfo reported;
         private static string lastCode;
         private static bool sending;
@@ -525,7 +616,9 @@ namespace Tikiz.Common
                 if (!github) { reported = about; lastCode = null; }
                 // GitHub after a mod click: the report is already there, sending it twice only counts against the limit
                 if (github && lastCode != null) { Done(text, about, lastCode, true); return; }
-                string full = Report.Build(mods);
+                string user = userBox != null ? userBox.text.Trim() : "", title = titleBox != null ? titleBox.text.Trim() : "", desc = descBox != null ? descBox.text.Trim() : "";
+                if (!github && (title.Length == 0 || desc.Length == 0)) { text.text = T("Bitte Titel und Beschreibung eintragen, damit wir wissen, worum es geht.", "Please enter a title and a description so we know what it is about."); return; }
+                string full = github && title.Length == 0 ? Report.Build(mods) : Report.Build(mods, kind == 1 ? "Suggestion" : "Bug", title, desc, user, ChosenNames());
                 sending = true;
                 text.text = T("Wird gesendet ...", "Sending ...");
                 Report.Upload(full, about, delegate (string code, string why)
@@ -554,7 +647,15 @@ namespace Tikiz.Common
         {
             string name = about == null ? "Tikiz Mods" : about.Metadata.Name + " " + about.Metadata.Version;
             bool copied = Report.Copy("Tikiz report code " + code + " (" + name + ", game " + Application.version + ")\nWhat happened: ");
-            Application.OpenURL(github ? Report.GitHubUrl(about, code) : Report.NexusUrl(about));
+            if (!github)
+            {
+                // Formular: Titel und Beschreibung sind schon im Bericht, kein Browser noetig. Felder leeren, damit nichts doppelt geht.
+                bool named = userBox != null && userBox.text.Trim().Length > 0;
+                if (titleBox != null) titleBox.text = ""; if (descBox != null) descBox.text = "";
+                Thanks(text, about, code, named);
+                return;
+            }
+            Application.OpenURL(Report.GitHubUrl(about, code));
             string paste = github
                 ? T("Der Code ist dort schon eingetragen. Noch kurz schreiben, was passiert ist, und absenden.", "The code is already filled in there. Write briefly what happened and send.")
                 : copied ? T("Dort ins Kommentarfeld klicken, Strg+V drücken, dazuschreiben was passiert ist, absenden.", "Click into the comment box there, press Ctrl+V, add what happened, send.")
@@ -562,6 +663,30 @@ namespace Tikiz.Common
             if (text != null) text.text = T("Gesendet, danke! Dein Code: ", "Sent, thank you! Your code: ") + code + ". " + T("Die Seite ist im Browser offen. ", "The page is open in your browser. ") + paste;
         }
 
+        // Dankeseite statt Formular: Code, kurzer Text, "Weitere Meldung" bringt das leere Formular zurueck
+        private static void Thanks(TMP_Text text, PluginInfo about, string code, bool named)
+        {
+            if (text == null) return;
+            var area = (RectTransform)text.transform.parent;
+            var hidden = new List<GameObject>();
+            foreach (Transform ch in area) if (ch.gameObject.activeSelf) { ch.gameObject.SetActive(false); hidden.Add(ch.gameObject); }
+            var made = new List<GameObject>();
+            made.Add(Put(area, "tikiz thanks title", T("Danke für deine Meldung!", "Thank you for your report!"), 26, 0f, 0f, PageW, 40f, true, Ink).gameObject);
+            var body = Put(area, "tikiz thanks text", T("Sie ist bei uns angekommen. Dein Code: ", "It has arrived. Your code: ") + code + "\n\n" + (named
+                ? T("Wir schauen sie uns an und antworten dir auf Nexus Mods.", "We will look into it and reply to you on Nexus Mods.")
+                : T("Wir schauen sie uns an. Wenn du eine Antwort möchtest, poste den Code auf der Seite der Mod.", "We will look into it. If you would like an answer, post the code on the mod page.")), 20, 0f, 56f, PageW, 140f, false, Muted);
+            body.alignment = TextAlignmentOptions.TopLeft; body.textWrappingMode = TextWrappingModes.Normal; made.Add(body.gameObject);
+            Action again = delegate
+            {
+                foreach (var g in made) if (g != null) UnityEngine.Object.Destroy(g);
+                foreach (var g in hidden) if (g != null) g.SetActive(true);
+                if (restart != null) restart();
+                text.text = T("Art wählen, Titel und Beschreibung eintragen (Nutzername freiwillig), die Mod wählen und auf Absenden klicken. Ohne deinen Klick wird nichts gesendet. Das Protokoll geht mit (ohne persönliche Daten), das hilft uns beim Verstehen.", "Pick the kind, enter a title and a description (user name optional), pick the mod and click Send. Nothing is sent without your click. The log goes along (no personal data), it helps us understand.");
+            };
+            Action page = delegate { if (about != null) Application.OpenURL(Report.NexusUrl(about)); };
+            made.Add(((Button)Press.Invoke(null, new object[] { area, "tikiz thanks again", T("Weitere Meldung", "Another report"), 0f, 210f, 300f, 46f, again })).gameObject);
+            made.Add(((Button)Press.Invoke(null, new object[] { area, "tikiz thanks page", T("Mod-Seite öffnen", "Open the mod page"), 316f, 210f, 300f, 46f, page })).gameObject);
+        }
         private static string Show(ConfigEntryBase e)
         {
             string all = Tag(e, "names:");

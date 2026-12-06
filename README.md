@@ -1,6 +1,6 @@
 # Tikiz Mods for PC Store Together
 
-Fourteen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English and German, depending on the language of the game.
+Fourteen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English, German and Spanish, depending on the language of the game (any other language shows English).
 
 *[Deutsche Anleitung weiter unten](#deutsch)*
 
@@ -39,6 +39,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - Overview: what sells, what does not, profit per product. Reorder: what is missing on the shelves, straight into the cart. Prices: suggestions, new products can get theirs automatically. Lost sales: what customers wanted and did not find.
 - Reserve: how many spare cartons of a product should stay in the storage once the shelf is full. An opened carton counts as one.
 - By default the reorder page needs the game's stock planner upgrade.
+- Sorting on the ordering page: the game's hidden sort menu is back, with two more ways. Featured, price up or down, best margin, name, tier (cheap to high end) and brand. Works in every category.
 
 ## Tikiz Branch Manager
 - A new employee on the Employees page: $5000 once, then $100 per day with work done. Needs no other mod.
@@ -74,7 +75,8 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 
 ## Tikiz Rack Signs
 - Look at a PC storage shelf and press **O**: type a text, choose one of twelve colours.
-- The same window tells the branch manager what the shelf is for: bought, rebuilt, new jobs, finished jobs, waits for parts, only for me. Several purposes can be ticked for one shelf.
+- The same window tells the branch manager what the shelf is for: bought, rebuilt, newly built, new jobs, finished jobs, waits for parts, only for me. Several purposes can be ticked for one shelf.
+- Sales displays for PCs get a sign too, and you choose which PCs the branch manager sells there: bought (refurbished) ones, newly built ones, or both. So new and refurbished PCs stay apart.
 
 ## Tikiz Rack Fix
 - Two fixes for the storage racks that hold cartons, each with its own switch.
@@ -83,6 +85,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 
 ## Tikiz Smart Helpers
 - Rules for the stock helpers of the game, each with its own switch. Host only.
+- Shelves are filled completely: the game only takes stock from a storage rack once a sales shelf is half empty. With this switch the helpers top up as soon as something is missing.
 - They collect single items from the floor: onto the sales shelf if it needs them, otherwise into a carton of the same product on a storage rack.
 - Instead of carrying single items by hand they pack all items of the same product lying around into a new carton, which costs what an empty carton costs in the shop ($2), and put it away like a delivery.
 - For a delivery of two or more cartons outside, a helper fetches a free box trolley, loads up to five cartons, pushes it to the storage racks with both hands on the handle, carries the cartons into their bays one by one and brings the trolley back. Cartons already in the storage room are simply carried.
@@ -94,6 +97,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - **M** opens it straight on one app, the employees page by default. **F8** opens the settings of the Tikiz mods directly.
 - It comes up as a tablet: tilted from below into your hands, in a case with bezel and camera, a little smaller than the screen so the shop stays visible around it. Put away it tilts down out of view. The size can be set, the case switched off.
 - It is the computer of the game itself. As there you need free hands. All keys can be changed.
+- With a controller, **L3 + R3** (both sticks pressed) opens and closes it.
 
 ## Tikiz Trolley Bay
 - Two parking slots for the box trolleys, drawn with the white parking lines of the game.
@@ -105,7 +109,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
 
 ## Report a problem
-**Settings > Tikiz-Mods > Report a problem**, then click the mod that causes trouble. The report goes to tikiz.dev, you get a short code, the mod's Nexus page opens and the code is already copied: click into the comment box, press Ctrl+V, add what happened, send. No account needed. What is sent and for how long: [tikiz.dev/berichte](https://tikiz.dev/berichte). If sending fails, the report lands on your desktop instead. A button for GitHub is there as well. The report contains versions, settings, log and the exact state of a PC whose rebuild stopped. Your Windows user name is removed. Nothing is sent without your click. You can also open a [new issue](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose) yourself.
+**Settings > Tikiz-Mods > Report a problem**. Step 1: tick the mods it is about, then **Next**. Step 2: bug or suggestion, a title and what happened (your user name is optional, for example your Nexus name so we can answer you there), then **Send**. The report goes to tikiz.dev together with the log, and you get a short code. No account needed. What is sent and for how long: [tikiz.dev/berichte](https://tikiz.dev/berichte). The report contains versions, settings, log and the exact state of a PC whose rebuild stopped. Your Windows user name is removed. Nothing is sent without your click. You can also open a [new issue](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose) yourself.
 
 ## Install
 1. Install [BepInEx 5 (x64, Mono)](https://github.com/BepInEx/BepInEx/releases) into the game folder and start the game once. Made and tested with 5.4.23.6.
@@ -131,26 +135,26 @@ Needs the .NET SDK and BepInEx in the game folder.
 
 # Deutsch
 
-Vierzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch und Englisch, je nach Sprache des Spiels.
+Vierzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch, Englisch und Spanisch, je nach Sprache des Spiels (jede andere Sprache zeigt Englisch).
 
 - **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage), bereitet angekaufte PCs auf (nur Defektes und Fehlendes ersetzen, Teile zuerst aus dem Lager) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
-- **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen.
+- **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen. Auf der Bestellseite sortierst du nach Empfehlung, Preis, Marge, Name, Stufe oder Marke.
 - **Tikiz Branch Manager:** eine Filialleitung zum Einstellen. Nimmt Aufträge an, kauft PCs an und handelt dabei, bestellt Teile und Ware und lässt immer deinen Geldpuffer übrig. Läuft selbst durch den Laden, nimmt PCs an, repariert sie an der Werkbank und gibt sie heraus. Holt Pakete mit Kiste oder Rollwagen, bereitet angekaufte PCs auf oder baut sie nach deiner Vorlage um, stellt sie mit Preis in den Verkauf und räumt das Werkstattlager auf. Am Rand kann stehen, was gerade passiert und was als Nächstes kommt. Mit **V** siehst du mit den Augen der Filialleitung.
 - **Tikiz Crate:** Tragekiste für zehn verschiedene Artikel (**T**).
 - **Tikiz Auto Day:** öffnet morgens den Laden, beendet abends den Tag, sobald du ihn selbst beenden könntest, Plus und Minus ändern das Tempo der Uhr.
 - **Tikiz Screw Helper:** Die erste Schraube machst du, der Rest folgt. **F7** öffnet ein Fenster zum Ausbauen per Haken.
 - **Tikiz Real Names:** echte Marken- und Produktnamen für 214 Produkte, im Spiel an- und abschaltbar.
 - **Tikiz Quick Sell:** zwei Knöpfe im Werkstattlager, alle defekten oder alle gebrauchten Teile verkaufen.
-- **Tikiz Rack Signs:** eigene Schilder über den PC-Regalen (**O**). Im selben Fenster legst du fest, wofür die Filialleitung das Regal nutzt.
+- **Tikiz Rack Signs:** eigene Schilder über den PC-Regalen (**O**). Im selben Fenster legst du fest, wofür die Filialleitung das Regal nutzt, auch „Neu gebaut“. Verkaufsregale für PCs bekommen ebenfalls ein Schild: angekaufte, neu gebaute oder beide.
 - **Tikiz Rack Fix:** E halten nimmt ein Lagerregal auch dann auf, wenn alle Fächer voll sind (kurz E nimmt weiter den Karton), und ein Karton landet in dem Fach, auf dessen Boden du zielst.
-- **Tikiz Smart Helpers:** Regeln für die Lagerhelfer. Sie packen herumliegende Einzelteile in einen neuen Karton (kostet wie ein leerer Karton im Laden), holen bei Lieferungen den Rollwagen und fahren bis zu fünf Kartons ins Lager, nehmen offene Kartons mit und räumen auch Kartons ein, die du angefasst hast. Wählbar: nur in beschriftete Fächer, neue Produkte einlagern, leere Fächer freigeben.
-- **Tikiz Tablet:** der Laden-PC als Tablet. **Tab** holt ihn hoch, wo du gerade stehst, im Gehäuse und etwas kleiner, der Laden bleibt drumherum sichtbar. **M** öffnet direkt eine App (Standard: Mitarbeiter), **F8** die Einstellungen der Tikiz-Mods.
+- **Tikiz Smart Helpers:** Regeln für die Lagerhelfer. Sie packen herumliegende Einzelteile in einen neuen Karton (kostet wie ein leerer Karton im Laden), holen bei Lieferungen den Rollwagen und fahren bis zu fünf Kartons ins Lager, nehmen offene Kartons mit und räumen auch Kartons ein, die du angefasst hast. Sie füllen Verkaufsregale ganz auf statt erst bei halb leer. Wählbar: nur in beschriftete Fächer, neue Produkte einlagern, leere Fächer freigeben.
+- **Tikiz Tablet:** der Laden-PC als Tablet. **Tab** holt ihn hoch, wo du gerade stehst, im Gehäuse und etwas kleiner, der Laden bleibt drumherum sichtbar. **M** öffnet direkt eine App (Standard: Mitarbeiter), **F8** die Einstellungen der Tikiz-Mods. Am Controller öffnen **L3 + R3** das Tablet.
 - **Tikiz Trolley Bay:** zwei Parkbuchten für die Rollwagen. Berührt ein Wagen eine freie Bucht, leuchtet sie grün, lässt du los, gleitet er hinein. **F7** setzt den Platz.
 - **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.
 
-**Problem melden:** Einstellungen > Tikiz-Mods > Problem melden, dann die Mod anklicken, die Probleme macht. Der Bericht geht an tikiz.dev, du bekommst einen kurzen Code, die Nexus-Seite der Mod öffnet sich und der Code ist schon kopiert: ins Kommentarfeld klicken, Strg+V, dazuschreiben was passiert ist, absenden. Ein Konto brauchst du nicht. Was gesendet wird: [tikiz.dev/berichte](https://tikiz.dev/berichte). Klappt das Senden nicht, liegt der Bericht stattdessen auf deinem Desktop. Einen Knopf für GitHub gibt es auch. Dein Windows-Name wird entfernt, ohne deinen Klick wird nichts gesendet. Du kannst auch selbst eine [neue Meldung](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose) anlegen.
+**Problem melden:** Einstellungen > Tikiz-Mods > Problem melden. Schritt 1: die betroffenen Mods anhaken, **Weiter**. Schritt 2: Fehler oder Vorschlag, Titel und Beschreibung (Nutzername freiwillig, etwa dein Nexus-Name, damit wir dort antworten können), **Senden**. Der Bericht geht samt Protokoll an tikiz.dev, du bekommst einen kurzen Code. Ein Konto brauchst du nicht. Was gesendet wird: [tikiz.dev/berichte](https://tikiz.dev/berichte). Dein Windows-Name wird entfernt, ohne deinen Klick wird nichts gesendet. Du kannst auch selbst eine [neue Meldung](https://github.com/tikiz-dev/tikiz-mods-pc-store-together/issues/new/choose) anlegen.
 
 **Installation:** [BepInEx 5 (x64, Mono)](https://github.com/BepInEx/BepInEx/releases) in den Spielordner, Spiel einmal starten, dann die gewünschte Mod in den Spielordner entpacken. Erscheint kein Protokoll in `BepInEx/LogOutput.log`, in `BepInEx/config/BepInEx.cfg` den Wert `HideManagerGameObject` auf `true` setzen. Zum Entfernen die DLL löschen.
 

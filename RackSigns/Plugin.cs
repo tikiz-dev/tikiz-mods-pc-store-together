@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -18,7 +18,7 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.0")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.1")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f;
@@ -82,7 +82,7 @@ namespace Tikiz.RackSigns
         private bool Wanted(ShelfUnit u)
         {
             ShelfDefinition d = u != null && u.IsDocumentReady ? u.Definition : null;
-            return d != null && (d.pcStorage || (cartons.Value && d.cartonStorage));
+            return d != null && (d.pcStorage || d.customPcDisplay || (cartons.Value && d.cartonStorage));
         }
 
         // The shelf in the middle of the screen. Goes by direction, so PCs and boxes in front of it do not matter.

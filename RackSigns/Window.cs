@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using HarmonyLib;
@@ -105,7 +105,7 @@ namespace Tikiz.RackSigns
             RectTransform back = StoreUi.Rect("Modal scrim", canvas.transform, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
             StoreUi.Fill(back);
             StoreUi.Surface(back, new Color(0f, 0f, 0f, 0.55f), true);
-            RectTransform panel = StoreUi.Rect("Panel", canvas.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(760f, u.Definition.pcStorage ? 674f : 520f), Vector2.zero);
+            RectTransform panel = StoreUi.Rect("Panel", canvas.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(760f, u.Definition.pcStorage ? 674f : u.Definition.customPcDisplay ? 622f : 520f), Vector2.zero);
             StoreUi.Surface(panel, TerminalUi.Theme.Surface, true);
             Label(panel, T("Schild über dem Regal", "Sign above the shelf"), 30, true, 32f, 20f, 696f, 44f);
 
@@ -152,23 +152,27 @@ namespace Tikiz.RackSigns
             useFaces.Clear(); useTexts.Clear();
             use = RackUse.Of(u.InstanceId);
             bottom = 412f;
-            if (u.Definition.pcStorage)
+            bool sale = u.Definition.customPcDisplay && !u.Definition.pcStorage;
+            shownUses = new int[0];
+            if (u.Definition.pcStorage || sale)
             {
-                Label(panel, T("Was die Filialleitung hier abstellt (mehrere möglich)", "What the branch manager puts here (several possible)"), 18, true, 32f, 404f, 696f, 28f);
-                for (int i = 0; i < 7; i++)
+                // Storage shelves: every purpose. Sales displays: bought or newly built PCs.
+                shownUses = sale ? new[] { RackUse.Any, RackUse.Bought, RackUse.Built } : RackUse.Shown;
+                Label(panel, sale ? T("Welche PCs die Filialleitung hier verkauft (mehrere möglich)", "Which PCs the branch manager sells here (several possible)") : T("Was die Filialleitung hier abstellt (mehrere möglich)", "What the branch manager puts here (several possible)"), 18, true, 32f, 404f, 696f, 28f);
+                for (int i = 0; i < shownUses.Length; i++)
                 {
-                    int to = i;
+                    int to = shownUses[i];
                     RectTransform r = Box(panel, "Use " + i, 32f + i % 4 * 176f, 436f + i / 4 * 52f, 168f, 46f);
                     Image side = r.gameObject.AddComponent<Image>();
                     useFaces.Add(side);
-                    TMP_Text t = Label(r, RackUse.Name(i), 17, true, 8f, 3f, 152f, 40f);
+                    TMP_Text t = Label(r, RackUse.Name(to), 17, true, 8f, 3f, 152f, 40f);
                     t.alignment = TextAlignmentOptions.Center; t.raycastTarget = false;
                     useTexts.Add(t);
                     Button b = r.gameObject.AddComponent<Button>();
                     b.targetGraphic = side; b.transition = Selectable.Transition.None;
                     b.onClick.AddListener(new UnityAction(delegate { Choose(to); Focus(); }));
                 }
-                bottom = 566f;
+                bottom = shownUses.Length > 4 ? 566f : 514f;
             }
             Action(panel, T("Speichern", "Save"), 32f, 236f, delegate { Keep(input.text); });
             Action(panel, T("Schild entfernen", "Remove sign"), 284f, 220f, delegate { use = RackUse.Any; Keep(""); });
@@ -179,6 +183,7 @@ namespace Tikiz.RackSigns
         }
 
         private static float bottom = 412f;
+        private int[] shownUses = new int[0];
 
         // An empty sign, or one that only names the old purpose, takes the name of the new one
         // Several purposes can be ticked. "Anything" clears them, "only for me" stands alone.
@@ -220,7 +225,8 @@ namespace Tikiz.RackSigns
         {
             for (int i = 0; i < useFaces.Count; i++)
             {
-                bool on = i == RackUse.Any ? use == 0 : RackUse.Has(use, i);
+                int p = i < shownUses.Length ? shownUses[i] : i;
+                bool on = p == RackUse.Any ? use == 0 : RackUse.Has(use, p);
                 useFaces[i].color = on ? Color.white : new Color(1f, 1f, 1f, 0.12f);
                 useTexts[i].color = on ? new Color(0.1f, 0.12f, 0.14f) : Color.white;
             }

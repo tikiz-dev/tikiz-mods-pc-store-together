@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
@@ -20,12 +20,13 @@ namespace Tikiz.Tablet
     // The shop computer from anywhere, like a tablet in your pocket: one key opens the same screen you get at the desk, without walking there.
     // A second key goes straight to one app (the employees by default), a third one to the settings of the Tikiz mods.
     // Nothing new is drawn: it is the computer of the game, only without the way to it.
-    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.4.0.1")]
+    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.4.0.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
         private static Plugin I;
         private static ConfigEntry<Key> open, direct, mods;
+        private static ConfigEntry<bool> padCombo;
         private static ConfigEntry<string> app;
         private static readonly string[] Apps = { "Employees", "Management", "Mail", "PC Parts Store", "Stock Store", "Stock Manager", "Tradeyard", "Bank", "Calendar", "Shop improvements" };
 
@@ -42,6 +43,7 @@ namespace Tikiz.Tablet
         {
             L = Logger; I = this;
             open = Config.Entry("Tablet", "Key", Key.Tab, "Taste: Laden-PC öffnen", "Key: open the shop computer", help: "Öffnet den Laden-PC von überall, ohne hinzulaufen. Dieselbe Taste oder Esc schließt ihn wieder, du stehst danach, wo du warst.|Opens the shop computer from anywhere, without walking to it. The same key or Esc closes it again, and you stand where you were.");
+            padCombo = Config.Entry("Tablet", "PadCombo", true, "Controller: L3 + R3 öffnet das Tablet", "Controller: L3 + R3 opens the tablet", help: "Beide Sticks gleichzeitig drücken öffnet und schließt das Tablet, wie die Taste.|Pressing both sticks at the same time opens and closes the tablet, like the key.");
             direct = Config.Entry("Tablet", "DirectKey", Key.M, "Taste: direkt zu einer App", "Key: straight to one app", help: "Öffnet den Laden-PC gleich mit der App darunter.|Opens the shop computer with the app below right away.");
             Func<string[]> all = () => Apps;
             app = Config.Entry("Tablet", "DirectApp", "Employees", "Diese App", "This app", null, all, help: "Mitarbeiter: einstellen, Kasse zuteilen, Schicht der Lagerhelfer und der Filialleitung.|Employees: hiring, assigning a till, the shift of the stock helpers and of the branch manager.", names: "Employees=Mitarbeiter/Employees;Management=Verwaltung/Management;Mail=E-Mail/Mail;PC Parts Store=Teile bestellen/PC parts store;Stock Store=Ware bestellen/Stock store;Stock Manager=Stock Manager/Stock Manager;Tradeyard=Tradeyard/Tradeyard;Bank=Bank/Bank;Calendar=Kalender/Calendar;Shop improvements=Ladenverbesserungen/Shop improvements");
@@ -487,6 +489,14 @@ namespace Tikiz.Tablet
             return Keyboard.current != null && k.Value != Key.None && Keyboard.current[k.Value].wasPressedThisFrame;
         }
 
+        // Controller: beide Sticks gedrueckt (L3 + R3), ausgeloest im Moment, in dem der zweite dazukommt
+        private static bool PadCombo()
+        {
+            Gamepad g = Gamepad.current;
+            if (g == null || padCombo == null || !padCombo.Value) return false;
+            return g.leftStickButton.isPressed && g.rightStickButton.isPressed && (g.leftStickButton.wasPressedThisFrame || g.rightStickButton.wasPressedThisFrame);
+        }
+
         private void Update()
         {
             try { Animate(); } catch (Exception e) { animIn = animOut = false; L.LogWarning("Tablet lift: " + e.Message); }
@@ -498,7 +508,7 @@ namespace Tikiz.Tablet
                 Later(p);
                 if (Typing()) return;
                 if (Pressed(mods)) { Settings(p); return; }
-                bool one = Pressed(open), two = Pressed(direct);
+                bool one = Pressed(open) || PadCombo(), two = Pressed(direct);
                 if (!one && !two) return;
                 if (p.InTerminalMode)
                 {

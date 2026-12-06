@@ -10,7 +10,7 @@ using Tikiz.Common;
 namespace Tikiz.SkipIntro
 {
     // The three logos before the main menu take 9 seconds. Skips them, or lets any key skip them.
-    [BepInPlugin("tikiz.skipintro", "Tikiz Skip Intro", "1.4.0.0")]
+    [BepInPlugin("tikiz.skipintro", "Tikiz Skip Intro", "1.4.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;

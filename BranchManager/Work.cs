@@ -544,7 +544,8 @@ namespace Tikiz.BranchManager
         private static bool Store(PcMobility pc, string state, bool own, out ShelfUnit shelf, out int slot)
         {
             bool job = pc.Assembly.RepairJobId != 0;
-            int kind = state == "done" ? (job ? RackUse.DoneJobs : RackUse.Rebuilt) : job ? RackUse.NewJobs : RackUse.Bought;
+            // PCs built new (from a build plan, no trade-in) have their own shelves, apart from bought ones
+            int kind = job ? (state == "done" ? RackUse.DoneJobs : RackUse.NewJobs) : pc.Assembly.TradeInId == 0 ? RackUse.Built : state == "done" ? RackUse.Rebuilt : RackUse.Bought;
             int[] order = own ? new[] { kind } : state == "parts" ? new[] { RackUse.Parts, kind, RackUse.Any } : new[] { kind, RackUse.Any };
             foreach (int want in order)
                 foreach (ShelfUnit u in ShelfUnit.All())

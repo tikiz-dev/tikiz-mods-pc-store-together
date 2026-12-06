@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -13,11 +13,13 @@ namespace Tikiz.Common
 {
     internal static class Lang
     {
-        // German if the game runs in German, English for every other language.
+        // German if the game runs in German, Spanish (table in Es.cs) if it runs in Spanish, English for every other language.
         internal static string T(string german, string english)
         {
             string code = Loc.CurrentCode;
-            return code != null && code.StartsWith("de", StringComparison.OrdinalIgnoreCase) ? german : english;
+            if (code != null && code.StartsWith("de", StringComparison.OrdinalIgnoreCase)) return german;
+            if (code != null && english != null && code.StartsWith("es", StringComparison.OrdinalIgnoreCase) && Es.Map.TryGetValue(english, out string es)) return es;
+            return english;
         }
 
         // Config entry with a German and an English label for the settings tab.
@@ -96,7 +98,10 @@ namespace Tikiz.Common
     // A shelf can have several purposes: the value is a set of bits, 0 is no purpose (anything). "Only for me" stands alone.
     internal static class RackUse
     {
-        internal const int Any = 0, Bought = 1, Rebuilt = 2, NewJobs = 3, DoneJobs = 4, Parts = 5, Mine = 6;
+        internal const int Any = 0, Bought = 1, Rebuilt = 2, NewJobs = 3, DoneJobs = 4, Parts = 5, Mine = 6, Built = 7;
+
+        // Order of the buttons in the window, new purposes next to their relatives
+        internal static readonly int[] Shown = { Any, Bought, Rebuilt, Built, NewJobs, DoneJobs, Parts, Mine };
 
         // Another key than before, so an older DLL of one mod never reads single purposes as sets
         internal static Dictionary<int, int> All
@@ -122,7 +127,7 @@ namespace Tikiz.Common
         {
             if (set == 0) return "";
             var l = new List<string>();
-            for (int i = 1; i <= Mine; i++) if (Has(set, i)) l.Add(Name(i));
+            foreach (int i in Shown) if (i != Any && Has(set, i)) l.Add(Name(i));
             return string.Join(", ", l.ToArray());
         }
 
@@ -146,6 +151,7 @@ namespace Tikiz.Common
                 case DoneJobs: return Lang.T("Erledigte Aufträge", "Finished jobs");
                 case Parts: return Lang.T("Wartet auf Teile", "Waits for parts");
                 case Mine: return Lang.T("Nur für mich", "Only for me");
+                case Built: return Lang.T("Neu gebaut", "Newly built");
                 default: return Lang.T("Egal", "Anything");
             }
         }

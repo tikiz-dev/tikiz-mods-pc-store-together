@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using BepInEx.Configuration;
@@ -240,12 +240,11 @@ namespace Tikiz.BranchManager
             Area("Verkauf", "Sale");
             if (SaleOpen)
             {
-                bool slots = SaleSlot(out _, out _);
                 foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                 {
                     if (pc == null || load == pc || !ForSale(pc)) continue;
                     if (OnSale(pc)) { if (NeedsPrice(pc)) Next((pc.DisplayPriceCents > 0 ? T("ändert Preis: ", "changes price: ") : T("preist aus: ", "puts a price on: ")) + Title(pc), Key(pc)); }
-                    else if (slots) Next(T("stellt aus: ", "puts up: ") + Title(pc), Key(pc));
+                    else if (SaleSlot(pc, out _, out _)) Next(T("stellt aus: ", "puts up: ") + Title(pc), Key(pc));
                     else Hold(T("kein Platz im Verkaufsregal: ", "no room on a display: ") + Title(pc));
                 }
             }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -17,12 +17,12 @@ namespace Tikiz.SmartHelpers
     // Rules for the stock helpers of the game (the assistants that refill shelves and put cartons away).
     // The game leaves opened cartons and cartons the player has touched on the floor. Here you choose what the helpers do with them,
     // whether they may start new bays, and whether an empty bay keeps its label.
-    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.0.1")]
+    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.0.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
         private static Plugin I;
-        private static ConfigEntry<bool> opened, moved, loose, pack, labelled, fresh, free, trace, always;
+        private static ConfigEntry<bool> opened, moved, loose, pack, labelled, fresh, free, trace, always, topUp;
 
         private static readonly MethodInfo GetOpen = AccessTools.PropertyGetter(typeof(StockBox), "Open");
         private static readonly MethodInfo GetDelivered = AccessTools.PropertyGetter(typeof(StockBoxMobility), "IsAsDelivered");
@@ -42,7 +42,10 @@ namespace Tikiz.SmartHelpers
             labelled = Config.Entry("Helpers", "LabelledOnly", false, "Nur in beschriftete Fächer", "Only into labelled bays", help: "Ein Karton kommt nur in ein Fach, das schon das Etikett dieses Produkts trägt. Die Helfer legen keine neuen Fächer an.|A carton only goes into a bay that already carries the label of its product. The helpers do not start new bays.");
             fresh = Config.Entry("Helpers", "NewProducts", false, "Neue Produkte einlagern", "Put away new products too", help: "Auch Produkte, die noch in keinem Lagerregal liegen, bekommen ein Fach. Aus: wie im Spiel nur Produkte, die schon einen Platz haben.|Products that are not on any storage rack yet get a bay as well. Off: as in the game, only products that already have a place.", needs: "!LabelledOnly");
             free = Config.Entry("Helpers", "FreeEmptyBays", false, "Leere Fächer freigeben", "Free empty bays", help: "Wird ein Fach leer, verliert es nach ein paar Sekunden sein Etikett und ist frei für anderes. Solange ein Helfer einen Karton dieses Produkts trägt, bleibt das Etikett.|When a bay becomes empty it loses its label after a few seconds and is free for something else. While a helper carries a carton of that product the label stays.", needs: "!LabelledOnly");
+            topUp = Config.Entry("Helpers", "TopUp", true, "Regale ganz auffüllen", "Fill shelves completely", help: "Das Spiel holt Ware aus dem Lagerregal erst, wenn ein Verkaufsregal höchstens halb voll ist. Mit diesem Schalter füllen die Helfer jedes Regal auf, sobald etwas fehlt.|The game only takes stock from a storage rack once a sales shelf is half empty or less. With this switch the helpers top up every shelf as soon as something is missing.");
             var h = new Harmony("tikiz.smarthelpers");
+            Half(h, "AssistantLook");
+            Half(h, "AssistantWhyIdle");
             Swap(h, "AssistantScanCartons", nameof(Rules));
             Swap(h, "TickAssistantFetch", nameof(Rules));
             Swap(h, "AssistantPlanUncover", nameof(Rules));
@@ -64,6 +67,37 @@ namespace Tikiz.SmartHelpers
         }
 
         private static bool On { get { return I != null && I.enabled; } }
+
+        // The game refills a sales shelf out of a storage rack only when "count * 2 <= count + missing" (half empty or less).
+        // The "* 2" goes through Twice: with TopUp it gives count + 1, so any missing piece is enough.
+        private static void Half(Harmony h, string method)
+        {
+            try
+            {
+                MethodInfo m = AccessTools.Method(typeof(StoreCashier), method);
+                if (m == null) { L.LogWarning("Top up: " + method + " not found"); return; }
+                h.Patch(m, transpiler: new HarmonyMethod(typeof(Plugin), nameof(HalfRule)));
+            }
+            catch (Exception e) { L.LogWarning("Top up for " + method + " not possible: " + e.Message); }
+        }
+
+        private static IEnumerable<CodeInstruction> HalfRule(IEnumerable<CodeInstruction> code, MethodBase __originalMethod)
+        {
+            var l = new List<CodeInstruction>(code);
+            MethodInfo twice = AccessTools.Method(typeof(Plugin), nameof(Twice));
+            int done = 0;
+            for (int i = 0; i + 1 < l.Count; i++)
+            {
+                if (l[i].opcode != OpCodes.Ldc_I4_2 || l[i + 1].opcode != OpCodes.Mul) continue;
+                l[i].opcode = OpCodes.Call; l[i].operand = twice;
+                l[i + 1].opcode = OpCodes.Nop; l[i + 1].operand = null;
+                done++;
+            }
+            if (done == 0) L.LogWarning("Top up: rule not found in " + __originalMethod.Name); else L.LogInfo("Top up: " + done + " in " + __originalMethod.Name);
+            return l;
+        }
+
+        private static int Twice(int count) { return On && topUp.Value ? count + 1 : count * 2; }
 
         private static void Swap(Harmony h, string method, string rules)
         {

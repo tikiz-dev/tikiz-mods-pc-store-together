@@ -17,7 +17,7 @@ using static Tikiz.Common.Game;
 namespace Tikiz.QuickSell
 {
     // Two buttons in the workshop storage window: sell all broken or all used parts.
-    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.4.0.0")]
+    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.4.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
