@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -160,7 +160,7 @@ namespace Tikiz.BranchManager
             PutDown();
             if (body != null) Destroy(body);
             crate = null;
-            body = null; anim = null; agent = null; anchor = null; poser = null;
+            body = null; anim = null; agent = null; anchor = null; poser = null; grip = null; gripOn = null; gripWeight = 0f;
         }
 
         // An expansion of the shop can take the floor away
@@ -182,10 +182,11 @@ namespace Tikiz.BranchManager
                 if (load != null && (load.Object == null || !load.Object.IsValid || load.IsCarried)) load = null;
                 stack.RemoveAll(x => x == null || x.Object == null || !x.Object.IsValid || x.IsCarried);
                 Crate();
-                CarryPose pose = crating ? cratePose : load != null ? load.Pose : null;
+                CarryPose pose = crating ? cratePose : load != null ? load.Pose : pushing != null ? PushPose(pushing) : null;
                 if (poser != null) poser.StaffPose = pose;
                 Push();
-                Hands(load == null && !crating && (pushing != null || v.sqrMagnitude < 0.02f) && (pushing != null || handsOn || (atDesk && task.Count == 0)));
+                // pushing the trolley: the push pose above and the grip IK (Trolley.cs) hold the handle
+                Hands(load == null && !crating && pushing == null && v.sqrMagnitude < 0.02f && (handsOn || (atDesk && task.Count == 0)));
                 if (load == null && !crating) return;
                 bool hand = pose != null && pose.itemSpace == CarryPose.ItemSpace.HandAnchor;
                 Matrix4x4 m = pose == null || (hand && anchor == null)

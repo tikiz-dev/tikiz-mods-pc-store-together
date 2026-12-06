@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -32,6 +32,66 @@ namespace Tikiz.BranchManager
             useTrolley = Config.Entry("Workshop", "Trolley", true, "Wagen benutzen", "Use the box trolley", group: "6|Werkstatt|Workshop", help: "Holt ab zwei Kartons mit dem Wagen, bis zu fünf auf einmal.|Fetches two or more cartons with the trolley, up to five at once.", needs: "Parcels");
             try { h.Patch(AccessTools.Method(typeof(BoxTrolley), "MasterSanity"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeSanity))); }
             catch (Exception e) { L.LogWarning("Trolley: " + e.Message); }
+            Application.onBeforeRender += Grip;
+        }
+
+        // ---------------------------------------------------------------- Hands on the handle
+        // The same as the stock helpers of Tikiz Smart Helpers: the trolley's push pose for the arms, then the game's own grip IK
+        // puts both hands onto the grips. The IK component stays switched off and is solved here, right before the frame is drawn
+        // (after the animation and every LateUpdate), so no other mod that patches the grip IK gets in the way.
+        private static readonly MethodInfo GripBones = AccessTools.Method(typeof(PcStore.Player.PushGripIk), "Bones");
+        private static readonly MethodInfo GripSkinning = AccessTools.Method(typeof(PcStore.Player.PushGripIk), "ConfigureSkinning");
+        private static readonly MethodInfo GripSolve = AccessTools.Method(typeof(PcStore.Player.PushGripIk), "Solve");
+        private static readonly FieldInfo GripSkinned = AccessTools.Field(typeof(PcStore.Player.PushGripIk), "skinningConfigured");
+        private static readonly FieldInfo GripLeft = AccessTools.Field(typeof(PcStore.Player.PushGripIk), "left");
+        private static readonly FieldInfo GripRight = AccessTools.Field(typeof(PcStore.Player.PushGripIk), "right");
+        // Solve reads the finger angle from the trolley it holds, so the IK has to know which one
+        private static readonly FieldInfo GripActive = AccessTools.Field(typeof(PcStore.Player.PushGripIk), "active");
+        private PcStore.Player.PushGripIk grip;
+        private BoxTrolley gripOn;
+        private float gripWeight;
+        private bool gripTold;
+
+        private void Grip()
+        {
+            try
+            {
+                if (body == null || anim == null || !body.activeSelf) { gripWeight = 0f; gripOn = null; return; }
+                bool want = pushing != null && pushing.Ready && load == null;
+                gripWeight = Mathf.MoveTowards(gripWeight, want ? 1f : 0f, Time.deltaTime / 0.15f);
+                if (want) gripOn = pushing;
+                if (gripWeight <= 0f || gripOn == null || !gripOn.Ready) { gripOn = null; return; }
+                if (grip == null || grip.gameObject != body)
+                {
+                    grip = body.GetComponent<PcStore.Player.PushGripIk>() ?? body.AddComponent<PcStore.Player.PushGripIk>();
+                    grip.BindAvatar(anim);
+                    grip.enabled = false;
+                }
+                if (!(bool)GripBones.Invoke(grip, null) || !gripOn.TryGetGrips(out Vector3 l, out Vector3 r, out Quaternion frame)) return;
+                if (!(bool)GripSkinned.GetValue(grip)) GripSkinning.Invoke(grip, null);
+                GripActive.SetValue(grip, gripOn);
+                float b = gripWeight * gripWeight * (3f - 2f * gripWeight);
+                GripSolve.Invoke(grip, new object[] { GripLeft.GetValue(grip), -1f, l, frame, b });
+                GripSolve.Invoke(grip, new object[] { GripRight.GetValue(grip), 1f, r, frame, b });
+            }
+            catch (Exception e) { if (!gripTold) { gripTold = true; L.LogWarning("Hands on the trolley: " + (e.InnerException ?? e)); } }
+        }
+
+        // The trolley's own push pose if it has arm bones in it, otherwise the pose of carrying a carton in front (arms forward)
+        private static PcStore.Player.CarryPose cartonPose;
+
+        private static PcStore.Player.CarryPose PushPose(BoxTrolley t)
+        {
+            var own = t.Pose;
+            if (own != null && own.boneRotations != null && own.boneRotations.Length > 0) return own;
+            if (cartonPose == null)
+                foreach (CarriedObject o in CarriedObject.All())
+                {
+                    if (!(o is StockBoxMobility m) || m.Box == null || m.Box.IsPackage) continue;
+                    var p = m.Pose;
+                    if (p != null && p.boneRotations != null && p.boneRotations.Length > 0) { cartonPose = p; break; }
+                }
+            return cartonPose;
         }
 
         // In a narrow aisle the game would take it for lost and put it outside
