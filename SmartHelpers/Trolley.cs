@@ -52,6 +52,7 @@ namespace Tikiz.SmartHelpers
 
         private static readonly Dictionary<StoreCashier, Tour> tours = new Dictionary<StoreCashier, Tour>();
         private static readonly Dictionary<StoreCashier, float> nextLook = new Dictionary<StoreCashier, float>();
+        private static readonly HashSet<StoreCashier> freeBefore = new HashSet<StoreCashier>();
         private static readonly List<StockBoxMobility> riders = new List<StockBoxMobility>();
 
         private void InitTrolley(Harmony h)
@@ -240,11 +241,17 @@ namespace Tikiz.SmartHelpers
         {
             if (!c.HasStateAuthority) return false;
             float now = Time.time;
-            if (nextLook.TryGetValue(c, out float n) && now < n) return false;
-            nextLook[c] = now + 0.2f;   // the game's helper looks for new work a quarter second after he is free: be first
-            if (!(bool)Working.GetValue(c, null)) return No("helper not working");
+            // A helper who has just finished a job looks for the next one on the very next tick (the game's "a quarter second later"
+            // only counts from its last look, which is long past by then). So decide in the moment he becomes free, otherwise he is
+            // already carrying the next carton by hand. While he stays idle a look five times a second is enough.
             int stage = (int)Stage.GetValue(c, null);
-            if ((stage != 0 && stage != 4) || Carton(c) != null) return false;
+            bool free = (stage == 0 || stage == 4) && Carton(c) == null;
+            bool wasFree = freeBefore.Contains(c);
+            if (free) freeBefore.Add(c); else freeBefore.Remove(c);
+            if (!free) return false;
+            if (wasFree && nextLook.TryGetValue(c, out float n) && now < n) return false;
+            nextLook[c] = now + 0.2f;
+            if (!(bool)Working.GetValue(c, null)) return No("helper not working");
             GameObject body = Body(c); NavMeshAgent ag = Agent(c);
             if (body == null || ag == null || !body.activeInHierarchy || !ag.isOnNavMesh) return No("helper has no body or floor");
             foreach (Tour x in tours.Values) if (x.who == c) return false;
@@ -283,7 +290,7 @@ namespace Tikiz.SmartHelpers
             tours[c] = tour;
             pick.StandSpot(out Vector3 stand, out _);
             if (!Go(tour, stand)) { End(tour, "trolley not reachable"); return false; }
-            L.LogInfo("Helper takes trolley " + pick.TrolleyIndex + " for " + waiting.Count + " cartons");
+            L.LogInfo("Helper takes trolley " + pick.TrolleyIndex + " for " + waiting.Count + " cartons" + (wasFree ? "" : ", straight after a job"));
             return true;
         }
 

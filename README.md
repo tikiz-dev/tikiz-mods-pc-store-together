@@ -20,7 +20,7 @@ Fifteen small, separate BepInEx mods for [PC Store Together](https://store.steam
 | **Tikiz Smart Helpers** | Rules for your stock helpers: they pack single items into cartons, push the box trolley for deliveries, take opened cartons, and you decide how they use the storage racks | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/31) |
 | **Tikiz Tablet** | The shop computer as a tablet in your hands: one key lifts it up wherever you stand, the shop stays visible around it | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/32) |
 | **Tikiz Trolley Bay** | Two parking slots for the box trolleys: they light up when you push a trolley over them and it glides in when you let go | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/44) |
-| **Tikiz Workshop Jobs** | More repair jobs at once, a daily limit if you want one, and customers who collect their finished PC even after closing time | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/45) |
+| **Tikiz Workshop Jobs** | More repair jobs at once, as many new jobs a day as you choose (they then arrive faster), and customers who collect their finished PC even after closing time | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/45) |
 
 Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 

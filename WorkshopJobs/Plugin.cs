@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Configuration;
@@ -13,12 +13,14 @@ namespace Tikiz.WorkshopJobs
 {
     // Repair jobs without the branch manager: how many at a time (the game allows benches plus players, so 2 with one bench),
     // how many new ones per day, and customers who collect their finished PC even after closing time.
-    [BepInPlugin("tikiz.workshopjobs", "Tikiz Workshop Jobs", "1.4.0.0")]
+    [BepInPlugin("tikiz.workshopjobs", "Tikiz Workshop Jobs", "1.4.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
         private static Plugin I;
         private static ConfigEntry<string> atOnce, perDay;
+        private static readonly AccessTools.FieldRef<ShopProgress, int> Due = AccessTools.FieldRefAccess<ShopProgress, int>("enquiryDue");
+        private static readonly System.Reflection.PropertyInfo Play = AccessTools.Property(typeof(ShopProgress), "PlaySeconds");
         private static ConfigEntry<bool> lateCollect;
         private static readonly AccessTools.FieldRef<ShopProgress, CustomerSpawner> Spawner = AccessTools.FieldRefAccess<ShopProgress, CustomerSpawner>("repairSpawner");
 
@@ -31,7 +33,7 @@ namespace Tikiz.WorkshopJobs
                 help: "Das Spiel erlaubt Werkbänke plus Spieler, höchstens 8: allein mit einer Werkbank 2, mit drei Werkbänken 4. Fertige PCs, die auf Abholung warten, zählen nicht mit. Hier stellst du mehr ein, eine Werkbank brauchst du weiterhin.|The game allows workbenches plus players, at most 8: solo with one bench 2, with three benches 4. Finished PCs waiting for collection do not count. Set more here, you still need a workbench.",
                 names: "game=Wie im Spiel/Like the game");
             perDay = Config.Entry("Jobs", "PerDay", "game", "Neue Aufträge pro Tag", "New jobs per day", null, daily,
-                help: "So viele neue Auftragsangebote kommen höchstens an einem Tag. Das Spiel hat keine Tagesgrenze: Bei offenem Laden kommt alle 1 bis 2 Minuten ein Angebot, solange die Zahl gleichzeitig nicht erreicht ist.|At most this many new job offers arrive in one day. The game has no daily limit: while the shop is open an offer comes every 1 to 2 minutes as long as the number at a time is not reached.",
+                help: "So viele neue Auftragsangebote kommen an einem Tag. Das Spiel schickt bei offenem Laden nur alle 1 bis 2 Minuten eines, das sind etwa 6 am Tag. Stellst du mehr ein, kommen die Angebote entsprechend schneller, gleichmäßig über den Tag verteilt. Stellst du weniger ein, ist nach dieser Zahl Schluss. Die Zahl gleichzeitig gilt weiter.|This many new job offers arrive in one day. While the shop is open the game sends one only every 1 to 2 minutes, about 6 a day. Set more and the offers come faster to match, spread evenly over the day. Set fewer and they stop at that number. The number at a time still applies.",
                 names: "game=Wie im Spiel/Like the game");
             lateCollect = Config.Entry("Collect", "AfterClosing", true, "Abholen nach Ladenschluss", "Collection after closing",
                 help: "Kunden holen fertige PCs auch ab, wenn der Laden schon zu ist, bis du den Tag beendest. Solange einer unterwegs ist, lässt sich der Tag erst nach dem Bezahlen beenden.|Customers collect finished PCs even when the shop is already closed, until you end the day. While one is on the way, the day can only be ended after they have paid.");
@@ -40,6 +42,8 @@ namespace Tikiz.WorkshopJobs
             catch (Exception e) { L.LogWarning("Jobs at a time not possible: " + e.Message); }
             try { h.Patch(AccessTools.Method(typeof(ShopProgress), "MasterOfferService"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeOffer))); }
             catch (Exception e) { L.LogWarning("Jobs per day not possible: " + e.Message); }
+            try { h.Patch(AccessTools.Method(typeof(ShopProgress), "TickServiceOffers"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterOffers))); }
+            catch (Exception e) { L.LogWarning("Faster offers not possible: " + e.Message); }
             try
             {
                 h.Patch(AccessTools.Method(typeof(ShopProgress), "TickRepairs"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterTickRepairs)));
@@ -88,6 +92,32 @@ namespace Tikiz.WorkshopJobs
             catch (Exception) { return true; }
         }
 
+        // ---------------------------------------------------------------- Pace of the offers
+        // The game draws the moment of the next offer (enquiryDue, in seconds of play) 60 to 120 seconds ahead, which makes
+        // about 6 offers in a day. With more jobs per day chosen the wait is cut so that this many fit into the open day,
+        // spread evenly; the game then makes the offer itself, with all its own rules. No extra setting for the player.
+        private static int toldPace;
+
+        private static void AfterOffers(ShopProgress __instance)
+        {
+            try
+            {
+                int limit = Number(perDay.Value);
+                if (!On || limit <= 0 || !__instance.HasStateAuthority) return;
+                StoreCareer c = StoreCareer.Instance;
+                if (c == null || c.Clock == null) return;
+                int max = Mathf.Max(5, Mathf.RoundToInt(c.Clock.OpenDuration / limit));
+                if (max >= 120) return;   // the game is fast enough for this many
+                int due = Due(__instance);
+                if (due < 0) return;
+                int play = (int)Play.GetValue(__instance, null);
+                if (due - play <= max) return;
+                int min = Mathf.Max(3, max * 6 / 10);
+                Due(__instance) = play + UnityEngine.Random.Range(min, max + 1);
+                if (toldPace != max) { toldPace = max; L.LogInfo("Offers every " + min + " to " + max + " s for " + limit + " jobs a day (game 60 to 120)"); }
+            }
+            catch (Exception) { }
+        }
         // ---------------------------------------------------------------- Collection after closing
         // The game sends collection customers only while the shop is open. After closing this sends them as well,
         // and while one of them is busy the closed shop does not count as closed for them.
