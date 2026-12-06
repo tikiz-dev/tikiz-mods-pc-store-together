@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using HarmonyLib;
@@ -39,6 +39,7 @@ namespace Tikiz.StockManager
             internal string Name, Sub;
             internal readonly string[] Cell = new string[Cols];
             internal readonly Color[] Ink = new Color[Cols];
+            internal readonly double[] Key = new double[Cols];
             internal int Price;
         }
 
@@ -122,7 +123,8 @@ namespace Tikiz.StockManager
             table = CommerceWorkspace.Rect("Table", root);
             ShopPage.Card(table);
             head = Label(table, "Head", 18, ShopPage.Muted, true, TextAlignmentOptions.MidlineLeft);
-            for (int c = 0; c < Cols; c++) heads[c] = Label(table, "Head " + c, 18, ShopPage.Muted, true, TextAlignmentOptions.MidlineRight);
+            for (int c = 0; c < Cols; c++) { heads[c] = Label(table, "Head " + c, 18, ShopPage.Muted, true, TextAlignmentOptions.MidlineRight); Clickable(heads[c], c); }
+            Clickable(head, -2);
             viewport = CommerceWorkspace.Rect("Rows", table);
             viewport.gameObject.AddComponent<RectMask2D>();
             Image catcher = viewport.gameObject.AddComponent<Image>();
@@ -277,11 +279,13 @@ namespace Tikiz.StockManager
                 ShopPage.Place(heads[c].rectTransform, x, 0f, colW[c] - 12f, HeadH);
                 bool mid = Stepper(c) || Field(c);
                 heads[c].alignment = mid ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineRight;
-                heads[c].text = titles[c];
+                heads[c].text = Marked(titles[c], c);
+                heads[c].color = sortCol[page] == c ? ShopPage.Text : ShopPage.Muted;
                 x += colW[c];
             }
             ShopPage.Place(head.rectTransform, 24f, 0f, productW - 12f, HeadH); head.alignment = TextAlignmentOptions.MidlineLeft;
-            head.text = page == 3 ? T("Artikel oder Warengruppe", "Product or group") : T("Artikel", "Product");
+            head.text = Marked(page == 3 ? T("Artikel oder Warengruppe", "Product or group") : T("Artikel", "Product"), -2);
+            head.color = sortCol[page] == -2 ? ShopPage.Text : ShopPage.Muted;
         }
 
         private bool Stepper(int c) { return page == 1 && c == 4; }
@@ -383,7 +387,68 @@ namespace Tikiz.StockManager
             Refresh();
         }
 
-        private void Set(Entry e, int c, string text, Color ink) { e.Cell[c] = text; e.Ink[c] = ink; }
+        private void Set(Entry e, int c, string text, Color ink, double key = 0) { e.Cell[c] = text; e.Ink[c] = ink; e.Key[c] = key; }
+
+        // ---------------------------------------------------------------- Sorting by the column headers
+        // First click: that column, highest first (names A to Z). Second click: the other way round. Third click: as before.
+        // -1 = the page's own order, -2 = product name, 0.. = column. Each page remembers its own.
+        private readonly int[] sortCol = { -1, -1, -1, -1 };
+        private readonly bool[] sortUp = new bool[4];
+        private readonly Dictionary<int, int> lastPos = new Dictionary<int, int>();
+
+        private void SortBy(int c)
+        {
+            if (page == 0) return;
+            Click();
+            bool name = c == -2;
+            if (sortCol[page] != c) { sortCol[page] = c; sortUp[page] = name; }
+            else if (sortUp[page] == name) sortUp[page] = !name;
+            else sortCol[page] = -1;
+            lastPos.Clear();
+            scroll.StopMovement(); content.anchoredPosition = Vector2.zero;
+            Refresh();
+        }
+
+        private bool Editing() { foreach (Line l in lines) if (l.Input != null && l.Input.isFocused) return true; return false; }
+
+        private void Order()
+        {
+            // While a reserve or a price is being changed the rows stay where they are
+            if ((Time.unscaledTime < holdUntil || Editing()) && lastPos.Count > 0)
+            {
+                var keep = new List<Entry>(entries);
+                keep.Sort((a, b) => Pos(a, keep).CompareTo(Pos(b, keep)));
+                entries.Clear(); entries.AddRange(keep);
+            }
+            else if (sortCol[page] != -1)
+            {
+                int c = sortCol[page]; bool up = sortUp[page];
+                var start = new Dictionary<Entry, int>();
+                foreach (Entry e in entries) start[e] = start.Count;
+                entries.Sort((a, b) =>
+                {
+                    int r = c == -2 ? string.Compare(a.Name ?? "", b.Name ?? "", StringComparison.CurrentCultureIgnoreCase) : a.Key[c].CompareTo(b.Key[c]);
+                    if (!up) r = -r;
+                    return r != 0 ? r : start[a].CompareTo(start[b]);
+                });
+            }
+            lastPos.Clear();
+            foreach (Entry e in entries) lastPos[e.Id] = lastPos.Count;
+        }
+
+        private int Pos(Entry e, List<Entry> all) { return lastPos.TryGetValue(e.Id, out int n) ? n : 100000 + all.IndexOf(e); }
+
+        private string Marked(string title, int c) { return sortCol[page] == c ? title + (sortUp[page] ? " ↑" : " ↓") : title; }
+
+        private void Clickable(TMP_Text t, int c)
+        {
+            t.raycastTarget = true;
+            Button b = t.gameObject.GetComponent<Button>() ?? t.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None; b.targetGraphic = t;
+            b.navigation = new Navigation { mode = Navigation.Mode.None };
+            b.onClick.RemoveAllListeners();
+            b.onClick.AddListener(delegate { SortBy(c); });
+        }
 
         private void Say(string text) { notice = text; noticeUntil = Time.unscaledTime + 12f; next = 0f; }
 
@@ -395,6 +460,8 @@ namespace Tikiz.StockManager
             if (Stock.Collect(os != null ? os.Deliveries : null, os != null ? os.Cart : null))
             {
                 if (page == 1) Reorder(); else if (page == 2) Prices(); else LostSales();
+                Order();
+                Columns();
             }
             if (notice.Length > 0 && Time.unscaledTime < noticeUntil) info.text = notice; else notice = "";
             empty.gameObject.SetActive(entries.Count == 0);
@@ -424,12 +491,12 @@ namespace Tikiz.StockManager
             foreach (Row r in list)
             {
                 Entry e = New(r.P);
-                Set(e, 0, r.Week.ToString(Loc.Culture), r.Week > 0 ? ShopPage.Text : ShopPage.Muted);
-                Set(e, 1, r.Shelf + " / " + r.Cap, r.Shelf == 0 ? ShopPage.Bad : ShopPage.Text);
-                Set(e, 2, r.Units == 0 ? "0" : r.Units + " (" + r.Cartons + " " + T("Kart.", "ctn") + ")", r.Units > 0 ? ShopPage.Text : ShopPage.Muted);
-                Set(e, 3, r.Incoming == 0 ? "-" : r.Incoming.ToString(Loc.Culture), r.Incoming > 0 ? ShopPage.Text : ShopPage.Muted);
-                Set(e, 4, r.Reserve.ToString(Loc.Culture), ShopPage.Text);
-                Set(e, 5, r.Order > 0 ? r.Order + " " + T("Kart.", "ctn") + (r.InCart > 0 ? " +" + r.InCart : "") : r.InCart > 0 ? T("im Korb: ", "in cart: ") + r.InCart : "-", r.Order > 0 ? ShopPage.Warn : ShopPage.Muted);
+                Set(e, 0, r.Week.ToString(Loc.Culture), r.Week > 0 ? ShopPage.Text : ShopPage.Muted, r.Week);
+                Set(e, 1, r.Shelf + " / " + r.Cap, r.Shelf == 0 ? ShopPage.Bad : ShopPage.Text, r.Cap > 0 ? (double)r.Shelf / r.Cap : 0);
+                Set(e, 2, r.Units == 0 ? "0" : r.Units + " (" + r.Cartons + " " + T("Kart.", "ctn") + ")", r.Units > 0 ? ShopPage.Text : ShopPage.Muted, r.Units);
+                Set(e, 3, r.Incoming == 0 ? "-" : r.Incoming.ToString(Loc.Culture), r.Incoming > 0 ? ShopPage.Text : ShopPage.Muted, r.Incoming);
+                Set(e, 4, r.Reserve.ToString(Loc.Culture), ShopPage.Text, r.Reserve);
+                Set(e, 5, r.Order > 0 ? r.Order + " " + T("Kart.", "ctn") + (r.InCart > 0 ? " +" + r.InCart : "") : r.InCart > 0 ? T("im Korb: ", "in cart: ") + r.InCart : "-", r.Order > 0 ? ShopPage.Warn : ShopPage.Muted, r.Order * 1000 + r.InCart);
                 cartons += r.Order; cost += r.Order * Stock.Shop.SupplierBoxCostCents(r.P);
             }
             int unwanted = 0;
@@ -469,13 +536,14 @@ namespace Tikiz.StockManager
                 e.Sub = Loc.CategoryPlural(p.Category);
                 e.Price = Stock.Shop.SellPriceCents(p);
                 int cost = Stock.Shop.WholesaleCents(p);
-                Set(e, 0, CommerceText.Money(cost), ShopPage.Text);
-                Set(e, 1, CommerceText.Money(p.basePrice), ShopPage.Text);
+                Set(e, 0, CommerceText.Money(cost), ShopPage.Text, cost);
+                Set(e, 1, CommerceText.Money(p.basePrice), ShopPage.Text, p.basePrice);
+                e.Key[2] = e.Price;
                 float off = e.Price > 0 ? (e.Price * 100f / p.basePrice) - 100f : 0f;
-                Set(e, 3, e.Price > 0 ? (off >= 0f ? "+" : "−") + Mathf.RoundToInt(Mathf.Abs(off)) + " %" : "-", off > 30f ? ShopPage.Warn : ShopPage.Text);
-                Set(e, 4, e.Price > 0 ? (e.Price < cost ? "−" : "") + CommerceText.Money(Math.Abs(e.Price - cost)) : "-", e.Price > 0 && e.Price < cost ? ShopPage.Bad : ShopPage.Text);
+                Set(e, 3, e.Price > 0 ? (off >= 0f ? "+" : "−") + Mathf.RoundToInt(Mathf.Abs(off)) + " %" : "-", off > 30f ? ShopPage.Warn : ShopPage.Text, e.Price > 0 ? off : -1e9);
+                Set(e, 4, e.Price > 0 ? (e.Price < cost ? "−" : "") + CommerceText.Money(Math.Abs(e.Price - cost)) : "-", e.Price > 0 && e.Price < cost ? ShopPage.Bad : ShopPage.Text, e.Price > 0 ? e.Price - cost : -1e12);
                 Row r; int week = Stock.Rows.TryGetValue(p.partId, out r) ? r.Week : 0;
-                Set(e, 5, week.ToString(Loc.Culture), week > 0 ? ShopPage.Text : ShopPage.Muted);
+                Set(e, 5, week.ToString(Loc.Culture), week > 0 ? ShopPage.Text : ShopPage.Muted, week);
                 if (e.Price != Stock.Market(p, Store.Percent)) change++;
             }
             info.text = change == 0 ? T("Alle Preise stehen schon so.", "All prices are already set like this.") : change + " " + T("von ", "of ") + list.Count + " " + T("Preisen würden sich ändern.", "prices would change.");
@@ -524,14 +592,14 @@ namespace Tikiz.StockManager
                 bool exact = reason == SaleMiss.TooDear || reason == SaleMiss.Unpriced || reason == SaleMiss.Inaccessible;
                 e.Name = p == null ? groupName : CommerceText.Product(p);
                 e.Sub = p == null ? "" : exact ? groupName : groupName + ", " + T("in dieser Preisklasse gesucht", "looked for in this price class");
-                Set(e, 0, Reason(reason), ShopPage.Text);
-                Set(e, 1, l.Value[0].ToString(Loc.Culture), l.Value[0] > 0 ? ShopPage.Text : ShopPage.Muted);
-                Set(e, 2, l.Value[1].ToString(Loc.Culture), ShopPage.Text);
+                Set(e, 0, Reason(reason), ShopPage.Text, (int)reason);
+                Set(e, 1, l.Value[0].ToString(Loc.Culture), l.Value[0] > 0 ? ShopPage.Text : ShopPage.Muted, l.Value[0]);
+                Set(e, 2, l.Value[1].ToString(Loc.Culture), ShopPage.Text, l.Value[1]);
                 int price = p != null ? Stock.Shop.SellPriceCents(p) : 0;
-                Set(e, 3, price > 0 && p.basePrice > 0 ? CommerceText.Money(price) + " (" + (price >= p.basePrice ? "+" : "−") + Mathf.RoundToInt(Mathf.Abs(price * 100f / p.basePrice - 100f)) + " %)" : "-", ShopPage.Muted);
+                Set(e, 3, price > 0 && p.basePrice > 0 ? CommerceText.Money(price) + " (" + (price >= p.basePrice ? "+" : "−") + Mathf.RoundToInt(Mathf.Abs(price * 100f / p.basePrice - 100f)) + " %)" : "-", ShopPage.Muted, price);
                 Row r = null; bool has = p != null && Stock.Rows.TryGetValue(p.partId, out r);
-                Set(e, 4, has ? r.Shelf.ToString(Loc.Culture) : "-", has && r.Shelf == 0 ? ShopPage.Bad : ShopPage.Muted);
-                Set(e, 5, has ? r.Units.ToString(Loc.Culture) : "-", ShopPage.Muted);
+                Set(e, 4, has ? r.Shelf.ToString(Loc.Culture) : "-", has && r.Shelf == 0 ? ShopPage.Bad : ShopPage.Muted, has ? r.Shelf : -1);
+                Set(e, 5, has ? r.Units.ToString(Loc.Culture) : "-", ShopPage.Muted, has ? r.Units : -1);
                 entries.Add(e);
             }
             info.text = T("Heute ", "Today ") + now + ", " + T("in 7 Tagen ", "in 7 days ") + all + ". " + T("Gezählt wird, seit die Mod läuft.", "Counted since the mod is running.");

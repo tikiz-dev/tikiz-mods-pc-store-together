@@ -26,7 +26,7 @@ namespace Tikiz.StockManager
 
         internal static void Init(ConfigFile config, Harmony h)
         {
-            on = config.Entry("Ordering", "SortMenu", true, "Sortieren beim Bestellen", "Sorting when ordering", help: "Zeigt auf der Bestellseite ein Menü zum Sortieren: empfohlen, Preis, Gewinn, Name, Stufe, Marke.|Shows a sort menu on the ordering page: featured, price, margin, name, tier, brand.");
+            on = config.Entry("Ordering", "SortMenu", true, "Sortieren beim Bestellen", "Sorting when ordering", help: "Ein Menü zum Sortieren im Großhandel (empfohlen, Preis, Marge, Name, Stufe, Marke) und im Teileladen (Lizenz, Preis, Name, Marke).|A sort menu in the stock store (featured, price, margin, name, tier, brand) and in the parts store (licence, price, name, brand).");
             try
             {
                 h.Patch(AccessTools.Method(typeof(StoreSiteController), "WireChrome"), postfix: new HarmonyMethod(typeof(SortMenu), nameof(AfterWire)));
@@ -35,6 +35,7 @@ namespace Tikiz.StockManager
                 // The list of the game's dropdown stays empty (probably why the game hides it): our own list instead
                 h.Patch(AccessTools.Method(typeof(TMP_Dropdown), "Show"), prefix: new HarmonyMethod(typeof(SortMenu), nameof(BeforeShow)));
                 on.SettingChanged += delegate { Show(); };
+                InitParts(h);
             }
             catch (Exception e) { Plugin.L.LogWarning("Sort menu not possible: " + e.Message); }
         }
@@ -94,7 +95,7 @@ namespace Tikiz.StockManager
 
         // ---------------------------------------------------------------- Own list under the menu
         private static GameObject list;
-        private static TMP_Dropdown listOf;
+        private static RectTransform anchor;
 
         // The sort menus of the supplier pages, remembered when the page wires them
         private static readonly HashSet<TMP_Dropdown> mine = new HashSet<TMP_Dropdown>();
@@ -104,18 +105,26 @@ namespace Tikiz.StockManager
         private static bool BeforeShow(TMP_Dropdown __instance)
         {
             if (!on.Value || !Ours(__instance)) return true;
-            try { if (list != null) Close(); else { Open(__instance); Plugin.L.LogInfo("Sort list open"); } }
+            try
+            {
+                if (list != null) { Close(); return false; }
+                var labels = new List<string>();
+                foreach (TMP_Dropdown.OptionData o in __instance.options) labels.Add(o.text);
+                TMP_Dropdown d = __instance;
+                Open((RectTransform)d.transform, labels, d.value, delegate (int i) { if (d != null) d.value = i; }, d.gameObject.layer);
+            }
             catch (Exception e) { Plugin.L.LogWarning("Sort list: " + e.Message); Close(); }
             return false;
         }
 
-        private static void Open(TMP_Dropdown d)
+        // A list of choices right under a control, in the colours of the shop pages
+        private static void Open(RectTransform at, List<string> labels, int current, Action<int> pick, int layer)
         {
-            var at = (RectTransform)d.transform;
+            Close();
             float w = Mathf.Max(220f, at.rect.width), row = 44f;
-            int n = d.options.Count;
+            int n = labels.Count;
             list = new GameObject("Tikiz sort list", typeof(RectTransform));
-            listOf = d;
+            anchor = at;
             var r = (RectTransform)list.transform;
             r.SetParent(at, false);
             r.anchorMin = r.anchorMax = new Vector2(1f, 0f); r.pivot = new Vector2(1f, 1f);
@@ -128,17 +137,20 @@ namespace Tikiz.StockManager
             Outline edge = list.AddComponent<Outline>(); edge.effectColor = new Color(0f, 0f, 0f, 0.35f); edge.effectDistance = new Vector2(1f, -1f);
             for (int i = 0; i < n; i++)
             {
-                int pick = i;
-                Button b = StoreUi.Button(r, "Sort " + i, d.options[i].text, delegate { TMP_Dropdown dd = listOf; Close(); if (dd != null) dd.value = pick; }, w - 12f);
+                int one = i;
+                Button b = StoreUi.Button(r, "Sort " + i, labels[i], delegate { Close(); pick(one); }, w - 12f);
                 var br = (RectTransform)b.transform;
                 br.anchorMin = br.anchorMax = br.pivot = new Vector2(0f, 1f);
                 br.anchoredPosition = new Vector2(6f, -6f - i * row); br.sizeDelta = new Vector2(w - 12f, row - 4f);
-                bool now = i == d.value;
+                bool now = i == current;
                 TerminalUi.Desktop.StyleButton(b, now ? ShopPage.Apricot : ShopPage.Raised, now);
                 foreach (TMP_Text t in b.GetComponentsInChildren<TMP_Text>(true)) { t.fontSize = 18f; t.enableAutoSizing = false; t.color = now ? Color.white : ShopPage.Text; }
             }
-            Layer(list, d.gameObject.layer);
+            Layer(list, layer);
+            opened = Time.frameCount;
         }
+
+        private static int opened = -10;
 
         // New objects start on the default layer, the camera of the terminal only draws the layer of its own UI
         private static void Layer(GameObject g, int layer) { foreach (Transform t in g.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer; }
@@ -146,20 +158,123 @@ namespace Tikiz.StockManager
         internal static void Close()
         {
             if (list != null) UnityEngine.Object.Destroy(list);
-            list = null; listOf = null;
+            list = null; anchor = null;
         }
 
         // Closes when the page goes away or the player clicks somewhere else
         internal static void Tick()
         {
             if (list == null) return;
-            if (listOf == null || !listOf.isActiveAndEnabled || !list.activeInHierarchy) { Close(); return; }
+            if (anchor == null || !anchor.gameObject.activeInHierarchy || !list.activeInHierarchy) { Close(); return; }
+            // The click that opened the list must not close it again
+            if (Time.frameCount - opened < 3) return;
             Mouse m = Mouse.current;
             if (m == null || !m.leftButton.wasPressedThisFrame) return;
             Vector2 p = m.position.ReadValue();
-            Canvas near = listOf.GetComponentInParent<Canvas>(); Canvas root = near != null ? near.rootCanvas : null;
+            Canvas near = anchor.GetComponentInParent<Canvas>(); Canvas root = near != null ? near.rootCanvas : null;
             Camera cam = root != null && root.renderMode != RenderMode.ScreenSpaceOverlay ? root.worldCamera : null;
-            if (!RectTransformUtility.RectangleContainsScreenPoint((RectTransform)list.transform, p, cam) && !RectTransformUtility.RectangleContainsScreenPoint((RectTransform)listOf.transform, p, cam)) Close();
+            if (!RectTransformUtility.RectangleContainsScreenPoint((RectTransform)list.transform, p, cam) && !RectTransformUtility.RectangleContainsScreenPoint(anchor, p, cam)) Close();
+        }
+
+        // ---------------------------------------------------------------- Parts store (single components for the workshop)
+        // The game lists the parts by licence and price. A button beside the search field sorts them otherwise.
+        private static int partsSort;
+        private static readonly System.Reflection.FieldInfo Cards = AccessTools.Field(typeof(PcPartsStoreApp), "cards");
+        private static readonly AccessTools.FieldRef<PcPartsStoreApp, RectTransform> SearchRoot = AccessTools.FieldRefAccess<PcPartsStoreApp, RectTransform>("searchRoot");
+        private static readonly AccessTools.FieldRef<PcPartsStoreApp, ShopProgress> PartsShop = AccessTools.FieldRefAccess<PcPartsStoreApp, ShopProgress>("shop");
+        private static readonly Dictionary<PcPartsStoreApp, Button> partsButtons = new Dictionary<PcPartsStoreApp, Button>();
+        private static Type cardType;
+        private static System.Reflection.FieldInfo CardRoot, CardId;
+
+        internal static void InitParts(Harmony h)
+        {
+            try
+            {
+                cardType = AccessTools.Inner(typeof(PcPartsStoreApp), "Card");
+                CardRoot = AccessTools.Field(cardType, "Root"); CardId = AccessTools.Field(cardType, "Id");
+                h.Patch(AccessTools.Method(typeof(PcPartsStoreApp), "LayoutStorefront"), postfix: new HarmonyMethod(typeof(SortMenu), nameof(AfterPartsLayout)));
+                h.Patch(AccessTools.Method(typeof(PcPartsStoreApp), "Refresh"), postfix: new HarmonyMethod(typeof(SortMenu), nameof(AfterPartsRefresh)));
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Sorting in the parts store not possible: " + e.Message); }
+        }
+
+        private static List<string> PartsLabels()
+        {
+            return new List<string> { T("Lizenz", "Licence"), T("Preis aufsteigend", "Price: low to high"), T("Preis absteigend", "Price: high to low"), T("Name", "Name"), T("Marke", "Brand") };
+        }
+
+        private static string PartsCaption() { return T("Sortieren: ", "Sort: ") + PartsLabels()[partsSort]; }
+
+        private static void AfterPartsLayout(PcPartsStoreApp __instance)
+        {
+            try
+            {
+                RectTransform search = SearchRoot(__instance);
+                if (search == null) return;
+                partsButtons.TryGetValue(__instance, out Button b);
+                if (!on.Value) { if (b != null) b.gameObject.SetActive(false); search.offsetMin = new Vector2(0f, search.offsetMin.y); search.offsetMax = new Vector2(0f, search.offsetMax.y); return; }
+                const float w = 300f;
+                if (b == null)
+                {
+                    PcPartsStoreApp app = __instance;
+                    b = StoreUi.Button(search.parent, "Tikiz parts sort", PartsCaption(), delegate
+                    {
+                        Button me = partsButtons.TryGetValue(app, out Button x) ? x : null;
+                        if (me == null) return;
+                        if (list != null && anchor == (RectTransform)me.transform) { Close(); return; }
+                        Open((RectTransform)me.transform, PartsLabels(), partsSort, delegate (int i) { partsSort = i; app.SendMessage("Refresh", true, SendMessageOptions.DontRequireReceiver); Repaint(app); }, me.gameObject.layer);
+                    }, w);
+                    partsButtons[__instance] = b;
+                    TerminalUi.Desktop.StyleButton(b, ShopPage.Raised, false);
+                    Layer(b.gameObject, __instance.gameObject.layer);
+                }
+                b.gameObject.SetActive(true);
+                foreach (TMP_Text t in b.GetComponentsInChildren<TMP_Text>(true)) { t.text = PartsCaption(); t.fontSize = 18f; t.enableAutoSizing = false; t.color = ShopPage.Text; }
+                var r = (RectTransform)b.transform;
+                r.anchorMin = r.anchorMax = new Vector2(1f, 1f); r.pivot = new Vector2(1f, search.pivot.y);
+                r.anchoredPosition = new Vector2(0f, search.anchoredPosition.y); r.sizeDelta = new Vector2(w, search.rect.height > 0f ? search.rect.height : 48f);
+                search.offsetMin = new Vector2(0f, search.offsetMin.y); search.offsetMax = new Vector2(-(w + 12f), search.offsetMax.y);
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Parts sort button: " + e.Message); }
+        }
+
+        private static void Repaint(PcPartsStoreApp app)
+        {
+            if (partsButtons.TryGetValue(app, out Button b) && b != null) foreach (TMP_Text t in b.GetComponentsInChildren<TMP_Text>(true)) t.text = PartsCaption();
+        }
+
+        // The game fills its cards in its own order. Here the cards are put into the chosen order in the grid.
+        private static void AfterPartsRefresh(PcPartsStoreApp __instance)
+        {
+            try
+            {
+                var all = Cards.GetValue(__instance) as System.Collections.IList;
+                ShopProgress shop = PartsShop(__instance);
+                if (all == null || shop == null || shop.Parts == null) return;
+                var shown = new List<object>();
+                foreach (object c in all) { var root = CardRoot.GetValue(c) as RectTransform; if (root != null && root.gameObject.activeSelf) shown.Add(c); }
+                if (on.Value && partsSort != 0)
+                {
+                    var start = new Dictionary<object, int>();
+                    foreach (object c in shown) start[c] = start.Count;
+                    Func<object, PartDefinition> part = c => shop.Parts.GetOrNull((int)CardId.GetValue(c));
+                    shown.Sort((x, y) =>
+                    {
+                        PartDefinition a = part(x), b = part(y);
+                        int r = 0;
+                        if (a != null && b != null)
+                        {
+                            if (partsSort == 1) r = a.workshopPriceCents.CompareTo(b.workshopPriceCents);
+                            else if (partsSort == 2) r = b.workshopPriceCents.CompareTo(a.workshopPriceCents);
+                            else if (partsSort == 3) r = string.Compare(a.displayName ?? "", b.displayName ?? "", StringComparison.CurrentCultureIgnoreCase);
+                            else { r = string.Compare(a.brand ?? "", b.brand ?? "", StringComparison.CurrentCultureIgnoreCase); if (r == 0) r = a.workshopPriceCents.CompareTo(b.workshopPriceCents); }
+                        }
+                        return r != 0 ? r : start[x].CompareTo(start[y]);
+                    });
+                }
+                for (int i = 0; i < shown.Count; i++) ((RectTransform)CardRoot.GetValue(shown[i])).SetSiblingIndex(i);
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Parts sort: " + e.Message); }
         }
     }
 }

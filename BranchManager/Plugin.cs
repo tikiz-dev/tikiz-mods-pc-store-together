@@ -67,6 +67,7 @@ namespace Tikiz.BranchManager
             InitSale();
             InitJunk();
             InitOwn();
+            InitComplaints();
             fee = Config.Bind("Pay", "HireCost", 5000, new ConfigDescription("Hiring fee in dollars.", null, "hidden"));
             wage = Config.Bind("Pay", "DailyWage", 100, new ConfigDescription("Wage per productive day in dollars.", null, "hidden"));
             var h = new Harmony("tikiz.branchmanager");
@@ -195,6 +196,7 @@ namespace Tikiz.BranchManager
             try { Unnotified(); } catch (Exception e) { notifyLate = Time.unscaledTime + 30f; L.LogWarning("Notify: " + e.Message); }
             try { Monitor(); } catch (Exception e) { screenBroken = true; L.LogWarning("Monitor in the office: " + e.Message); }
             try { Sheet(); } catch (Exception e) { sheetNext = Time.unscaledTime + 10f; L.LogWarning("Plan: " + e); }
+            try { Note(); } catch (Exception e) { noteNext = Time.unscaledTime + 10f; L.LogWarning("Price note: " + e.Message); }
             try
             {
                 if (!Ready) { since = 0f; if (Career == null || !Career.Initialized) path = null; if (body != null) { Stop(); Dismiss(); } return; }
@@ -230,7 +232,7 @@ namespace Tikiz.BranchManager
                 since += Time.deltaTime;
                 if (since < OfficeSeconds) return;
                 since = 0f;
-                if (DoJob() || DoMoney() || DoJunk() || ReadMail()) { visit = true; return; }
+                if (DoJob() || DoMoney() || DoJunk() || ReadMail() || DoComplaints()) { visit = true; return; }
                 if (visit) { visit = false; pickNext = 0f; }
                 officeNext = Time.time + 90f; urgentNext = Time.time + 20f;
                 // Nothing left at the computer: wait at the service desk instead

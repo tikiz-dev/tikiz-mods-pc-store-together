@@ -39,7 +39,9 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - Overview: what sells, what does not, profit per product. Reorder: what is missing on the shelves, straight into the cart. Prices: suggestions, new products can get theirs automatically. Lost sales: what customers wanted and did not find.
 - Reserve: how many spare cartons of a product should stay in the storage once the shelf is full. An opened carton counts as one.
 - By default the reorder page needs the game's stock planner upgrade.
-- Sorting on the ordering page: the game's hidden sort menu is back, with two more ways. Featured, price up or down, best margin, name, tier (cheap to high end) and brand. Works in every category.
+- Sorting in the stock store: the game's hidden sort menu is back, with two more ways. Featured, price up or down, best margin, name, tier (cheap to high end) and brand. Works in every category.
+- Sorting in the parts store: a button beside the search field sorts by licence, price up or down, name or brand.
+- On the pages Reorder, Prices and Lost sales a click on a column header sorts by it: first click highest first, second click the other way round, third click back to normal.
 
 ## Tikiz Branch Manager
 - A new employee on the Employees page: $5000 once, then $100 per day with work done. Needs no other mod.
@@ -53,6 +55,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - A panel at the edge of the screen can show what is being done right now, what comes next and what has to wait. The shop computer shows the matching app while the manager works there.
 - **V** lets you see through the manager's eyes. The mouse looks around, V or Esc takes you back.
 - You decide what money is spent on first: a list in the settings that you sort by dragging (parts for customer jobs, parts for bought PCs, parts for PCs built for sale, buying PCs and parts, stock for the shelves). What cannot be paid yet keeps its money back from everything below it.
+- Price complaints: when the game mails you that customers left a product because of its price, the manager reports it and the shop computer shows a note with two buttons, lower it to the market price or leave it. Or the manager lowers it herself, or leaves the mail alone. The mail is deleted afterwards.
 - Always leaves a cash buffer, plus rent, wages and loan of the week if you want. Nothing is added to your save.
 
 ## Tikiz Crate
@@ -138,8 +141,8 @@ Needs the .NET SDK and BepInEx in the game folder.
 Vierzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch, Englisch und Spanisch, je nach Sprache des Spiels (jede andere Sprache zeigt Englisch).
 
 - **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage), bereitet angekaufte PCs auf (nur Defektes und Fehlendes ersetzen, Teile zuerst aus dem Lager) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
-- **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen. Auf der Bestellseite sortierst du nach Empfehlung, Preis, Marge, Name, Stufe oder Marke.
-- **Tikiz Branch Manager:** eine Filialleitung zum Einstellen. Nimmt Aufträge an, kauft PCs an und handelt dabei, bestellt Teile und Ware und lässt immer deinen Geldpuffer übrig. Läuft selbst durch den Laden, nimmt PCs an, repariert sie an der Werkbank und gibt sie heraus. Holt Pakete mit Kiste oder Rollwagen, bereitet angekaufte PCs auf oder baut sie nach deiner Vorlage um, stellt sie mit Preis in den Verkauf und räumt das Werkstattlager auf. Am Rand kann stehen, was gerade passiert und was als Nächstes kommt. Mit **V** siehst du mit den Augen der Filialleitung.
+- **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen. Im Großhandel sortierst du nach Empfehlung, Preis, Marge, Name, Stufe oder Marke, im Teileshop nach Lizenz, Preis, Name oder Marke, und auf den eigenen Seiten per Klick auf die Spaltenköpfe.
+- **Tikiz Branch Manager:** eine Filialleitung zum Einstellen. Nimmt Aufträge an, kauft PCs an und handelt dabei, bestellt Teile und Ware und lässt immer deinen Geldpuffer übrig. Läuft selbst durch den Laden, nimmt PCs an, repariert sie an der Werkbank und gibt sie heraus. Holt Pakete mit Kiste oder Rollwagen, bereitet angekaufte PCs auf oder baut sie nach deiner Vorlage um, stellt sie mit Preis in den Verkauf und räumt das Werkstattlager auf. Am Rand kann stehen, was gerade passiert und was als Nächstes kommt. Mit **V** siehst du mit den Augen der Filialleitung. Bei Preisbeschwerden des Spiels fragt sie am Laden-PC, ob der Preis auf den Marktpreis sinken soll, oder passt ihn selbst an, und löscht danach die E-Mail.
 - **Tikiz Crate:** Tragekiste für zehn verschiedene Artikel (**T**).
 - **Tikiz Auto Day:** öffnet morgens den Laden, beendet abends den Tag, sobald du ihn selbst beenden könntest, Plus und Minus ändern das Tempo der Uhr.
 - **Tikiz Screw Helper:** Die erste Schraube machst du, der Rest folgt. **F7** öffnet ein Fenster zum Ausbauen per Haken.
