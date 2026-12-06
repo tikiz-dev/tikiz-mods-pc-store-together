@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $sdk = Join-Path $env:ProgramFiles 'dotnet\sdk'
 $csc = (Get-ChildItem $sdk -Recurse -Filter csc.dll | Select-Object -Last 1).FullName
 $refs = @(Get-ChildItem "$Game\PC Store Simulator Together_Data\Managed\*.dll") + @(Get-Item "$Game\BepInEx\core\BepInEx.dll", "$Game\BepInEx\core\0Harmony.dll")
-foreach ($mod in 'BenchAutopilot', 'ScrewHelper', 'QuickSell', 'SkipIntro', 'Crate', 'RealNames', 'StockManager', 'RackSigns', 'AutoDay', 'BranchManager', 'RackFix', 'SmartHelpers', 'Tablet', 'TrolleyBay') {
+foreach ($mod in 'BenchAutopilot', 'ScrewHelper', 'QuickSell', 'SkipIntro', 'Crate', 'RealNames', 'StockManager', 'RackSigns', 'AutoDay', 'BranchManager', 'RackFix', 'SmartHelpers', 'Tablet', 'TrolleyBay', 'WorkshopJobs') {
     if ($Only -and $Only -notcontains $mod) { continue }
     $rsp = Join-Path $out "$mod.rsp"
     $lines = @('-nologo', '-target:library', '-nostdlib+', '-langversion:9', '-optimize+', '-deterministic+', '-debug-', "-out:`"$out\Tikiz$mod.dll`"")

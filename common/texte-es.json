@@ -1013,5 +1013,14 @@
  "The game sends a mail when customers leave a product because of its price. Ask: the branch manager reports it, and at the shop computer you decide with one click whether the price goes down to the market price. Adjust by herself: she lowers it herself. Afterwards she deletes the mail.": "El juego envía un correo cuando los clientes dejan un producto por su precio. Preguntar: la gerente lo avisa y en el ordenador de la tienda decides con un clic si el precio baja al precio de mercado. Ajustar ella misma: lo baja ella. Después borra el correo.",
  "This many at a time": "Tantos a la vez",
  "When the bench is needed": "Cuando se necesite el banco",
- "Workbenches only for you": "Bancos de trabajo solo para ti"
+ "Workbenches only for you": "Bancos de trabajo solo para ti",
+ "At most this many new job offers arrive in one day. Like the game: no limit, only the number at a time counts.": "Como máximo llegan tantas ofertas de encargos nuevas en un día. Como en el juego: sin límite, solo cuenta el número a la vez.",
+ "Collection after closing": "Recogida después del cierre",
+ "Customers collect finished PCs even when the shop is already closed, until you end the day. While one is on the way, the day can only be ended after they have paid.": "Los clientes recogen los PCs terminados aunque la tienda ya esté cerrada, hasta que terminas el día. Mientras uno esté en camino, el día solo se puede terminar después de que pague.",
+ "More repair jobs and collection after closing time.": "Más encargos de reparación y recogida después del cierre.",
+ "New jobs per day": "Encargos nuevos por día",
+ "The game allows as many jobs as you have workbenches and players, so 2 with one bench. Set more here. You still need a workbench.": "El juego permite tantos encargos como bancos de trabajo y jugadores tengas, o sea 2 con un banco. Aquí puedes poner más. Sigues necesitando un banco de trabajo.",
+ "Two parking slots for the box trolleys.": "Dos plazas de aparcamiento para los carros de cajas.",
+ "The game allows workbenches plus players, at most 8: solo with one bench 2, with three benches 4. Finished PCs waiting for collection do not count. Set more here, you still need a workbench.": "El juego permite bancos de trabajo más jugadores, como máximo 8: solo con un banco 2, con tres bancos 4. Los PCs terminados que esperan recogida no cuentan. Aquí puedes poner más, sigues necesitando un banco de trabajo.",
+ "At most this many new job offers arrive in one day. The game has no daily limit: while the shop is open an offer comes every 1 to 2 minutes as long as the number at a time is not reached.": "Como máximo llegan tantas ofertas de encargos nuevas en un día. El juego no tiene límite diario: con la tienda abierta llega una oferta cada 1 o 2 minutos mientras no se alcance el número a la vez."
 }

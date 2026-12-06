@@ -1,0 +1,143 @@
+﻿using System;
+using System.Collections.Generic;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using PcStore.Shop;
+using PcStore.World;
+using UnityEngine;
+using Tikiz.Common;
+
+namespace Tikiz.WorkshopJobs
+{
+    // Repair jobs without the branch manager: how many at a time (the game allows benches plus players, so 2 with one bench),
+    // how many new ones per day, and customers who collect their finished PC even after closing time.
+    [BepInPlugin("tikiz.workshopjobs", "Tikiz Workshop Jobs", "1.4.0.0")]
+    public sealed class Plugin : BaseUnityPlugin
+    {
+        private static ManualLogSource L;
+        private static Plugin I;
+        private static ConfigEntry<string> atOnce, perDay;
+        private static ConfigEntry<bool> lateCollect;
+        private static readonly AccessTools.FieldRef<ShopProgress, CustomerSpawner> Spawner = AccessTools.FieldRefAccess<ShopProgress, CustomerSpawner>("repairSpawner");
+
+        private void Awake()
+        {
+            I = this; L = Logger;
+            Func<string[]> many = () => new[] { "game", "3", "4", "5", "6", "8", "10", "12", "16" };
+            Func<string[]> daily = () => new[] { "game", "1", "2", "3", "4", "5", "6", "8", "10", "12", "16", "20" };
+            atOnce = Config.Entry("Jobs", "AtOnce", "game", "Aufträge gleichzeitig", "Jobs at a time", null, many,
+                help: "Das Spiel erlaubt Werkbänke plus Spieler, höchstens 8: allein mit einer Werkbank 2, mit drei Werkbänken 4. Fertige PCs, die auf Abholung warten, zählen nicht mit. Hier stellst du mehr ein, eine Werkbank brauchst du weiterhin.|The game allows workbenches plus players, at most 8: solo with one bench 2, with three benches 4. Finished PCs waiting for collection do not count. Set more here, you still need a workbench.",
+                names: "game=Wie im Spiel/Like the game");
+            perDay = Config.Entry("Jobs", "PerDay", "game", "Neue Aufträge pro Tag", "New jobs per day", null, daily,
+                help: "So viele neue Auftragsangebote kommen höchstens an einem Tag. Das Spiel hat keine Tagesgrenze: Bei offenem Laden kommt alle 1 bis 2 Minuten ein Angebot, solange die Zahl gleichzeitig nicht erreicht ist.|At most this many new job offers arrive in one day. The game has no daily limit: while the shop is open an offer comes every 1 to 2 minutes as long as the number at a time is not reached.",
+                names: "game=Wie im Spiel/Like the game");
+            lateCollect = Config.Entry("Collect", "AfterClosing", true, "Abholen nach Ladenschluss", "Collection after closing",
+                help: "Kunden holen fertige PCs auch ab, wenn der Laden schon zu ist, bis du den Tag beendest. Solange einer unterwegs ist, lässt sich der Tag erst nach dem Bezahlen beenden.|Customers collect finished PCs even when the shop is already closed, until you end the day. While one is on the way, the day can only be ended after they have paid.");
+            var h = new Harmony("tikiz.workshopjobs");
+            try { h.Patch(AccessTools.PropertyGetter(typeof(ShopProgress), "WorkshopCapacity"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterCapacity))); }
+            catch (Exception e) { L.LogWarning("Jobs at a time not possible: " + e.Message); }
+            try { h.Patch(AccessTools.Method(typeof(ShopProgress), "MasterOfferService"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeOffer))); }
+            catch (Exception e) { L.LogWarning("Jobs per day not possible: " + e.Message); }
+            try
+            {
+                h.Patch(AccessTools.Method(typeof(ShopProgress), "TickRepairs"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterTickRepairs)));
+                foreach (string m in new[] { "TurnBackAtClosedDoors", "TickRepairVisitor" })
+                    h.Patch(AccessTools.Method(typeof(Customer), m), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeCustomer)), finalizer: new HarmonyMethod(typeof(Plugin), nameof(EndCustomer)));
+                h.Patch(AccessTools.PropertyGetter(typeof(CustomerSpawner), "AcceptingRetailCustomers"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterAccepting)));
+            }
+            catch (Exception e) { L.LogWarning("Collection after closing not possible: " + e.Message); }
+            SettingsTab.Install(this, L);
+            L.LogInfo("Tikiz Workshop Jobs ready");
+        }
+
+        private static bool On { get { return I != null && I.enabled; } }
+
+        private static int Number(string t) { int n = 0; foreach (char c in t) { if (c < '0' || c > '9') break; n = n * 10 + (c - '0'); } return n; }
+
+        // ---------------------------------------------------------------- Jobs at a time
+        // No bench stays no jobs. Whatever else raises it (the branch manager) is kept if it is higher.
+        private static int toldCap;
+
+        private static void AfterCapacity(ref int __result)
+        {
+            if (!On || __result <= 0) return;
+            int n = Number(atOnce.Value);
+            if (n > __result) { if (n != toldCap) { toldCap = n; L.LogInfo("Jobs at a time: " + n + " (game " + __result + ")"); } __result = n; }
+        }
+
+        // ---------------------------------------------------------------- Jobs per day
+        private static readonly List<RepairJob> jobs = new List<RepairJob>();
+
+        private static bool BeforeOffer(ShopProgress __instance, bool beginner, ref bool __result)
+        {
+            try
+            {
+                int limit = Number(perDay.Value);
+                if (!On || limit <= 0 || beginner) return true;
+                StoreCareer c = StoreCareer.Instance;
+                if (c == null || c.Clock == null) return true;
+                int day = c.Clock.Day, today = 0;
+                __instance.CopyRepairs(jobs);
+                foreach (RepairJob j in jobs) if (!j.WalkIn && RepairRules.Day(j.OfferedAt) == day) today++;
+                if (today < limit) return true;
+                __result = false;
+                return false;
+            }
+            catch (Exception) { return true; }
+        }
+
+        // ---------------------------------------------------------------- Collection after closing
+        // The game sends collection customers only while the shop is open. After closing this sends them as well,
+        // and while one of them is busy the closed shop does not count as closed for them.
+        private static float nextLate;
+
+        private static bool Late(ShopPhase p) { return p == ShopPhase.Closing || p == ShopPhase.AfterHours; }
+
+        private static void AfterTickRepairs(ShopProgress __instance)
+        {
+            if (!On || !lateCollect.Value || Time.unscaledTime < nextLate) return;
+            nextLate = Time.unscaledTime + 2f;
+            try
+            {
+                StoreCareer c = StoreCareer.Instance;
+                if (c == null || c.Clock == null || !Late(c.Clock.Phase) || !__instance.HasStateAuthority || __instance.FreeBuildActive) return;
+                CheckoutStation desk = __instance.RepairDesk;
+                CustomerSpawner spawner = Spawner(__instance);
+                if (desk == null || spawner == null) return;
+                int now = __instance.RepairNow;
+                __instance.CopyRepairs(jobs);
+                foreach (RepairJob j in jobs)
+                {
+                    if (j.Status != RepairStatus.CollectionScheduled || now < j.CollectAt || Customer.RepairVisitor(j.Id) != null || __instance.CollectionTravelRemaining(j.Id) > 0f) continue;
+                    if (spawner.MasterSpawnRepairVisitor(j, desk)) L.LogInfo("Collection after closing: job " + j.Id);
+                }
+            }
+            catch (Exception e) { nextLate = Time.unscaledTime + 30f; L.LogWarning("Collection after closing: " + e.Message); }
+        }
+
+        [ThreadStatic] private static bool collector;
+
+        private static void BeforeCustomer(Customer __instance)
+        {
+            collector = false;
+            try
+            {
+                if (!On || !lateCollect.Value || __instance.RepairJobId == 0 || __instance.Home == null || __instance.Home.Shop == null) return;
+                if (!__instance.Home.Shop.TryRepair(__instance.RepairJobId, out RepairJob j)) return;
+                collector = j.Status == RepairStatus.CollectionScheduled || j.Status == RepairStatus.CollectionWaiting || j.Status == RepairStatus.Payment;
+            }
+            catch (Exception) { collector = false; }
+        }
+
+        private static Exception EndCustomer(Exception __exception) { collector = false; return __exception; }
+
+        private static void AfterAccepting(CustomerSpawner __instance, ref bool __result)
+        {
+            if (__result || !collector) return;
+            StoreCareer c = StoreCareer.Instance;
+            if (c != null && c.Clock != null && Late(c.Clock.Phase)) __result = true;
+        }
+    }
+}

@@ -23,7 +23,7 @@ namespace Tikiz.Common
         private const string Mark = "tikiz.settingstab";
         // Raise by one whenever this file changes. The copy with the highest number draws the tab, whichever mod was loaded first,
         // so a single updated mod brings the newest settings page along and the others need no update.
-        private const int Level = 6;
+        private const int Level = 7;
         private static ManualLogSource log;
         private static ConfigEntryBase capture;
         private static readonly FieldInfo Panel = AccessTools.Field(typeof(SettingsPanel), "panel");
@@ -198,6 +198,8 @@ namespace Tikiz.Common
                 case "tikiz.screwhelper": return T("Schrauben und Ausbauen mit weniger Klicks.", "Screwing and removing with fewer clicks.");
                 case "tikiz.skipintro": return T("Überspringt die Logos beim Start.", "Skips the logos at the start.");
                 case "tikiz.stockmanager": return T("Neue App am Laden-PC für Bestand und Preise.", "A new app on the shop computer for stock and prices.");
+                case "tikiz.trolleybay": return T("Zwei Parkbuchten für die Rollwagen.", "Two parking slots for the box trolleys.");
+                case "tikiz.workshopjobs": return T("Mehr Reparaturaufträge und Abholen nach Ladenschluss.", "More repair jobs and collection after closing time.");
                 default: return "";
             }
         }

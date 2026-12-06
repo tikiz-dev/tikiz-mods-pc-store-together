@@ -1,6 +1,6 @@
 # Tikiz Mods for PC Store Together
 
-Fourteen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English, German and Spanish, depending on the language of the game (any other language shows English).
+Fifteen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English, German and Spanish, depending on the language of the game (any other language shows English).
 
 *[Deutsche Anleitung weiter unten](#deutsch)*
 
@@ -20,6 +20,7 @@ Fourteen small, separate BepInEx mods for [PC Store Together](https://store.stea
 | **Tikiz Smart Helpers** | Rules for your stock helpers: they pack single items into cartons, push the box trolley for deliveries, take opened cartons, and you decide how they use the storage racks | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/31) |
 | **Tikiz Tablet** | The shop computer as a tablet in your hands: one key lifts it up wherever you stand, the shop stays visible around it | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/32) |
 | **Tikiz Trolley Bay** | Two parking slots for the box trolleys: they light up when you push a trolley over them and it glides in when you let go | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/44) |
+| **Tikiz Workshop Jobs** | More repair jobs at once, a daily limit if you want one, and customers who collect their finished PC even after closing time | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/45) |
 
 Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 
@@ -108,6 +109,11 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - When a save is loaded both trolleys start in their slots. **F7** sets the bay where you stand and look (per save). Without your own choice it uses the spot beside the delivery pallet.
 - Stock helpers of Tikiz Smart Helpers bring the trolley back here.
 
+## Tikiz Workshop Jobs
+- Jobs at a time: the game allows workbenches plus players, at most 8 (solo with one bench 2). Set 3 to 16. Finished PCs waiting for collection do not count. You still need a workbench.
+- New jobs per day: the game has no daily limit, offers come every 1 to 2 minutes while the shop is open and below the number at a time. Set at most 1 to 20 per day if you want.
+- Collection after closing: customers still come for finished PCs after you close, until you end the day. While one is on the way, the day can only be ended after they have paid.
+
 ## Settings
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
 
@@ -138,7 +144,7 @@ Needs the .NET SDK and BepInEx in the game folder.
 
 # Deutsch
 
-Vierzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch, Englisch und Spanisch, je nach Sprache des Spiels (jede andere Sprache zeigt Englisch).
+Fünfzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur, was du willst. Deutsch, Englisch und Spanisch, je nach Sprache des Spiels (jede andere Sprache zeigt Englisch).
 
 - **Tikiz Bench Autopilot:** Kachel **[3]** an der Werkbank. Baut eigene PCs nach deinen Vorlagen um (**Umschalt + 3** wechselt die Vorlage), bereitet angekaufte PCs auf (nur Defektes und Fehlendes ersetzen, Teile zuerst aus dem Lager) und erledigt Kundenaufträge: PC nach Liste, Aufrüsten, Fehler beheben, Wärmeleitpaste, Reinigen, Viren. Alles sichtbar, bis zu System und Stresstest, auf Wunsch so lange wie von Hand. Fehlende Teile bestellt ein Druck auf 3. Du kannst weggehen, mehrere Werkbänke laufen gleichzeitig.
 - **Tikiz Stock Manager:** neue App am Laden-PC mit Verkaufsschlagern, Nachbestellen, Preisen und verlorenen Verkäufen. Im Großhandel sortierst du nach Empfehlung, Preis, Marge, Name, Stufe oder Marke, im Teileshop nach Lizenz, Preis, Name oder Marke, und auf den eigenen Seiten per Klick auf die Spaltenköpfe.
@@ -153,6 +159,7 @@ Vierzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur,
 - **Tikiz Smart Helpers:** Regeln für die Lagerhelfer. Sie packen herumliegende Einzelteile in einen neuen Karton (kostet wie ein leerer Karton im Laden), holen bei Lieferungen den Rollwagen und fahren bis zu fünf Kartons ins Lager, nehmen offene Kartons mit und räumen auch Kartons ein, die du angefasst hast. Sie füllen Verkaufsregale ganz auf statt erst bei halb leer. Wählbar: nur in beschriftete Fächer, neue Produkte einlagern, leere Fächer freigeben.
 - **Tikiz Tablet:** der Laden-PC als Tablet. **Tab** holt ihn hoch, wo du gerade stehst, im Gehäuse und etwas kleiner, der Laden bleibt drumherum sichtbar. **M** öffnet direkt eine App (Standard: Mitarbeiter), **F8** die Einstellungen der Tikiz-Mods. Am Controller öffnen **L3 + R3** das Tablet.
 - **Tikiz Trolley Bay:** zwei Parkbuchten für die Rollwagen. Berührt ein Wagen eine freie Bucht, leuchtet sie grün, lässt du los, gleitet er hinein. **F7** setzt den Platz.
+- **Tikiz Workshop Jobs:** mehr Reparaturaufträge gleichzeitig (das Spiel erlaubt Werkbänke plus Spieler, höchstens 8), auf Wunsch eine Grenze pro Tag, und Kunden holen fertige PCs auch nach Ladenschluss ab.
 - **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.
