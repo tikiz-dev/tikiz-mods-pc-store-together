@@ -36,6 +36,7 @@ jobs:
           - { mod: Tablet, name: Tikiz Tablet, file: 8516655, id: 47940424957984 }
           - { mod: TrolleyBay, name: Tikiz Trolley Bay, file: 8525103, id: 47940424957996 }
           - { mod: WorkshopJobs, name: Tikiz Workshop Jobs, file: 8536824, id: 47940424957997 }
+          - { mod: MailInRepairs, name: Tikiz Mail-in Repairs, file: 8539899, id: 47940424957998 }
     steps:
       - name: Get the ZIP from the release
         id: zip
