@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -330,6 +330,9 @@ namespace Tikiz.BranchManager
             }
             if (Resume()) return true;
             if (!atDesk && Time.time >= officeNext && figureReady && !(onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open)) { Begin(ToOffice(), T("geht ins Büro", "goes to the office")); return true; }
+            // With Tikiz Mail-in Repairs finished PCs leave by post: she carries them to the collection pallet outside.
+            // Before any new bench work: it frees the bench and brings the money in.
+            if (canCarry && PostOut()) return true;
             if (benches.Value || ownPcs.Value)
                 foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                 {
@@ -368,7 +371,7 @@ namespace Tikiz.BranchManager
                     foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                     {
                         bool needed = customer || own != null || open <= keep || shelveDone.Value == "now";
-                        if (!Mine(pc) || !pc.IsBenched || Later(Key(pc)) || Bench(pc.Assembly, false) != "done" || !Store(pc, "done", !needed, out ShelfUnit shelf, out int slot)) continue;
+                        if (!Mine(pc) || !pc.IsBenched || Later(Key(pc)) || PostJob(pc) || Bench(pc.Assembly, false) != "done" || !Store(pc, "done", !needed, out ShelfUnit shelf, out int slot)) continue;
                         Begin(Away(pc, shelf, slot, "done"), T("stellt einen fertigen PC ins Regal", "puts a finished PC on the shelf"));
                         return true;
                     }
@@ -1027,6 +1030,68 @@ namespace Tikiz.BranchManager
             if (pc == null || pc.Assembly == null || pc.Assembly.RepairJobId != order.Id) { L.LogInfo("No new PC on the bench, job " + order.Id); yield break; }
             Did(T("Neuer PC begonnen: ", "New PC started: ") + Title(pc));
             yield return Work(pc, b);
+        }
+
+        // ---------------------------------------------------------------- Finished PCs by post (Tikiz Mail-in Repairs)
+        private float postLook; private Transform postPallet;
+
+        // The collection pallet of Tikiz Mail-in Repairs, if that mod runs with "finished PCs leave by post"
+        private Transform PostPallet()
+        {
+            if (Time.unscaledTime < postLook) return postPallet;
+            postLook = Time.unscaledTime + 3f; postPallet = null;
+            try
+            {
+                if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("tikiz.mailinrepairs", out BepInEx.PluginInfo info) || info.Instance == null || !info.Instance.enabled) return null;
+                if (!info.Instance.Config.TryGetEntry("Post", "Out", out BepInEx.Configuration.ConfigEntry<bool> on) || !on.Value) return null;
+                GameObject o = GameObject.Find("Tikiz collection pallet");
+                postPallet = o != null ? o.transform : null;
+            }
+            catch (Exception) { postPallet = null; }
+            return postPallet;
+        }
+
+        // A normal repair with a customer's PC: those travel by post (the same rule as in Tikiz Mail-in Repairs)
+        private bool PostJob(PcMobility pc)
+        {
+            if (pc == null || pc.Assembly == null || pc.Assembly.RepairJobId == 0 || PostPallet() == null) return false;
+            return Shop.TryRepair(pc.Assembly.RepairJobId, out RepairJob j) && !j.WalkIn && j.Beginner == 0 && j.Kind != RepairKind.ExactPartsCommission
+                && (j.Status == RepairStatus.InWorkshop || j.Status == RepairStatus.CollectionScheduled);
+        }
+
+        private bool PostOut()
+        {
+            Transform pallet = PostPallet();
+            if (pallet == null) return false;
+            foreach (PcMobility pc in SceneSet<PcMobility>.Active)
+            {
+                if (!Mine(pc) || Later(Key(pc)) || !PostJob(pc) || Bench(pc.Assembly, false) != "done") continue;
+                if (!pc.IsBenched && !pc.IsOnDisplay) continue;                                   // lying somewhere, perhaps on the pallet already
+                Begin(ToPost(pc, pallet), T("bringt einen fertigen PC zur Abholpalette", "takes a finished PC to the collection pallet"));
+                return true;
+            }
+            return false;
+        }
+
+        private IEnumerator ToPost(PcMobility pc, Transform pallet)
+        {
+            NotNow(Key(pc), 60f);
+            Steps(T("holt den fertigen PC", "fetches the finished PC"), T("trägt ihn zur Abholpalette", "carries it to the collection pallet"));
+            yield return WalkTo(pc.transform.position, Holder(pc));
+            if (!arrived || !Mine(pc) || Bench(pc.Assembly, false) != "done") yield break;
+            if (pc.IsBenched) pc.Assembly.MasterStopRepairWork();
+            if (!PickUp(pc)) yield break;
+            stepAt = 1;
+            yield return WalkTo(pallet.position, pallet);
+            if (!arrived || load != pc) yield break;
+            string t = Title(pc);
+            // beside what already stands there, three in a row
+            int n = 0;
+            foreach (PcMobility o in SceneSet<PcMobility>.Active) if (o != null && o != pc && !o.IsCarried && (o.transform.position - pallet.position).sqrMagnitude < 1.2f) n++;
+            Vector3 spot = pallet.position + Vector3.up * 0.18f + pallet.right * (-0.35f + 0.35f * (n % 3)) + pallet.forward * (-0.2f + 0.4f * ((n / 3) % 2));
+            pc.MasterRepairRest(spot, pallet.rotation, 0);
+            PutDown();
+            Did(T("Fertiger PC auf der Abholpalette: ", "Finished PC on the collection pallet: ") + t);
         }
 
         private IEnumerator Away(PcMobility pc, ShelfUnit shelf, int slot, string state)

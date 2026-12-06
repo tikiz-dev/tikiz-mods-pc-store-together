@@ -13,7 +13,7 @@ namespace Tikiz.WorkshopJobs
 {
     // Repair jobs without the branch manager: how many at a time (the game allows benches plus players, so 2 with one bench),
     // how many new ones per day, and customers who collect their finished PC even after closing time.
-    [BepInPlugin("tikiz.workshopjobs", "Tikiz Workshop Jobs", "1.4.0.1")]
+    [BepInPlugin("tikiz.workshopjobs", "Tikiz Workshop Jobs", "1.4.0.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -21,7 +21,7 @@ namespace Tikiz.WorkshopJobs
         private static ConfigEntry<string> atOnce, perDay;
         private static readonly AccessTools.FieldRef<ShopProgress, int> Due = AccessTools.FieldRefAccess<ShopProgress, int>("enquiryDue");
         private static readonly System.Reflection.PropertyInfo Play = AccessTools.Property(typeof(ShopProgress), "PlaySeconds");
-        private static ConfigEntry<bool> lateCollect;
+        private static ConfigEntry<bool> lateCollect, autoAccept;
         private static readonly AccessTools.FieldRef<ShopProgress, CustomerSpawner> Spawner = AccessTools.FieldRefAccess<ShopProgress, CustomerSpawner>("repairSpawner");
 
         private void Awake()
@@ -35,6 +35,8 @@ namespace Tikiz.WorkshopJobs
             perDay = Config.Entry("Jobs", "PerDay", "game", "Neue Aufträge pro Tag", "New jobs per day", null, daily,
                 help: "So viele neue Auftragsangebote kommen an einem Tag. Das Spiel schickt bei offenem Laden nur alle 1 bis 2 Minuten eines, das sind etwa 6 am Tag. Stellst du mehr ein, kommen die Angebote entsprechend schneller, gleichmäßig über den Tag verteilt. Stellst du weniger ein, ist nach dieser Zahl Schluss. Die Zahl gleichzeitig gilt weiter.|This many new job offers arrive in one day. While the shop is open the game sends one only every 1 to 2 minutes, about 6 a day. Set more and the offers come faster to match, spread evenly over the day. Set fewer and they stop at that number. The number at a time still applies.",
                 names: "game=Wie im Spiel/Like the game");
+            autoAccept = Config.Entry("Jobs", "AutoAccept", false, "Aufträge automatisch annehmen", "Accept jobs automatically",
+                help: "Jedes Angebot in der Mail wird sofort angenommen, solange Platz in der Werkstatt ist. Das gilt für alle Arten, auch Wunsch-PCs, bei denen das Material gleich bezahlt wird. Lern-Aufträge nimmst du weiter selbst an. Mit der Filialleitung spart das ihren Weg ins Büro.|Every offer in the mail is accepted at once as long as the workshop has room. That goes for every kind, custom PCs too, where the materials are paid right away. Lesson jobs stay yours to accept. With the branch manager this saves her walk to the office.");
             lateCollect = Config.Entry("Collect", "AfterClosing", true, "Abholen nach Ladenschluss", "Collection after closing",
                 help: "Kunden holen fertige PCs auch ab, wenn der Laden schon zu ist, bis du den Tag beendest. Solange einer unterwegs ist, lässt sich der Tag erst nach dem Bezahlen beenden.|Customers collect finished PCs even when the shop is already closed, until you end the day. While one is on the way, the day can only be ended after they have paid.");
             var h = new Harmony("tikiz.workshopjobs");
@@ -69,6 +71,34 @@ namespace Tikiz.WorkshopJobs
             if (!On || __result <= 0) return;
             int n = Number(atOnce.Value);
             if (n > __result) { if (n != toldCap) { toldCap = n; L.LogInfo("Jobs at a time: " + n + " (game " + __result + ")"); } __result = n; }
+        }
+
+        // ---------------------------------------------------------------- Accept automatically
+        // The same two calls the mail app makes when you press "accept"; the game checks room, licences and parts itself.
+        private static readonly List<RepairJob> offers = new List<RepairJob>();
+        private float nextAccept;
+
+        private void Update()
+        {
+            if (!autoAccept.Value || Time.unscaledTime < nextAccept) return;
+            nextAccept = Time.unscaledTime + 1.5f;
+            try
+            {
+                StoreCareer c = StoreCareer.Instance;
+                ShopProgress s = c != null ? c.Shop : null;
+                if (s == null || s.Object == null || !s.Object.IsValid || !s.HasStateAuthority || s.FreeBuildActive) return;
+                s.CopyRepairs(offers);
+                for (int i = offers.Count - 1; i >= 0; i--)   // the oldest first
+                {
+                    RepairJob j = offers[i];
+                    if (j.Status != RepairStatus.Offered || j.WalkIn || j.Beginner != 0) continue;
+                    if (!s.ValidateRepairAction(j.Id, 0, s.Runner.LocalPlayer, out _)) continue;
+                    s.RequestRepairAction(j.Id, 0);
+                    L.LogInfo("Job " + j.Id + " accepted automatically (" + j.Kind + ")");
+                    return;   // one at a time, the next one in a moment
+                }
+            }
+            catch (Exception e) { nextAccept = Time.unscaledTime + 30f; L.LogWarning("Accept automatically: " + e.Message); }
         }
 
         // ---------------------------------------------------------------- Jobs per day
