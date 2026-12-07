@@ -18,7 +18,7 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.2")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.3")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f, BaseHeight = 0.3f;
@@ -139,22 +139,27 @@ namespace Tikiz.RackSigns
         {
             foreach (GameObject g in boards.Values) if (g != null) Destroy(g);
             boards.Clear(); drawn.Clear();
+            RestoreHeaders(null);
         }
 
         private void Draw()
         {
             var seen = new HashSet<int>();
+            var onHeader = new HashSet<int>();
             foreach (ShelfUnit u in ShelfUnit.All())
             {
                 if (!Wanted(u) || !signs.TryGetValue(u.InstanceId, out string text)) continue;
                 int id = u.InstanceId;
                 string use = RackUse.Names(RackUse.Of(id));
+                // a PC sales display shows it on its own header sign
+                if (Header(u, text, use)) { onHeader.Add(id); continue; }
                 seen.Add(id);
                 boards.TryGetValue(id, out GameObject g);
                 if (g == null || drawn[id] != text + use || g.transform.parent != u.transform) { if (g != null) Destroy(g); boards[id] = g = Board(u, text, use); drawn[id] = text + use; }
             }
             foreach (int id in new List<int>(boards.Keys))
                 if (!seen.Contains(id)) { if (boards[id] != null) Destroy(boards[id]); boards.Remove(id); drawn.Remove(id); }
+            RestoreHeaders(onHeader);
         }
 
         private Material Plate()
@@ -181,7 +186,7 @@ namespace Tikiz.RackSigns
             float half = Mathf.Abs(front.x) > 0.5f ? size.x * 0.5f : size.z * 0.5f, wide = Mathf.Abs(front.x) > 0.5f ? size.z : size.x;
             g.transform.localPosition = top + front * (half - Depth);
             // A sales display for PCs is a counter: on top the sign would stand on the middle PC's place and hide that PC.
-            // There it goes on the front of the base, below the door handles, where it covers neither PCs nor the game's price labels.
+            // Normally the display's own header shows it (Header.cs). Should a display have none, the sign goes on the front of the base.
             if (d.customPcDisplay && !d.pcStorage)
                 g.transform.localPosition = d.colliderCenter + Vector3.up * (-size.y * 0.5f + BaseHeight) + front * (half + Depth * 0.5f + 0.01f);
             // TextMeshPro is read from behind its forward axis
