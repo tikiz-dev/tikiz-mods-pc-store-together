@@ -72,6 +72,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - A third switch in the settings skips the daily report: the screen goes dark for a moment, shows the revenue of the day, and the next morning begins. With all three on, the shop runs day after day without a stop.
 - You can choose to stay where you are when a new day begins, instead of being put in front of the shop.
 - The day ends as soon as you could end it yourself after closing time. A running autopilot or the branch manager simply goes on the next morning.
+- If you want, the day waits for the workshop: it ends only once every job that can be finished today is reported ready for collection. After closing the clock stands still, so this costs no time.
 - Plus and minus change the speed of the clock from 0.25x to 20x. Only the clock changes, customers, staff and walking keep their pace.
 
 ## Tikiz Screw Helper

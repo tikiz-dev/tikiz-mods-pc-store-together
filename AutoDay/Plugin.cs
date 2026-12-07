@@ -16,7 +16,7 @@ using static Tikiz.Common.Lang;
 namespace Tikiz.AutoDay
 {
     // Opens the shop by itself after "next day", and ends the day by itself once it is 21:00 and the last customer has left. Both can be ticked on the daily report. The speed of the clock is in the settings.
-    [BepInPlugin("tikiz.autoday", "Tikiz Auto Day", "1.4.0.1")]
+    [BepInPlugin("tikiz.autoday", "Tikiz Auto Day", "1.4.0.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -43,6 +43,7 @@ namespace Tikiz.AutoDay
             skip = Config.Entry("Day", "SkipReport", false, "Tagesbericht überspringen", "Skip the daily report", help: "Statt des Berichts kommt eine kurze Nacht: Es wird dunkel, du siehst den Umsatz des Tages, dann beginnt der nächste Morgen. Mit den beiden Schaltern darüber läuft der Laden Tag für Tag durch.|Instead of the report there is a short night: the screen goes dark, you see the revenue of the day, then the next morning begins. With the two switches above the shop runs day after day.");
             Func<string[]> steps = () => Speeds;
             speed = Config.Entry("Day", "Speed", Normal, "Tempo der Uhr", "Speed of the clock", null, steps, help: "Nur die Uhr wird schneller. Kunden und Personal behalten ihr Tempo.|Only the clock changes. Customers and staff keep their pace.");
+            InitJobs();
             InitKeys();
             var h = new Harmony("tikiz.autoday");
             InitNight(h);
@@ -90,9 +91,11 @@ namespace Tikiz.AutoDay
 
         private static void AfterStatus(StoreCareerHud __instance)
         {
-            if (Factor() == 1f || Clock() == null) return;
+            if (Clock() == null) return;
+            string add = (Factor() != 1f ? "  " + speed.Value : "") + WaitingText();
+            if (add.Length == 0) return;
             TMP_Text t = DayLine(__instance);
-            if (t != null) t.text += "  " + speed.Value;
+            if (t != null) t.text += add;
         }
 
         private static ShopClock Clock()
@@ -142,7 +145,11 @@ namespace Tikiz.AutoDay
 
         private void End(ShopClock k)
         {
-            if (!end.Value || k.Phase != ShopPhase.AfterHours || k.ClockMinutes < 1260 || !Free() || !k.ValidateEndDay(k.Runner.LocalPlayer, out _)) { readySince = 0f; return; }
+            if (!end.Value || k.Phase != ShopPhase.AfterHours || k.ClockMinutes < 1260) { readySince = 0f; ShowWaiting(0); return; }
+            // with "only once all jobs are finished" the workshop comes first; the clock stands still meanwhile
+            int left = waitJobs.Value ? OpenJobs(StoreCareer.Instance.Shop) : 0;
+            ShowWaiting(left);
+            if (left > 0 || !Free() || !k.ValidateEndDay(k.Runner.LocalPlayer, out _)) { readySince = 0f; return; }
             if (readySince == 0f) { readySince = Time.unscaledTime; return; }
             if (Time.unscaledTime - readySince < 2f) return;
             readySince = 0f;
