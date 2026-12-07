@@ -415,7 +415,7 @@ namespace Tikiz.BranchManager
             string buys = T("Ankauf: ", "Purchases: ");
             bool open = book.TradeGateNow == TradeGate.Open;
             if (buyPcs.Value && TooMany(book)) { if (deal != null || look > 0) hold.Add(buys + Backlog(book) + T(" von ", " of ") + maxOpen.Value + T(" warten noch auf die Werkbank, kein Ankauf", " still wait for the bench, no purchase")); }
-            else if (buyPcs.Value && book.OpenTradeIns >= 12 && (deal != null || look > 0)) hold.Add(buys + book.OpenTradeIns + T(" angekaufte PCs offen, das Spiel nimmt höchstens 12, kein Ankauf", " bought PCs open, the game takes at most 12, no purchase"));
+            else if (buyPcs.Value && book.OpenTradeIns >= TradeLimit() && (deal != null || look > 0)) hold.Add(buys + book.OpenTradeIns + T(" angekaufte PCs offen, das Spiel nimmt höchstens ", " bought PCs open, the game takes at most ") + TradeLimit() + T(", kein Ankauf", ", no purchase"));
             else if (deal != null && !can) hold.Add(buys + deal);
             else if (deal != null)
             {

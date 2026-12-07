@@ -50,6 +50,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - Parts from your own stock first (on by default): if the workshop lacks a part that lies in a carton in the storage or on a sales shelf, she takes it from there instead of ordering it.
 - Walks around in the shop: takes in customer PCs, carries them to the workbench, repairs them step by step, hands them over and takes the money. Customers at the desk and new jobs come first, and while a stress test runs the manager does something else. With nothing to do the manager waits beside the service desk.
 - Jobs are done in the order they were accepted: the one you took on first is finished first, repair or custom build.
+- Up to 24 bought PCs if you want: the game itself stops at 12 bought PCs that are not sold yet, for you as well. With this switch the limit is 24, also when you buy yourself.
 - Finished customer PCs go from the bench to a storage shelf when the bench is needed, or at once if you prefer.
 - Fetches delivered parcels, several parts at once in a crate or whole loads with the game's box trolley, and brings the empty cartons to the bin.
 - Builds PCs from a list and custom PCs from the empty case on. A custom PC you have started with your own parts is left alone.

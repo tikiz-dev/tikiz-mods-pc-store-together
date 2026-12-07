@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
+using HarmonyLib;
 using PcStore.World;
 using BepInEx.Configuration;
 using PcStore;
@@ -17,6 +20,41 @@ namespace Tikiz.BranchManager
     public sealed partial class Plugin
     {
         private ConfigEntry<bool> buyPcs, buyParts, careful, walkIns;
+        private static ConfigEntry<bool> moreOpen;
+
+        // ---- The game's limit of open trade-ins: 12, or 24 with the switch. The save holds 24 records, so 24 is the most there can be.
+        private static readonly MethodInfo GetOpenTradeIns = AccessTools.PropertyGetter(typeof(MachineSpawner), "OpenTradeIns");
+
+        private static int TradeLimit() { return I != null && I.enabled && moreOpen != null && moreOpen.Value ? 24 : 12; }
+
+        private static void InitTradeLimit(Harmony h)
+        {
+            foreach (string name in new[] { "ValidateTradeAction", "MasterTradeUpkeep", "MasterDevTradeSeller" })
+            {
+                try
+                {
+                    MethodInfo m = AccessTools.Method(typeof(MachineSpawner), name);
+                    if (m == null || GetOpenTradeIns == null) { L.LogWarning("Trade limit: " + name + " not found"); continue; }
+                    h.Patch(m, transpiler: new HarmonyMethod(typeof(Plugin), nameof(LimitRule)));
+                }
+                catch (Exception e) { L.LogWarning("Trade limit for " + name + " not possible: " + e.Message); }
+            }
+        }
+
+        private static IEnumerable<CodeInstruction> LimitRule(IEnumerable<CodeInstruction> code, MethodBase __originalMethod)
+        {
+            var l = new List<CodeInstruction>(code);
+            MethodInfo limit = AccessTools.Method(typeof(Plugin), nameof(TradeLimit));
+            int done = 0;
+            for (int i = 0; i + 1 < l.Count; i++)
+            {
+                if (!l[i].Calls(GetOpenTradeIns)) continue;
+                CodeInstruction n = l[i + 1];
+                if ((n.opcode == OpCodes.Ldc_I4_S || n.opcode == OpCodes.Ldc_I4) && Convert.ToInt32(n.operand) == 12) { n.opcode = OpCodes.Call; n.operand = limit; done++; }
+            }
+            if (done == 0) L.LogWarning("Trade limit: rule not found in " + __originalMethod.Name);
+            return l;
+        }
         private ConfigEntry<string> minProfit, minPart, haggle, maxOpen;
         private readonly List<TradeOffer> offers = new List<TradeOffer>();
         private readonly HashSet<int> asked = new HashSet<int>(), told = new HashSet<int>();
@@ -27,7 +65,8 @@ namespace Tikiz.BranchManager
             walkIns = Config.Entry("Trade", "WalkIns", true, "PCs von Verkäufern im Laden", "PCs from sellers in the shop", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft Leuten PCs ab, die damit zum Technikservice kommen.|Buys PCs from people who bring them to the service desk.");
             minProfit = Choice("Trade", "MinProfit", "$100", "Mindestgewinn je PC", "Least profit per PC", List("$0", "$50", "$100", "$150", "$200", "$300", "$500", "$750", "$1000"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Darunter wird nicht gekauft. Nach Abzug von Kaufpreis und Reparatur.|Nothing is bought below this, after price and repair.");
             careful = Config.Entry("Trade", "Careful", true, "Unbekannte Fehler", "Unknown faults", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Ist der Fehler unbekannt, zählt der teuerste mögliche oder der durchschnittliche.|If the fault is unknown, the most expensive one counts, or the average.", names: "True=Vorsichtig rechnen/Calculate carefully;False=Mutig rechnen/Calculate boldly");
-            maxOpen = Choice("Trade", "MostOpen", "12", "Angekaufte PCs auf Vorrat", "Bought PCs in reserve", List("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "35", "40", "45", "50", "∞"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft nicht weiter, solange so viele angekaufte PCs noch nicht im Verkauf stehen, umgebaut oder nicht. PCs im Verkaufsregal zählen nicht mit.|Stops buying while this many bought PCs are not on sale yet, rebuilt or not. PCs on a sales display do not count.", names: "∞=Unbegrenzt/No limit");
+            maxOpen = Choice("Trade", "MostOpen", "12", "Angekaufte PCs auf Vorrat", "Bought PCs in reserve", List("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "∞"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft nicht weiter, solange so viele angekaufte PCs noch nicht im Verkauf stehen, umgebaut oder nicht. PCs im Verkaufsregal zählen nicht mit. Über 12 geht es nur mit \"Bis zu 24 angekaufte PCs\".|Stops buying while this many bought PCs are not on sale yet, rebuilt or not. PCs on a sales display do not count. More than 12 needs \"Up to 24 bought PCs\".", names: "∞=Ohne eigene Grenze/No limit of her own");
+            moreOpen = Config.Entry("Trade", "UpTo24", false, "Bis zu 24 angekaufte PCs", "Up to 24 bought PCs", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Das Spiel nimmt höchstens 12 angekaufte PCs an, die noch nicht verkauft sind. Danach kauft niemand mehr an, auch du nicht, und keine Verkäufer kommen in den Laden. Mit diesem Schalter sind es 24, mehr fasst der Spielstand nicht. Gilt auch, wenn du selbst ankaufst und der Ankauf der Filialleitung aus ist.|The game takes at most 12 bought PCs that are not sold yet. After that nobody can buy, you neither, and no sellers come into the shop. With this switch it is 24, the save holds no more. It also counts when you buy yourself and the branch manager's buying is off.");
             buyParts = Config.Entry("Trade", "BuyParts", false, "Einzelne Teile ankaufen", "Buy single parts", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft auch einzelne Bauteile aus den Anzeigen.|Also buys single parts from the listings.");
             minPart = Choice("Trade", "MinPartProfit", "$10", "Mindestgewinn je Teil", "Least profit per part", List("$0", "$5", "$10", "$25", "$50", "$100"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", needs: "BuyParts");
             haggle = Choice("Trade", "Haggle", "10 %", "Handeln", "Haggling", List("0 %", "10 %", "20 %", "30 %"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "So viel weniger wird zuerst geboten.|The first offer is this much lower.", names: "0 %=Nicht handeln/No haggling;*=# weniger bieten/Offer # less");
@@ -119,7 +158,7 @@ namespace Tikiz.BranchManager
         private string Refused(MachineSpawner book, string why)
         {
             if (why == "trade.error.full" && book != null)
-                return T("Das Spiel nimmt höchstens 12 angekaufte PCs an, die noch nicht verkauft sind. Offen sind ", "The game takes at most 12 bought PCs that are not sold yet. Open now: ") + book.OpenTradeIns + ".";
+                return T("Das Spiel nimmt höchstens ", "The game takes at most ") + TradeLimit() + T(" angekaufte PCs an, die noch nicht verkauft sind. Offen sind ", " bought PCs that are not sold yet. Open now: ") + book.OpenTradeIns + (TradeLimit() < 24 ? T(" (\"Bis zu 24 angekaufte PCs\" hebt die Grenze an).", " (\"Up to 24 bought PCs\" raises the limit).") : ".");
             return Because(why);
         }
 

@@ -17,7 +17,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.4.0.8")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.4.0.9")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -85,6 +85,7 @@ namespace Tikiz.BranchManager
             InitTrolley(h);
             InitWatch(h);
             InitWork(h);
+            InitTradeLimit(h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Branch Manager ready");
         }
