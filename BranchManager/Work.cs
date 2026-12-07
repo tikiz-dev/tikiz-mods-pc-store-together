@@ -316,6 +316,7 @@ namespace Tikiz.BranchManager
             CheckoutStation desk = s.RepairDesk;
             CheckoutRegister till = desk != null ? desk.GetComponent<CheckoutRegister>() : null;
             s.CopyRepairs(jobsNow);
+            ReadNeeded(s);
             bool player = till != null && till.HasPlayerAttendant();
             // A sale she once began and that nobody may finish: with handing over switched off she will not come back for it
             if (till != null && serving == null && !handOver.Value && till.IsReady && till.Phase != CheckoutPhase.Idle && (bool)till.StaffServing) { serving = till; FreeTill(); }
@@ -328,6 +329,9 @@ namespace Tikiz.BranchManager
                 Begin(ToOffice(), T("geht ins Büro: ", "goes to the office: ") + why);
                 return true;
             }
+            // A part the workshop lacks lies in the shop's own stock: she takes it out and carries it to the workshop storage.
+            // As pressing as an order: a customer may be waiting for it.
+            if (PullFromStock(s)) return true;
             if (Resume()) return true;
             if (!atDesk && Time.time >= officeNext && figureReady && !(onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open)) { Begin(ToOffice(), T("geht ins Büro", "goes to the office")); return true; }
             // With Tikiz Mail-in Repairs finished PCs leave by post: she carries them to the collection pallet outside.
@@ -487,11 +491,19 @@ namespace Tikiz.BranchManager
                     if (s.NeededWorkshopPart(j, q.Key) > s.AvailablePartCount(q.Key, PartCondition.New, j.Id)) { needed.Add(q.Key); wanted.Add(q.Key); }
             }
             foreach (KeyValuePair<int, int[]> q in Shared.Needs) foreach (int id in q.Value) wanted.Add(id);
-            if (engine == null) return;
-            if (ownPcs.Value)
-                foreach (PcMobility pc in SceneSet<PcMobility>.Active)
-                    if (Mine(pc) && pc.Assembly.RepairJobId == 0 && Bench(pc.Assembly, false) == "parts") engine.Short(pc.Assembly, needed);
-            OwnShort(needed);
+            if (engine != null)
+            {
+                if (ownPcs.Value)
+                    foreach (PcMobility pc in SceneSet<PcMobility>.Active)
+                        if (Mine(pc) && pc.Assembly.RepairJobId == 0 && Bench(pc.Assembly, false) == "parts") engine.Short(pc.Assembly, needed);
+                OwnShort(needed);
+            }
+            // told to the stock helpers (Tikiz Smart Helpers): single items of these are spare parts, not stock for the shelves
+            HashSet<int> wants = Shared.Wants;
+            wants.Clear();
+            foreach (int id in needed) wants.Add(id);
+            foreach (int id in wanted) wants.Add(id);
+            Shared.WantsAt = Time.unscaledTime;
         }
 
         // A customer waits for something in it
@@ -1054,8 +1066,10 @@ namespace Tikiz.BranchManager
         // A normal repair with a customer's PC: those travel by post (the same rule as in Tikiz Mail-in Repairs)
         private bool PostJob(PcMobility pc)
         {
-            if (pc == null || pc.Assembly == null || pc.Assembly.RepairJobId == 0 || PostPallet() == null) return false;
-            return Shop.TryRepair(pc.Assembly.RepairJobId, out RepairJob j) && !j.WalkIn && j.Beginner == 0 && j.Kind != RepairKind.ExactPartsCommission
+            Transform pallet = PostPallet();
+            if (pc == null || pc.Assembly == null || pc.Assembly.RepairJobId == 0 || pallet == null) return false;
+            // custom builds leave by post too, if the Mail-in Repairs that runs is new enough to take them (it marks the pallet)
+            return Shop.TryRepair(pc.Assembly.RepairJobId, out RepairJob j) && !j.WalkIn && j.Beginner == 0 && (j.Kind != RepairKind.ExactPartsCommission || pallet.Find("takes custom builds") != null)
                 && (j.Status == RepairStatus.InWorkshop || j.Status == RepairStatus.CollectionScheduled);
         }
 

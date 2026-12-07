@@ -17,7 +17,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.4.0.6")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.4.0.7")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -64,6 +64,7 @@ namespace Tikiz.BranchManager
             InitJobs();
             InitTrade();
             InitOrders();
+            InitFromStock();
             InitSale();
             InitJunk();
             InitOwn();
@@ -173,7 +174,7 @@ namespace Tikiz.BranchManager
             if (Time.unscaledTime < notifyLate || engine == null || !Ready || !hired || !shift) return;
             notifyLate = Time.unscaledTime + 3f;
             foreach (PcStore.Bench.PcMobility pc in PcStore.SceneSet<PcStore.Bench.PcMobility>.Active)
-                if (pc != null && pc.Assembly != null && pc.Assembly.RepairJobId > 0 && engine.NotifyIfDone(pc.Assembly, out string who))
+                if (pc != null && Tikiz.Common.Game.Host(pc.Assembly) && pc.Assembly.RepairJobId > 0 && engine.NotifyIfDone(pc.Assembly, out string who))   // Host: a PC that is just arriving is not readable yet
                     Did(T("Kunde benachrichtigt, der PC ist fertig: ", "Customer told, the PC is ready: ") + who);
         }
 

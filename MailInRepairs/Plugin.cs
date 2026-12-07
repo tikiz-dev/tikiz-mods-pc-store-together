@@ -19,7 +19,7 @@ namespace Tikiz.MailInRepairs
     //   Bought PCs:  a PC bought from a listing arrives with the delivery van too, no seller carries it into the shop.
     // Everything goes through the game's own job data, so mail, money, reputation and goals behave as with a customer.
     // Lesson jobs, walk-ins and custom builds (where no customer brings a PC anyway) stay as they are. Works for the host.
-    [BepInPlugin("tikiz.mailinrepairs", "Tikiz Mail-in Repairs", "1.4.0.1")]
+    [BepInPlugin("tikiz.mailinrepairs", "Tikiz Mail-in Repairs", "1.4.0.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -44,7 +44,7 @@ namespace Tikiz.MailInRepairs
             postIn = Config.Entry("Post", "In", true, "PCs kommen per Post", "PCs arrive by post",
                 help: "Der PC eines angenommenen Auftrags kommt mit dem Lieferwagen und steht auf der Palette ANLIEFERUNG neben der Ladentür. Ist dort kein Platz frei, wartet er in der Post. Es bringt ihn kein Kunde mehr an die Theke. Lern-Aufträge und Laufkundschaft kommen weiter persönlich.|The PC of an accepted job arrives with the delivery van and stands on the ARRIVALS pallet beside the shop door. If no place is free there, it waits in the post. No customer brings it to the desk any more. Lesson jobs and walk-in customers still come in person.");
             postOut = Config.Entry("Post", "Out", true, "Fertige PCs gehen per Post", "Finished PCs leave by post",
-                help: "Neben der Ladentür liegt die Palette ABHOLUNG. Trag einen fertigen PC hin, ziel auf die Palette oder ihr Schild und drück die Taste zum Abstellen (wie an der Werkbank): Er rückt an seinen Platz, der Lieferwagen holt ihn ab und der Auftrag wird bezahlt. Abholkunden kommen dann nicht mehr. Ein PC, dessen Reparatur noch nicht fertig ist, wird nicht angenommen.|The COLLECTION pallet lies beside the shop door. Carry a finished PC there, aim at the pallet or its sign and press the key for putting it down (as at a workbench): it goes to its place, the delivery van collects it and the job is paid. Customers no longer come to collect. A PC whose repair is not finished is not accepted.");
+                help: "Neben der Ladentür liegt die Palette ABHOLUNG. Trag einen fertigen PC hin, ziel auf die Palette oder ihr Schild und drück die Taste zum Abstellen (wie an der Werkbank): Er rückt an seinen Platz, der Lieferwagen holt ihn ab und der Auftrag wird bezahlt. Abholkunden kommen dann nicht mehr, auch nicht für Wunsch-PCs. Ein PC, dessen Reparatur noch nicht fertig ist, wird nicht angenommen.|The COLLECTION pallet lies beside the shop door. Carry a finished PC there, aim at the pallet or its sign and press the key for putting it down (as at a workbench): it goes to its place, the delivery van collects it and the job is paid. Customers no longer come to collect, not for custom builds either. A PC whose repair is not finished is not accepted.");
             postBought = Config.Entry("Post", "Bought", true, "Gekaufte PCs kommen per Post", "Bought PCs arrive by post",
                 help: "Ein PC, den du über die Anzeigen gekauft hast, kommt mit dem Lieferwagen und steht auf der Palette ANLIEFERUNG neben der Ladentür. Der Verkäufer bringt ihn nicht mehr in den Laden. Verkäufer, die von sich aus im Laden anbieten, kommen weiter persönlich.|A PC you bought from a listing arrives with the delivery van and stands on the ARRIVALS pallet beside the shop door. The seller no longer carries it into the shop. Sellers who walk in with an offer of their own still come in person.");
             var h = new Harmony("tikiz.mailinrepairs");
@@ -69,8 +69,14 @@ namespace Tikiz.MailInRepairs
 
         private static ShopProgress Shop { get { StoreCareer c = StoreCareer.Instance; return c != null ? c.Shop : null; } }
 
-        // Jobs that travel by post: a normal repair with a customer's PC
+        // Jobs whose PC arrives by post: a normal repair with a customer's PC. For a custom build no PC arrives.
         private static bool ByPost(RepairJob j) { return !j.WalkIn && j.Beginner == 0 && j.Kind != RepairKind.ExactPartsCommission; }
+
+        // A mark on the collection pallet that other mods can read (the branch manager): finished custom builds leave from here too
+        private const string CustomMark = "takes custom builds";
+
+        // Jobs whose finished PC leaves by post: the same, and the custom builds too. So there is one place for everything that is finished.
+        private static bool LeavesByPost(RepairJob j) { return !j.WalkIn && j.Beginner == 0; }
 
         // ---------------------------------------------------------------- The van
         // The game's delivery van, asked to stop by. True once it stands at the kerb, or when there is no van to wait for.
@@ -98,17 +104,17 @@ namespace Tikiz.MailInRepairs
         {
             try
             {
-                if (!On || !ByPost(job)) return true;
+                if (!On) return true;
                 ShopProgress shop = Shop;
                 if (shop == null || !shop.HasStateAuthority) return true;
-                if (job.Status == RepairStatus.DropOffScheduled && postIn.Value)
+                if (job.Status == RepairStatus.DropOffScheduled && postIn.Value && ByPost(job))
                 {
                     __result = false;
                     if (!Room()) return false;                           // no place free on the arrivals pallet: it stays in the post until there is
                     if (!VanHere(job.Id, 40f)) return false;            // on its way, no customer meanwhile
                     return !Deliver(shop, job);                          // could not be delivered: the customer brings it after all
                 }
-                if (job.Status == RepairStatus.CollectionScheduled && postOut.Value) { __result = false; return false; }   // leaves by post
+                if (job.Status == RepairStatus.CollectionScheduled && postOut.Value && LeavesByPost(job)) { __result = false; return false; }   // leaves by post
             }
             catch (Exception e) { L.LogWarning("By post: " + e); }
             return true;
@@ -328,7 +334,7 @@ namespace Tikiz.MailInRepairs
                 Straighten();
                 if (postBought.Value)
                     try { Bought(shop); } catch (Exception e) { L.LogWarning("Bought PC by post: " + e); }
-                if (wantOut && pallet != null) { Tidy(shop); Collect(shop); }
+                if (wantOut && pallet != null) Collect(shop);
             }
             catch (Exception e) { nextLook = Time.unscaledTime + 10f; L.LogWarning("By post: " + e); }
         }
@@ -439,6 +445,7 @@ namespace Tikiz.MailInRepairs
                 if (wantOut)
                 {
                     pallet = Build(places[k++], turn, "Tikiz collection pallet", Lang.T("ABHOLUNG\n<size=60%>Fertige PCs</size>", "COLLECTION\n<size=60%>Finished PCs</size>"), new Color(1f, 0.55f, 0.1f), model, from);
+                    new GameObject(CustomMark).transform.SetParent(pallet.transform, false);
                     Vector3 reach = turn * new Vector3(Wide, 0f, Deep);
                     zone = new Bounds(pallet.transform.position + Vector3.up * (High + 0.75f), new Vector3(Mathf.Abs(reach.x) + 0.04f, 1.7f, Mathf.Abs(reach.z) + 0.04f));
                 }
@@ -545,6 +552,7 @@ namespace Tikiz.MailInRepairs
             pallet = new GameObject("Tikiz collection pallet");
             pallet.transform.SetParent(root.transform, false);
             pallet.transform.SetPositionAndRotation(at, t.rotation);
+            new GameObject(CustomMark).transform.SetParent(pallet.transform, false);
             // looks like the delivery pallet: a copy of its model, without the game's scripts. If that is not possible, a wooden slab.
             GameObject copy = null;
             try
@@ -680,7 +688,7 @@ namespace Tikiz.MailInRepairs
                 aimed = true; aimedValid = false;
                 ShopProgress shop = Shop; RepairJob j; string why;
                 PcAssembly pc = ___carriedMachine.Assembly;
-                if (shop == null || pc == null || pc.RepairJobId == 0 || !shop.TryRepair(pc.RepairJobId, out j) || !ByPost(j)
+                if (shop == null || pc == null || pc.RepairJobId == 0 || !shop.TryRepair(pc.RepairJobId, out j) || !LeavesByPost(j)
                     || (j.Status != RepairStatus.InWorkshop && j.Status != RepairStatus.CollectionScheduled && j.Status != RepairStatus.CollectionWaiting))
                     aimedWhy = Lang.T("Nur PCs von Reparaturaufträgen gehen per Post", "Only PCs of repair jobs leave by post");
                 else if (FreePlace() == null) aimedWhy = Lang.T("Die Abholpalette ist voll", "The collection pallet is full");
@@ -723,7 +731,7 @@ namespace Tikiz.MailInRepairs
                 Transform place = FreePlace();
                 if (place == null) return false;
                 aimed = false;
-                // a guest cannot place it, he lets go of it: the host's game puts it on a place once it lies on the pallet
+                // a guest cannot place it, he lets go of it
                 if (!___carriedMachine.HasStateAuthority) { ___carriedMachine.RequestDrop(); return false; }
                 Vector3 pos; Quaternion rot;
                 Stand(___carriedMachine.Assembly, place, out pos, out rot);
@@ -739,32 +747,6 @@ namespace Tikiz.MailInRepairs
             try { Outline.Invoke(__instance, new object[] { I.pallet.transform, (bool?)aimedValid }); } catch (Exception) { }
         }
 
-        // A job's PC somebody has dropped on the collection pallet goes to a free place there: beside the others, its front forward,
-        // just as the branch manager puts one down. One at a time, the next look sees that place as taken.
-        private void Tidy(ShopProgress shop)
-        {
-            foreach (PcMobility m in PcStore.SceneSet<PcMobility>.Active)
-            {
-                if (m == null || m.Assembly == null || m.Assembly.RepairJobId == 0 || !OnPallet(m)) continue;
-                RepairJob j;
-                if (!shop.TryRepair(m.Assembly.RepairJobId, out j) || !ByPost(j)) continue;
-                Transform free = null; bool stands = false, known = true;
-                Vector3 pos; Quaternion rot;
-                foreach (Transform s in pallet.transform)
-                {
-                    if (s.name != "slot") continue;
-                    if (!Stand(m.Assembly, s, out pos, out rot)) { known = false; break; }   // its size is not known yet, at the next look
-                    if ((m.transform.position - pos).sqrMagnitude < 0.0025f && Quaternion.Angle(m.transform.rotation, rot) < 3f) { stands = true; break; }
-                    if (free == null && !Taken(s.position)) free = s;
-                }
-                if (!known || stands || free == null) continue;
-                Stand(m.Assembly, free, out pos, out rot);
-                m.MasterRepairRest(pos, rot, 0);
-                L.LogInfo("Job " + j.Id + ": put on a place of the collection pallet");
-                return;
-            }
-        }
-
         // Finished PCs on the pallet: reported ready if that is still open, then collected by the van and paid
         private void Collect(ShopProgress shop)
         {
@@ -772,7 +754,7 @@ namespace Tikiz.MailInRepairs
             ready.Clear();
             foreach (RepairJob j in jobs)
             {
-                if (!ByPost(j) || (j.Status != RepairStatus.InWorkshop && j.Status != RepairStatus.CollectionScheduled && j.Status != RepairStatus.CollectionWaiting)) continue;
+                if (!LeavesByPost(j) || (j.Status != RepairStatus.InWorkshop && j.Status != RepairStatus.CollectionScheduled && j.Status != RepairStatus.CollectionWaiting)) continue;
                 PcAssembly pc = shop.RepairMachine(j.Id);
                 if (pc == null || !OnPallet(pc.GetComponent<PcMobility>())) continue;
                 if (j.Status == RepairStatus.InWorkshop)

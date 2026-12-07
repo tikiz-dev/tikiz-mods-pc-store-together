@@ -17,7 +17,7 @@ namespace Tikiz.SmartHelpers
     // Rules for the stock helpers of the game (the assistants that refill shelves and put cartons away).
     // The game leaves opened cartons and cartons the player has touched on the floor. Here you choose what the helpers do with them,
     // whether they may start new bays, and whether an empty bay keeps its label.
-    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.0.3")]
+    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.0.4")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -234,11 +234,45 @@ namespace Tikiz.SmartHelpers
             return true;
         }
 
+        // Single items the workshop is waiting for: a part an open repair still lacks, or one the branch manager needs for a PC.
+        // Spare parts are delivered as single items. The helpers leave those where they lie, they are not stock for the shelves.
+        private static readonly HashSet<int> reserved = new HashSet<int>();
+        private static readonly List<RepairJob> jobsNow = new List<RepairJob>();
+        private static float reservedAt = -100f;
+
+        private static bool ForWorkshop(int part)
+        {
+            if (part == 0) return false;
+            if (Time.unscaledTime - reservedAt > 2f)
+            {
+                reservedAt = Time.unscaledTime;
+                reserved.Clear();
+                try
+                {
+                    if (Time.unscaledTime - Shared.WantsAt < 600f) foreach (int id in Shared.Wants) reserved.Add(id);   // she writes it every few seconds, less often while she works at a bench
+                    foreach (KeyValuePair<int, int[]> q in Shared.Needs) foreach (int id in q.Value) reserved.Add(id);
+                    ShopProgress shop = SceneLookup.First<ShopProgress>();
+                    if (shop != null && shop.IsReady)
+                    {
+                        shop.CopyRepairs(jobsNow);
+                        foreach (RepairJob j in jobsNow)
+                        {
+                            if (!j.InHand) continue;
+                            foreach (KeyValuePair<int, int> q in shop.RequiredJobParts(j))
+                                if (shop.NeededWorkshopPart(j, q.Key) > shop.AvailablePartCount(q.Key, PartCondition.New, j.Id)) reserved.Add(q.Key);
+                        }
+                    }
+                }
+                catch (Exception e) { if (trace.Value) L.LogInfo("workshop parts: " + e.Message); }
+            }
+            return reserved.Contains(part);
+        }
+
         // Single items count as stock the helpers may handle
         private static void AfterShopStock(StockBox box, ref bool __result)
         {
             if (__result || !On || !loose.Value || box == null) return;
-            try { __result = box.IsPackage && !box.IsFlatPack && !box.IsComponentParcel && box.StockCondition == PcStore.Shop.PartCondition.New; }
+            try { __result = box.IsPackage && !box.IsFlatPack && !box.IsComponentParcel && box.StockCondition == PcStore.Shop.PartCondition.New && !ForWorkshop(box.ContentsPartId) && !Shared.IsTaken(box.BoxId); }
             catch (Exception) { }
         }
 
@@ -293,6 +327,7 @@ namespace Tikiz.SmartHelpers
                 if (!On || !loose.Value || !pack.Value) return true;
                 StockBox b = __instance.Box;
                 if (b == null || !b.IsDocumentReady || !b.IsPackage || b.IsFlatPack || b.IsComponentParcel || b.StockCondition != PcStore.Shop.PartCondition.New) return true;
+                if (ForWorkshop(b.ContentsPartId) || Shared.IsTaken(b.BoxId)) { __result = false; return false; }   // a spare part the workshop waits for stays where it is, and so does one the branch manager has just taken out of the stock
                 if (!packQueue.Contains(b)) packQueue.Add(b);
                 __result = false;
                 return false;
@@ -327,7 +362,7 @@ namespace Tikiz.SmartHelpers
             if (m0 == null || m0.IsCarried || m0.IsStaffCarried || m0.IsOnStorageRack) return;
             int part = first.ContentsPartId;
             var kind = first.Definition; var what = first.Contents;
-            if (part == 0 || kind == null || what == null) return;
+            if (part == 0 || kind == null || what == null || ForWorkshop(part) || Shared.IsTaken(first.BoxId)) return;
             int cap = kind.CapacityFor(what);
             if (cap <= 0) return;
             Vector3 at = m0.transform.position;
@@ -339,7 +374,7 @@ namespace Tikiz.SmartHelpers
                 if (m.IsCarried || m.IsStaffCarried || m.IsFalling || m.IsRiding || m.IsOnStorageRack || m.IsPackedInRack) continue;
                 StockBox b = m.Box;
                 if (!b.IsPackage || b.IsFlatPack || b.IsComponentParcel || b.ContentsPartId != part || b.StockCondition != PcStore.Shop.PartCondition.New || b.Count <= 0) continue;
-                if ((m.transform.position - at).sqrMagnitude > 9f || count + b.Count > cap) continue;
+                if ((m.transform.position - at).sqrMagnitude > 9f || count + b.Count > cap || Shared.IsTaken(b.BoxId)) continue;
                 take.Add(m); count += b.Count;
             }
             ShopProgress shop = SceneLookup.First<ShopProgress>();

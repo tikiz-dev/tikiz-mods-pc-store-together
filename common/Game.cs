@@ -56,6 +56,39 @@ namespace Tikiz.Common
             }
         }
 
+        // Parts the workshop is waiting for beyond the open repairs: for bought PCs and PCs built for sale.
+        // Written by the branch manager, read by the stock helpers, who leave single items of these alone.
+        internal static HashSet<int> Wants
+        {
+            get
+            {
+                var d = AppDomain.CurrentDomain.GetData("tikiz.wants") as HashSet<int>;
+                if (d == null) { d = new HashSet<int>(); AppDomain.CurrentDomain.SetData("tikiz.wants", d); }
+                return d;
+            }
+        }
+
+        // When that list was last written (Time.unscaledTime). An old list is no longer true: the branch manager is gone or switched off.
+        internal static float WantsAt
+        {
+            get { object o = AppDomain.CurrentDomain.GetData("tikiz.wants.at"); return o is float ? (float)o : -1000f; }
+            set { AppDomain.CurrentDomain.SetData("tikiz.wants.at", value); }
+        }
+
+        // Single items the branch manager has taken out of the shop's stock and not stored yet: box id, when (Time.unscaledTime).
+        // The stock helpers leave them alone for a few minutes, so they do not pack them back while she is called away.
+        internal static Dictionary<int, float> Taken
+        {
+            get
+            {
+                var d = AppDomain.CurrentDomain.GetData("tikiz.taken") as Dictionary<int, float>;
+                if (d == null) { d = new Dictionary<int, float>(); AppDomain.CurrentDomain.SetData("tikiz.taken", d); }
+                return d;
+            }
+        }
+
+        internal static bool IsTaken(int box) { return box != 0 && Taken.TryGetValue(box, out float at) && Time.unscaledTime - at < 300f && Time.unscaledTime >= at; }
+
         // The player looks through the eyes of the branch manager. The game takes that for an open window.
         internal static bool Watching
         {

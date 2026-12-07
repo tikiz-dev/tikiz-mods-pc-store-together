@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using BepInEx;
@@ -62,7 +62,10 @@ namespace Tikiz.BranchManager
             return missingLast = Missing();
         }
 
-        private Dictionary<int, int> Missing()
+        // What has to be ordered: without what she can take from the shop's own stock
+        private Dictionary<int, int> Missing() { return NotInStock(MissingRaw()); }
+
+        private Dictionary<int, int> MissingRaw()
         {
             ShopProgress s = Shop;
             DeliveryService d = Delivery;
@@ -156,8 +159,14 @@ namespace Tikiz.BranchManager
         {
             if (!fresh && wantedLast != null && Time.unscaledTime - wantedAt < 3f) return wantedLast;
             wantedAt = Time.unscaledTime;
-            return wantedLast = WantedNow();
+            wantedRaw = WantedNow();
+            // for ordering: without what she can take from the shop's own stock
+            wantedLast = new List<Dictionary<int, int>>();
+            foreach (Dictionary<int, int> set in wantedRaw) { Dictionary<int, int> rest = NotInStock(set); if (rest.Count > 0) wantedLast.Add(rest); }
+            return wantedLast;
         }
+
+        private List<Dictionary<int, int>> wantedRaw = new List<Dictionary<int, int>>();
 
         private List<Dictionary<int, int>> WantedNow()
         {
@@ -186,6 +195,9 @@ namespace Tikiz.BranchManager
         {
             DeliveryService d = Delivery;
             if (d == null || !d.IsReady || d.OrdersInFlight >= d.MaxOrdersInFlight) return false;
+            // what lies in the shop's own stock is not ordered, she fetches it from there
+            what = NotInStock(what);
+            if (what.Count == 0) return false;
             ShopProgress s = Shop;
             var lines = new List<int>();
             int cartons = 0, units = 0;
