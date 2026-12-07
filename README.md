@@ -36,6 +36,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - You can walk away, even outside the shop. Several benches can work at the same time. The PC only has to stay on its bench.
 - Missing parts? The tile shows the number and the price including delivery. Press 3 to order them. For a PC you build yourself a new case of the same kind comes along if none is left in the storage (can be switched off).
 - Unfinished work is recognised, even after a restart. The customer is notified when the job is done (can be switched off).
+- In co-op other players than the host can use it too, at the bench they are using, as long as they stay there. Each player needs the mod. Not tested in co-op yet, feedback welcome.
 
 ## Tikiz Stock Manager
 - Overview: what sells, what does not, profit per product. Reorder: what is missing on the shelves, straight into the cart. Prices: suggestions, new products can get theirs automatically. Lost sales: what customers wanted and did not find.

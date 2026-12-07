@@ -11,7 +11,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.BenchAutopilot
 {
-    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.4.0.1")]
+    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.4.0.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -71,7 +71,7 @@ namespace Tikiz.BenchAutopilot
 
         private void Update()
         {
-            PcAssembly a = Current();
+            PcAssembly a = CurrentWorkable();
             UpdateTile(a);
             LookNotify();
             foreach (Rebuild r in rebuilds) if (!r.Done) r.Show();

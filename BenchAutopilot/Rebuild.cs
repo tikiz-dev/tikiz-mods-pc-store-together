@@ -95,7 +95,7 @@ namespace Tikiz.BenchAutopilot
         private int Promised(int part, PcAssembly except)
         {
             int n = 0;
-            foreach (Rebuild r in rebuilds) if (!r.Done && r.A != except && Host(r.A)) n += Math.Max(0, Times(r.Want, part) - Inside(r.A, part));
+            foreach (Rebuild r in rebuilds) if (!r.Done && r.A != except && Workable(r.A)) n += Math.Max(0, Times(r.Want, part) - Inside(r.A, part));
             return n;
         }
 
@@ -223,7 +223,7 @@ namespace Tikiz.BenchAutopilot
                     try
                     {
                         if (Stop) throw new Halt(T("Gestoppt.", "Stopped."));
-                        if (!Host(A)) throw new Halt(T("Der PC ist nicht mehr da.", "The PC is gone."));
+                        if (!Workable(A)) throw new Halt(Host(A) || A == null || A.Object == null || !A.Object.IsValid ? T("Der PC ist nicht mehr da.", "The PC is gone.") : T("Als Mitspieler arbeitet der Autopilot nur, solange du an der Werkbank bist.", "As a guest the autopilot only works while you are at the bench."));
                         if (trade != 0 && A.TradeInId == 0) throw new Halt(T("Der Ankauf-Status ist weg, angehalten.", "Trade-in status is gone, stopped."));
                         more = stack.Peek().MoveNext(); next = more ? stack.Peek().Current : null;
                     }
@@ -244,7 +244,7 @@ namespace Tikiz.BenchAutopilot
             {
                 try
                 {
-                    if (!Host(A)) return;
+                    if (!Workable(A)) return;
                     var s = new System.Text.StringBuilder("State: machine " + A.MachineId + ", case " + A.CasePartId + ", tradeIn " + (A.TradeInId != 0) + ", dusty " + A.TradeInDusty + "/" + A.HasDust + ", power " + (bool)A.PowerSwitchOn + "/" + (bool)A.IsPoweredOn
                         + ", boot " + A.LastBootSymptom + ", software " + A.SoftwareOperation + ", system " + A.HasSystem + ", test " + (bool)A.LoadTestInstalled + "/" + A.LoadTestRunning + "/" + A.SaleLoadTested + ", mounting " + A.MountingBoardPartId + ", near " + Near() + ", plan " + string.Join("+", Want));
                     foreach (SlotInfo q in Copy())
@@ -255,6 +255,12 @@ namespace Tikiz.BenchAutopilot
                     L.LogInfo(s.ToString());
                 }
                 catch (Exception e) { L.LogWarning("State: " + e.Message); }
+            }
+
+            // Without the player at the bench the autopilot sets the PC's state itself. Only the host may do that.
+            protected void StayNear()
+            {
+                if (!Near() && !A.HasStateAuthority) throw new Halt(T("Als Mitspieler arbeitet der Autopilot nur, solange du an der Werkbank bist.", "As a guest the autopilot only works while you are at the bench."));
             }
 
             protected IEnumerator Pause(float sec)
@@ -621,12 +627,12 @@ namespace Tikiz.BenchAutopilot
             internal void Show()
             {
                 // The game closes all windows while there is no desktop
-                if (viewed != 0 && Host(A) && !A.DesktopReady) viewed = 0;
+                if (viewed != 0 && Workable(A) && !A.DesktopReady) viewed = 0;
                 if (view == viewed || Time.unscaledTime < viewNext) return;
                 viewNext = Time.unscaledTime + 0.2f;
                 try
                 {
-                    if (!Host(A) || !A.DesktopReady) return;
+                    if (!Workable(A) || !A.DesktopReady) return;
                     PcMobility m = A.GetComponent<PcMobility>();
                     CustomerPcMonitor screen = m != null ? CustomerPcMonitor.ForBench(m.CurrentBenchId) : null;
                     var desk = screen != null ? MonitorDesktop.GetValue(screen) as CustomerPcDesktop : null;
@@ -683,6 +689,7 @@ namespace Tikiz.BenchAutopilot
                     Say(T("Betriebssystem wird installiert.", "Installing the operating system."));
                     yield return Pause(0.5f);
                     if (!A.ValidateSystemInstall(out string why)) throw new Halt(T("System: ", "System: ") + Clear(why));
+                    StayNear();
                     if (Near()) A.RequestSystemInstall();
                     else { StartTimer.Invoke(A, new object[] { PcSoftwareOperation.InstallingSystem, A.UsbInstallSeconds(8f) }); Bump(SetDocument, A, A.DocumentVersion); }
                     yield return Until(() => A.InstallingSystem, 3f, T("Die Systeminstallation startet nicht.", "The system install does not start."));
@@ -696,6 +703,7 @@ namespace Tikiz.BenchAutopilot
                     view = 1;
                     yield return Pause(1.5f);
                     if (!A.ValidateLoadTestInstall(out string why)) throw new Halt(T("Stresstest installieren: ", "Install stress test: ") + Clear(why));
+                    StayNear();
                     if (Near()) A.RequestInstallLoadTest();
                     else { StartTimer.Invoke(A, new object[] { PcSoftwareOperation.InstallingLoadTest, A.UsbInstallSeconds(10f) }); Bump(SetDocument, A, A.DocumentVersion); }
                     yield return Until(() => A.InstallingLoadTest || (bool)A.LoadTestInstalled, 3f, T("Die Stresstest-Installation startet nicht.", "The stress test install does not start."));
@@ -722,6 +730,7 @@ namespace Tikiz.BenchAutopilot
                     yield return Pause(1.5f);
                     if (!A.ValidateLoadTest(true, out string why)) throw new Halt(T("Stresstest: ", "Stress test: ") + Clear(why));
                     Say(T("Stresstest läuft.", "Stress test running."));
+                    StayNear();
                     if (Near()) A.RequestLoadTest(true);
                     else
                     {

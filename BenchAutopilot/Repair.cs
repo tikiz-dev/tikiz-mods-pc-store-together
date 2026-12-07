@@ -223,7 +223,7 @@ namespace Tikiz.BenchAutopilot
             showing = false;
             if (I == null || pc == null) return;
             Rebuild r = I.Running(pc);
-            showing = r is Repair && Host(pc) && r.Near();
+            showing = r is Repair && Workable(pc) && r.Near();
         }
 
         private static void AfterPresent() { showing = false; }
@@ -462,6 +462,7 @@ namespace Tikiz.BenchAutopilot
                 if (done()) yield break;
                 Say(text);
                 if (!A.ValidateSoftware(op, out string why)) throw new Halt(text + " " + Clear(why));
+                StayNear();
                 if (Near()) { if (op == PcSoftwareOperation.Scanning) A.RequestVirusScan(); else A.RequestInstallVirusRemover(); }
                 else { StartTimer.Invoke(A, new object[] { op, seconds }); Bump(SetDocument, A, A.DocumentVersion); }
                 yield return Until(() => A.SoftwareOperation == op || done(), 3f, text + " " + T("Startet nicht.", "Does not start."));
@@ -492,6 +493,7 @@ namespace Tikiz.BenchAutopilot
                         int type = A.ActiveInfection, state = A.VirusState, progress = A.VirusProgress, step = NextStep(state, progress);
                         if (type != last) { last = type; Say(T("Virus ", "Virus ") + (VirusRules.Bits(VirusRules.Beaten(state)) + 1) + T(" von ", " of ") + VirusRules.Count(state) + T(" wird entfernt.", " is being removed.")); yield return Pause(1f); }
                         if (!VirusRules.TryStep(state, progress, (Infection)type, step, out int after, out bool beaten)) throw new Halt(T("Der Virus ließ sich nicht entfernen.", "The virus could not be removed."));
+                        StayNear();
                         if (Near()) { if (!A.RequestVirusStep(type, step)) throw new Halt(T("Der Virus ließ sich nicht entfernen.", "The virus could not be removed.")); }
                         else
                         {

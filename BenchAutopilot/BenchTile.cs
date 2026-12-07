@@ -146,7 +146,7 @@ namespace Tikiz.BenchAutopilot
 
         private void PressTile()
         {
-            PcAssembly a = Current();
+            PcAssembly a = CurrentWorkable();
             if (a == null || benchUi == null) return;
             tileNext = 0f;
             Rebuild r = Running(a), last = Last(a);

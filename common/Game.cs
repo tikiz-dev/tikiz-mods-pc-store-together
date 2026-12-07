@@ -201,6 +201,22 @@ namespace Tikiz.Common
         // The PC on the bench the player is using right now
         internal static PcAssembly Current()
         {
+            PcAssembly a = BenchPc();
+            return Host(a) ? a : null;
+        }
+
+        // The same for another player than the host: the game sends what is done at the bench to the host by itself
+        internal static PcAssembly CurrentWorkable()
+        {
+            PcAssembly a = BenchPc();
+            return Workable(a) ? a : null;
+        }
+
+        // May be worked on from here: as the host, or as another player at the bench this PC lies on
+        internal static bool Workable(PcAssembly a) { return Host(a) || (a != null && a.Object != null && a.Object.IsValid && a.IsDocumentReady && a == BenchPc()); }
+
+        private static PcAssembly BenchPc()
+        {
             if (bench == null || !bench.isActiveAndEnabled)
             {
                 bench = null;
@@ -210,8 +226,7 @@ namespace Tikiz.Common
                     if (b.isActiveAndEnabled) { bench = b; break; }
                 if (bench == null) return null;
             }
-            PcAssembly a = Machine(bench);
-            return Host(a) ? a : null;
+            return Machine(bench);
         }
 
         internal static string KeyText(UnityEngine.InputSystem.Key k) { string t = k.ToString(); if (t == "NumpadPlus") return "Num +"; if (t == "NumpadMinus") return "Num -"; return t.StartsWith("Digit") ? t.Substring(5) : t.StartsWith("Numpad") ? "Num " + t.Substring(6) : t; }
