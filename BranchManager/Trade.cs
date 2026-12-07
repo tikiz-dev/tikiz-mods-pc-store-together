@@ -76,17 +76,23 @@ namespace Tikiz.BranchManager
             return false;
         }
 
-        // done: bought or haggled, poor: not worth it, no: not possible right now
+        // Why the last deal was "no", with the numbers behind it
+        private string noWhy = "";
+
+        // done: bought or haggled, poor: not worth it, no: not possible right now (noWhy says why)
         private string Deal(MachineSpawner book, TradeOffer o, long free)
         {
             bool pc = o.Kind != TradeKind.Part;
             TradeOffer offer = o;
+            string why;
+            noWhy = "";
             if (offer.Phase == TradeStage.Open)
             {
-                if (!Try(book, offer.Id, 1) || !book.TryTradeOffer(offer.Id, out offer) || offer.Phase == TradeStage.Open) return "no";
+                if (!Try(book, offer.Id, 1, out why)) { noWhy = Refused(book, why); return "no"; }
+                if (!book.TryTradeOffer(offer.Id, out offer) || offer.Phase == TradeStage.Open) { noWhy = T("Das Angebot ist nicht mehr da.", "The offer is gone."); return "no"; }
             }
             TradeSheet sheet = book.TradeSheetOf(in offer);
-            if (sheet == null || !sheet.Valid) return "no";
+            if (sheet == null || !sheet.Valid) { noWhy = T("Der PC lässt sich nicht bewerten.", "The PC cannot be valued."); return "no"; }
             long worth = pc ? (careful.Value ? sheet.NetWorst : ((long)sheet.NetBest + sheet.NetWorst) / 2) : sheet.StockCents;
             long least = Cents(pc ? minProfit.Value : minPart.Value);
             string title = TradeInText.Title(in offer, sheet);
@@ -102,10 +108,35 @@ namespace Tikiz.BranchManager
             }
             int price = offer.PriceCents;
             if (worth - price < least) return "poor";
-            if (price > free || !Try(book, offer.Id, 2)) return "no";
-            if (book.TryTradeOffer(offer.Id, out TradeOffer bought) && bought.Phase != TradeStage.Agreed) return "no";
+            if (price > free) { noWhy = NoMoney(price, free); return "no"; }
+            if (!Try(book, offer.Id, 2, out why)) { noWhy = Refused(book, why); return "no"; }
+            if (book.TryTradeOffer(offer.Id, out TradeOffer bought) && bought.Phase != TradeStage.Agreed) { noWhy = T("Das Spiel hat den Kauf nicht abgeschlossen.", "The game did not complete the purchase."); return "no"; }
             Bought(pc, title, price, worth - price);
             return "done";
+        }
+
+        // The game says no. Its limit of open trade-ins gets the numbers.
+        private string Refused(MachineSpawner book, string why)
+        {
+            if (why == "trade.error.full" && book != null)
+                return T("Das Spiel nimmt höchstens 12 angekaufte PCs an, die noch nicht verkauft sind. Offen sind ", "The game takes at most 12 bought PCs that are not sold yet. Open now: ") + book.OpenTradeIns + ".";
+            return Because(why);
+        }
+
+        // The price against what may be spent, and where the rest of the money is
+        private string NoMoney(long price, long free)
+        {
+            long cash = Shop.AvailableCashCents, keep = Cents(buffer.Value), bills = Math.Max(0L, cash - keep - Free), ahead = Math.Max(0L, Free - free);
+            string t = T("Preis ", "Price ") + Money(price) + T(", frei sind nur ", ", only ") + Money(Math.Max(0L, free)) + T(" (Kasse ", " is free (cash ") + Money(cash) + T(", Puffer ", ", buffer ") + Money(keep);
+            if (bills > 0) t += T(", Rechnungen der nächsten 7 Tage ", ", bills of the next 7 days ") + Money(bills);
+            if (ahead > 0) t += T(", zurückgehalten für Wichtigeres ", ", kept back for what comes first ") + Money(ahead);
+            return t + ").";
+        }
+
+        // Our own limit from the settings
+        private string OwnLimit(MachineSpawner book)
+        {
+            return Backlog(book) + T(" von höchstens ", " of at most ") + Number(maxOpen.Value) + T(" angekauften PCs warten noch auf die Werkbank (Einstellung \"Angekaufte PCs auf Vorrat\").", " bought PCs still wait for the bench (setting \"Bought PCs in reserve\").");
         }
 
         // ---- Sellers who come to the service desk
@@ -196,7 +227,7 @@ namespace Tikiz.BranchManager
                 if (r == "no")
                 {
                     NotNow(-100 - offer.Id, 60f);
-                    string why = TooMany(book) ? Backlog(book) + T(" angekaufte PCs warten noch auf die Werkbank.", " bought PCs still wait for the bench.") : T("Das Geld reicht nicht, der Puffer bleibt.", "Not enough money, the buffer stays.");
+                    string why = TooMany(book) ? OwnLimit(book) : noWhy.Length > 0 ? noWhy : T("das Spiel lehnt ab", "the game refuses");
                     if (told.Add(offer.Id)) Did(T("Verkäufer wartet, kein Ankauf: ", "A seller waits, no purchase: ") + why);
                     yield break;
                 }
@@ -213,9 +244,11 @@ namespace Tikiz.BranchManager
             }
         }
 
-        private static bool Try(MachineSpawner book, int id, int action)
+        private static bool Try(MachineSpawner book, int id, int action) { return Try(book, id, action, out _); }
+
+        private static bool Try(MachineSpawner book, int id, int action, out string why)
         {
-            if (!book.ValidateTradeAction(id, action, book.Runner.LocalPlayer, out _)) return false;
+            if (!book.ValidateTradeAction(id, action, book.Runner.LocalPlayer, out why)) return false;
             book.RequestTradeAction(id, action);
             return true;
         }

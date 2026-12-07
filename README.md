@@ -49,6 +49,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - A new employee on the Employees page: $5000 once, then $100 per day with work done. Needs no other mod.
 - Parts from your own stock first (on by default): if the workshop lacks a part that lies in a carton in the storage or on a sales shelf, she takes it from there instead of ordering it.
 - Walks around in the shop: takes in customer PCs, carries them to the workbench, repairs them step by step, hands them over and takes the money. Customers at the desk and new jobs come first, and while a stress test runs the manager does something else. With nothing to do the manager waits beside the service desk.
+- Jobs are done in the order they were accepted: the one you took on first is finished first, repair or custom build.
 - Finished customer PCs go from the bench to a storage shelf when the bench is needed, or at once if you prefer.
 - Fetches delivered parcels, several parts at once in a crate or whole loads with the game's box trolley, and brings the empty cartons to the bin.
 - Builds PCs from a list and custom PCs from the empty case on. A custom PC you have started with your own parts is left alone.
@@ -95,6 +96,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - They collect single items from the floor: onto the sales shelf if it needs them, otherwise into a carton of the same product on a storage rack.
 - Instead of carrying single items by hand they pack all items of the same product lying around into a new carton, which costs what an empty carton costs in the shop ($2), and put it away like a delivery.
 - Spare parts are left alone: a single item the workshop is waiting for (for an open repair, or for a PC the branch manager works on) stays where it lies.
+- Part-full cartons first: for refilling the helpers take the part-full carton from the storage rack before a full delivery carton, and part-full cartons of the same product are put together into the oldest one. So there is at most one part-full carton of each product.
 - For a delivery of two or more cartons outside, a helper fetches a free box trolley, loads up to five cartons, pushes it to the storage racks with both hands on the handle, carries the cartons into their bays one by one and brings the trolley back. Cartons already in the storage room are simply carried.
 - They take opened cartons from the floor and put away cartons you have carried yourself.
 - If you want: only into bays that already carry the label of the product, also products that have no place yet, and empty bays lose their label.

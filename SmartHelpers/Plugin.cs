@@ -17,7 +17,7 @@ namespace Tikiz.SmartHelpers
     // Rules for the stock helpers of the game (the assistants that refill shelves and put cartons away).
     // The game leaves opened cartons and cartons the player has touched on the floor. Here you choose what the helpers do with them,
     // whether they may start new bays, and whether an empty bay keeps its label.
-    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.0.4")]
+    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.0.5")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -62,6 +62,7 @@ namespace Tikiz.SmartHelpers
             }
             catch (Exception e) { L.LogWarning("Collecting single items not possible: " + e.Message); }
             InitTrolley(h);
+            InitCartons(h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Smart Helpers ready");
         }
@@ -405,6 +406,7 @@ namespace Tikiz.SmartHelpers
             }
             if (Time.unscaledTime < sweepNext) return;
             sweepNext = Time.unscaledTime + 1f;
+            try { MergeCartons(); } catch (Exception e) { L.LogWarning("Putting cartons together: " + e.Message); }
             if (!free.Value || labelled.Value || Remembered == null || Version == null) { emptySince.Clear(); return; }
             try
             {

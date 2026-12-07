@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -333,17 +333,25 @@ namespace Tikiz.BranchManager
             // As pressing as an order: a customer may be waiting for it.
             if (PullFromStock(s)) return true;
             if (Resume()) return true;
+            // A delivered part a job waits for, a case for a custom build too: fetched before new bench work, so the job taken on first is not held up by younger ones
+            if (parcels.Value && canCarry && WaitedParcel(out StockBoxMobility waited, out WorkshopRack waitedRack)) { Begin(Fetch(waited, waited.GetComponent<StockBox>(), waitedRack), T("holt ein Paket, auf das ein Auftrag wartet", "fetches a parcel a job waits for")); return true; }
             if (!atDesk && Time.time >= officeNext && figureReady && !(onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open)) { Begin(ToOffice(), T("geht ins Büro", "goes to the office")); return true; }
             // With Tikiz Mail-in Repairs finished PCs leave by post: she carries them to the collection pallet outside.
             // Before any new bench work: it frees the bench and brings the money in.
             if (canCarry && PostOut()) return true;
+            // Jobs in the order they were accepted: the one taken on first is finished first, whatever kind it is
             if (benches.Value || ownPcs.Value)
+            {
+                PcMobility first = null; BenchStation firstAt = null; long firstRank = long.MaxValue;
                 foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                 {
                     if (!Mine(pc) || !pc.IsBenched || pc.Assembly.RepairJobId == 0 || Later(Key(pc)) || Bench(pc.Assembly, false) != "start") continue;
                     BenchStation b = BenchStation.Find(pc.CurrentBenchId);
-                    if (b != null) { Begin(AtBench(pc, b), T("fängt an der Werkbank an", "starts at the workbench")); return true; }
+                    long r = Turn(pc.Assembly.RepairJobId);
+                    if (b != null && (first == null || r < firstRank)) { first = pc; firstAt = b; firstRank = r; }
                 }
+                if (first != null) { Begin(AtBench(first, firstAt), T("fängt an der Werkbank an", "starts at the workbench")); return true; }
+            }
             BenchStation free = null;
             PcMobility own = null;
             int count = 0, open = 0, keep = 0;
@@ -357,17 +365,24 @@ namespace Tikiz.BranchManager
                     open++; if (free == null) free = b;
                 }
                 keep = Math.Min(Number(keepFree.Value), Math.Max(0, count - 1));
-                // Customers come first, then new PCs for customers
+                // Customers come first: repairs and custom builds in the order they were accepted
                 PcMobility next = null;
+                long nextRank = long.MaxValue;
                 foreach (PcMobility pc in SceneSet<PcMobility>.Active)
                 {
                     if (!Mine(pc) || pc.IsBenched || Later(Key(pc)) || Bench(pc.Assembly, false) != "start") continue;
-                    if (pc.Assembly.RepairJobId != 0) { next = pc; break; }
+                    if (pc.Assembly.RepairJobId != 0)
+                    {
+                        long r = Turn(pc.Assembly.RepairJobId);
+                        if (next == null || r < nextRank) { next = pc; nextRank = r; }
+                        continue;
+                    }
                     if (own == null) own = pc;
                 }
-                if (next != null && free != null && open > keep) { Begin(ToBench(next, free), T("bringt einen PC zur Werkbank", "carries a PC to the workbench")); return true; }
-                bool fresh = next == null && NewPc(s, out RepairJob order, out int caseId);
-                if (fresh && free != null && open > keep) { NewPc(s, out order, out caseId); Begin(StartPc(order, caseId, free), T("holt ein Gehäuse für einen neuen PC", "fetches a case for a new PC")); return true; }
+                bool fresh = NewPc(s, out RepairJob order, out int caseId);
+                bool buildFirst = fresh && (next == null || Turn(order) < nextRank);
+                if (!buildFirst && next != null && free != null && open > keep) { Begin(ToBench(next, free), T("bringt einen PC zur Werkbank", "carries a PC to the workbench")); return true; }
+                if (buildFirst && free != null && open > keep) { Begin(StartPc(order, caseId, free), T("holt ein Gehäuse für einen neuen PC", "fetches a case for a new PC")); return true; }
                 bool customer = next != null || fresh;
                 if (Offer(true)) return true;
                 // Finished ones: at once if a shelf is meant for them, otherwise when the bench is needed
@@ -504,6 +519,25 @@ namespace Tikiz.BranchManager
             foreach (int id in needed) wants.Add(id);
             foreach (int id in wanted) wants.Add(id);
             Shared.WantsAt = Time.unscaledTime;
+        }
+
+        // The nearest delivered parcel or part that a job waits for
+        private bool WaitedParcel(out StockBoxMobility best, out WorkshopRack rack)
+        {
+            best = null;
+            rack = Rack();
+            if (rack == null || wanted.Count == 0) return false;
+            ShopProgress s = Shop;
+            float near = float.MaxValue;
+            foreach (StockBoxMobility m in SceneBoxes())
+            {
+                StockBox box = m.GetComponent<StockBox>();
+                if (box == null || m.IsCarried || m.IsFalling || m.IsRiding || m.IsOnStorageRack || m.IsPackedInRack || m.IsStaffCarried || Later(Key(m)) || empties.Contains(Key(m))) continue;
+                if (!ForWorkshop(box, s) || !Waits(box)) continue;
+                float d = (m.transform.position - body.transform.position).sqrMagnitude;
+                if (d < near) { near = d; best = m; }
+            }
+            return best != null;
         }
 
         // A customer waits for something in it
@@ -1016,10 +1050,23 @@ namespace Tikiz.BranchManager
                 if (b == null || b.pcCase == null || !s.CanConsumePart(b.pcCase.partId, PartCondition.New, j.Id)) continue;
                 bool all = true;
                 foreach (KeyValuePair<int, int> q in s.RequiredJobParts(j)) if (s.AvailablePartCount(q.Key, PartCondition.New, j.Id) - engine.Taken(q.Key) < q.Value) { all = false; break; }
-                if (!all || (caseId != 0 && j.Id > order.Id)) continue;
+                if (!all || (caseId != 0 && Turn(j) > Turn(order))) continue;
                 order = j; caseId = b.pcCase.partId;
             }
             return caseId != 0;
+        }
+
+        // When a job was accepted. Walk-in jobs count from when the PC was handed over, the id breaks ties.
+        private static long Turn(RepairJob j)
+        {
+            long at = j.AcceptedAt != 0 ? j.AcceptedAt : j.ReceivedAt != 0 ? j.ReceivedAt : j.OfferedAt;
+            return at * 1000000000L + j.Id;
+        }
+
+        private long Turn(int jobId)
+        {
+            foreach (RepairJob j in jobsNow) if (j.Id == jobId) return Turn(j);
+            return long.MaxValue;
         }
 
         private IEnumerator StartPc(RepairJob order, int caseId, BenchStation b)
