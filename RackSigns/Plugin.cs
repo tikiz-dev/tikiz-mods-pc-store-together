@@ -18,10 +18,10 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.1")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
-        private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f;
+        private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f, BaseHeight = 0.3f;
         private static ManualLogSource L;
         private ConfigEntry<Key> key;
         private ConfigEntry<bool> cartons;
@@ -180,6 +180,10 @@ namespace Tikiz.RackSigns
             Vector3 size = d.colliderSize, top = d.colliderCenter + Vector3.up * (size.y * 0.5f + Height * 0.5f + 0.02f);
             float half = Mathf.Abs(front.x) > 0.5f ? size.x * 0.5f : size.z * 0.5f, wide = Mathf.Abs(front.x) > 0.5f ? size.z : size.x;
             g.transform.localPosition = top + front * (half - Depth);
+            // A sales display for PCs is a counter: on top the sign would stand on the middle PC's place and hide that PC.
+            // There it goes on the front of the base, below the door handles, where it covers neither PCs nor the game's price labels.
+            if (d.customPcDisplay && !d.pcStorage)
+                g.transform.localPosition = d.colliderCenter + Vector3.up * (-size.y * 0.5f + BaseHeight) + front * (half + Depth * 0.5f + 0.01f);
             // TextMeshPro is read from behind its forward axis
             g.transform.localRotation = Quaternion.LookRotation(-front, Vector3.up);
             float w = Mathf.Min(Width, wide - 0.02f);

@@ -84,7 +84,7 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 ## Tikiz Rack Signs
 - Look at a PC storage shelf and press **O**: type a text, choose one of twelve colours.
 - The same window tells the branch manager what the shelf is for: bought, rebuilt, newly built, new jobs, finished jobs, waits for parts, only for me. Several purposes can be ticked for one shelf.
-- Sales displays for PCs get a sign too, and you choose which PCs the branch manager sells there: bought (refurbished) ones, newly built ones, or both. So new and refurbished PCs stay apart.
+- Sales displays for PCs get a sign too, on the front of the base so it hides no PC, and you choose which PCs the branch manager sells there: bought (refurbished) ones, newly built ones, or both. So new and refurbished PCs stay apart.
 
 ## Tikiz Rack Fix
 - Two fixes for the storage racks that hold cartons, each with its own switch.
