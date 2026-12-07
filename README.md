@@ -21,7 +21,7 @@ Sixteen small, separate BepInEx mods for [PC Store Together](https://store.steam
 | **Tikiz Tablet** | The shop computer as a tablet in your hands: one key lifts it up wherever you stand, the shop stays visible around it | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/32) |
 | **Tikiz Trolley Bay** | Two parking slots for the box trolleys: they light up when you push a trolley over them and it glides in when you let go | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/44) |
 | **Tikiz Workshop Jobs** | More repair jobs at once, as many new jobs a day as you choose (they then arrive faster), jobs accepted automatically if you want, and customers who collect their finished PC even after closing time | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/45) |
-| **Tikiz Mail-in Repairs** | Repair jobs by post: the customer's PC arrives with the delivery van on the delivery pallet, and the finished PC leaves from a second pallet and is paid automatically | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/46) |
+| **Tikiz Mail-in Repairs** | Repair jobs and bought PCs by post: two pallets beside the shop door, one where PCs arrive with the delivery van and one where finished PCs leave and are paid automatically | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/46) |
 
 Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 
@@ -117,10 +117,12 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - Collection after closing: customers still come for finished PCs after you close, until you end the day. While one is on the way, the day can only be ended after they have paid.
 
 ## Tikiz Mail-in Repairs
-- PCs arrive by post: when the PC of an accepted job is due, the delivery van stops by and the PC lies on the delivery pallet. No customer brings it to the desk, the job is in your workshop right away.
-- Finished PCs leave by post: a second pallet with a sign lies beside the delivery pallet. Put a finished PC on it, the van collects it and the job is paid. Money, reputation and goals count as with a customer who collects.
-- Both parts are separate switches. Lesson jobs, walk-in customers and custom builds stay as they are.
-- The branch manager (1.4.0.5 or newer) fetches the PCs from the delivery pallet and carries finished ones to the collection pallet herself. Host only, other players without the mod do not see the second pallet.
+- Two pallets lie beside the shop door, each with a sign: ARRIVALS and COLLECTION. Ten PCs stand on each, side by side with the front forward.
+- PCs arrive by post: when the PC of an accepted job is due, the delivery van stops by and the PC stands on the arrivals pallet. No customer brings it to the desk, the job is in your workshop right away. If the pallet is full, the next PC waits in the post.
+- Finished PCs leave by post: carry a finished PC to the collection pallet, aim at it or its sign and press the interact key, as at a workbench. It is reported ready by itself, the van collects it and the job is paid. Money, reputation and goals count as with a customer who collects. A PC whose repair is not finished shows a red outline and is not accepted.
+- Bought PCs arrive by post: a PC you bought from a listing comes to the arrivals pallet too, no seller carries it into the shop. Sellers who walk in with their own offer still come in person.
+- All three parts are separate switches. Lesson jobs, walk-in customers and custom builds stay as they are.
+- The branch manager (1.4.0.6 or newer) fetches the PCs from the arrivals pallet when a bench is free, carries finished ones to the collection pallet herself and takes one back in on the way. Host only, other players without the mod do not see the pallets.
 
 ## Settings
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
@@ -168,7 +170,7 @@ Sechzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur,
 - **Tikiz Tablet:** der Laden-PC als Tablet. **Tab** holt ihn hoch, wo du gerade stehst, im Gehäuse und etwas kleiner, der Laden bleibt drumherum sichtbar. **M** öffnet direkt eine App (Standard: Mitarbeiter), **F8** die Einstellungen der Tikiz-Mods. Am Controller öffnen **L3 + R3** das Tablet.
 - **Tikiz Trolley Bay:** zwei Parkbuchten für die Rollwagen. Berührt ein Wagen eine freie Bucht, leuchtet sie grün, lässt du los, gleitet er hinein. **F7** setzt den Platz.
 - **Tikiz Workshop Jobs:** mehr Reparaturaufträge gleichzeitig (das Spiel erlaubt Werkbänke plus Spieler, höchstens 8), so viele neue Aufträge am Tag, wie du einstellst (sie kommen dann entsprechend schneller), auf Wunsch werden Aufträge automatisch angenommen, und Kunden holen fertige PCs auch nach Ladenschluss ab.
-- **Tikiz Mail-in Repairs:** Reparaturaufträge per Post. Der Kunden-PC kommt mit dem Lieferwagen auf die Lieferpalette, der fertige PC geht von einer zweiten Palette mit Schild wieder raus und wird automatisch bezahlt. Beides einzeln schaltbar. Die Filialleitung holt die PCs von der Palette und bringt fertige selbst hin.
+- **Tikiz Mail-in Repairs:** Reparaturaufträge und gekaufte PCs per Post. Neben der Ladentür liegen zwei Paletten mit Schild: Auf ANLIEFERUNG kommen die PCs mit dem Lieferwagen an, von ABHOLUNG gehen fertige PCs wieder raus und werden automatisch bezahlt. Abstellen wie an der Werkbank (zielen, Taste drücken), unfertige PCs werden mit rotem Umriss abgelehnt. Alles einzeln schaltbar. Die Filialleitung holt die PCs von der Palette und bringt fertige selbst hin.
 - **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.

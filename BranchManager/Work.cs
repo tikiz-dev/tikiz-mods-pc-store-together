@@ -1085,13 +1085,95 @@ namespace Tikiz.BranchManager
             yield return WalkTo(pallet.position, pallet);
             if (!arrived || load != pc) yield break;
             string t = Title(pc);
-            // beside what already stands there, three in a row
-            int n = 0;
-            foreach (PcMobility o in SceneSet<PcMobility>.Active) if (o != null && o != pc && !o.IsCarried && (o.transform.position - pallet.position).sqrMagnitude < 1.2f) n++;
-            Vector3 spot = pallet.position + Vector3.up * 0.18f + pallet.right * (-0.35f + 0.35f * (n % 3)) + pallet.forward * (-0.2f + 0.4f * ((n / 3) % 2));
-            pc.MasterRepairRest(spot, pallet.rotation, 0);
+            // the first free of the places Tikiz Mail-in Repairs has marked on the pallet
+            Vector3 spot = pallet.position + Vector3.up * 0.3f;
+            Quaternion turn = pallet.rotation;
+            bool marked = false;
+            foreach (Transform s in pallet)
+            {
+                if (s.name != "slot") continue;
+                marked = true;
+                bool taken = false;
+                foreach (PcMobility o in SceneSet<PcMobility>.Active)
+                {
+                    if (o == null || o == pc || o.IsCarried) continue;
+                    Vector3 d = Middle(o) - s.position;
+                    if (d.x * d.x + d.z * d.z < 0.04f) { taken = true; break; }
+                }
+                if (!taken) { Stand(pc, s, out spot, out turn); break; }
+            }
+            if (!marked)
+            {
+                // an older Tikiz Mail-in Repairs: beside what already stands there, three in a row
+                int n = 0;
+                foreach (PcMobility o in SceneSet<PcMobility>.Active) if (o != null && o != pc && !o.IsCarried && (o.transform.position - pallet.position).sqrMagnitude < 1.2f) n++;
+                spot = pallet.position + Vector3.up * 0.18f + pallet.right * (-0.35f + 0.35f * (n % 3)) + pallet.forward * (-0.2f + 0.4f * ((n / 3) % 2));
+            }
+            pc.MasterRepairRest(spot, turn, 0);
             PutDown();
             Did(T("Fertiger PC auf der Abholpalette: ", "Finished PC on the collection pallet: ") + t);
+            // Outside anyway: one of the PCs that arrived by post goes in with her. With a free bench it is fetched for the bench anyway.
+            bool free = false;
+            foreach (BenchStation b in SceneSet<BenchStation>.Active) if (b.Available && PcMobility.OnBench(b.benchId) == null) free = true;
+            PcMobility inn = free ? null : Arrived(pallet);
+            if (inn != null && Store(inn, Bench(inn.Assembly, false), out ShelfUnit shelf, out int slot)) yield return TakeIn(inn, shelf, slot);
+        }
+
+        // Where a PC stands: the middle of its case. The point a PC is moved by lies somewhere else, not the same for every case.
+        private static Vector3 Middle(PcMobility m)
+        {
+            PcAssemblyView view = m.GetComponent<PcAssemblyView>();
+            if (view != null && view.TryGetMachineLocalBounds(out Bounds b)) return m.transform.TransformPoint(new Vector3(b.center.x, 0f, b.center.z));
+            return m.transform.TransformPoint(new Vector3(0.23f, 0f, 0.1f));   // the usual case: moved by a bottom corner, long along its own x
+        }
+
+        // The pose that puts the middle of a PC's case on a place, standing on it, its long side along the place's z
+        private static void Stand(PcMobility pc, Transform slot, out Vector3 pos, out Quaternion rot)
+        {
+            // a case is long along its own x; if the game cannot tell its size, that is taken for granted
+            rot = slot.rotation * Quaternion.Euler(0f, -90f, 0f);   // the front of the case looks the way the place does
+            pos = slot.position - rot * new Vector3(0.23f, 0f, 0.1f);
+            PcAssemblyView view = pc.GetComponent<PcAssemblyView>();
+            if (view == null || !view.TryGetMachineLocalBounds(out Bounds b)) return;
+            if (b.size.x < b.size.z) rot = slot.rotation;
+            pos = slot.position - rot * new Vector3(b.center.x, b.min.y, b.center.z);
+        }
+
+        // A PC that came by post and still stands outside, near the collection pallet but not on it
+        private PcMobility Arrived(Transform pallet)
+        {
+            // how far the collection pallet reaches, from the places marked on it
+            float reachX = 0.6f, reachZ = 0.75f;
+            foreach (Transform s in pallet)
+                if (s.name == "slot") { reachX = Mathf.Max(reachX, Mathf.Abs(s.localPosition.x) + 0.3f); reachZ = Mathf.Max(reachZ, Mathf.Abs(s.localPosition.z) + 0.4f); }
+            foreach (PcMobility o in SceneSet<PcMobility>.Active)
+            {
+                if (!Mine(o) || o.IsBenched || o.IsOnDisplay || Later(Key(o))) continue;
+                Vector3 d = o.transform.position - pallet.position; d.y = 0f;
+                if (d.sqrMagnitude > 25f) continue;
+                Vector3 local = pallet.InverseTransformPoint(Middle(o));
+                if (Mathf.Abs(local.x) < reachX && Mathf.Abs(local.z) < reachZ) continue;        // waits there for the van
+                int job = o.Assembly.RepairJobId;
+                if (job != 0 && (!Shop.TryRepair(job, out RepairJob j) || j.Status != RepairStatus.InWorkshop || Bench(o.Assembly, false) == "done")) continue;
+                return o;
+            }
+            return null;
+        }
+
+        private IEnumerator TakeIn(PcMobility pc, ShelfUnit shelf, int slot)
+        {
+            NotNow(Key(pc), 60f);
+            Steps(T("nimmt einen PC von der Anlieferung mit", "takes a PC from the arrivals along"), T("trägt ihn ins Regal", "carries it to the shelf"));
+            yield return WalkTo(pc.transform.position, Holder(pc));
+            if (!arrived || !Mine(pc) || pc.IsBenched || pc.IsOnDisplay || !PickUp(pc)) yield break;
+            stepAt = 1;
+            yield return WalkTo(shelf.transform.position, shelf.transform);
+            if (!arrived || load != pc || PcMobility.OnDisplay(shelf.InstanceId, slot) != null) yield break;
+            string t = Title(pc);
+            pc.MasterRestoreDisplay(shelf.InstanceId, slot, 0);
+            PutDown();
+            NotNow(Key(pc), 2f);
+            Did(T("Von der Anlieferung ins Regal: ", "From the arrivals to the shelf: ") + t);
         }
 
         private IEnumerator Away(PcMobility pc, ShelfUnit shelf, int slot, string state)
