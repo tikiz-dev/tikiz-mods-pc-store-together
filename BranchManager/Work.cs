@@ -172,8 +172,10 @@ namespace Tikiz.BranchManager
 
         private bool Interrupted()
         {
-            // A trolley tour is finished first, the trolley must never stand in the way
-            if (pushing != null || untouched || counter || handsOn || attending != null || Time.time < askNext || !(load == null || load is StockBoxMobility)) return false;
+            // A trolley tour is finished first, the trolley must never stand in the way.
+            // Whatever is in her hands is brought where it belongs first, a carton as much as a PC: that takes only a few steps,
+            // and set down on the way it was left lying on the floor (Özgür 07.12.2026).
+            if (pushing != null || untouched || counter || handsOn || attending != null || Time.time < askNext || load != null || stack.Count > 0) return false;
             askNext = Time.time + 0.5f;
             bool desk = Called();
             if (!desk && (toOffice || load != null || pushing != null || !Pressing())) return false;
@@ -1127,7 +1129,11 @@ namespace Tikiz.BranchManager
             foreach (PcMobility pc in SceneSet<PcMobility>.Active)
             {
                 if (!Mine(pc) || Later(Key(pc)) || !PostJob(pc) || Bench(pc.Assembly, false) != "done") continue;
-                if (!pc.IsBenched && !pc.IsOnDisplay) continue;                                   // lying somewhere, perhaps on the pallet already
+                bool loose = !pc.IsBenched && !pc.IsOnDisplay;
+                if (loose && OnPallet(pallet, pc)) continue;                                       // on the pallet already, waits for the van
+                // Lying loose somewhere else: dropped on the way, the game ended while she carried it, or put down by hand.
+                // Nobody else would ever take it out: the van only collects from the pallet and no customer comes for it.
+                if (loose) L.LogInfo("Finished PC lying loose, job " + pc.Assembly.RepairJobId + ": taken to the collection pallet");
                 Begin(ToPost(pc, pallet), T("bringt einen fertigen PC zur Abholpalette", "takes a finished PC to the collection pallet"));
                 return true;
             }
@@ -1201,19 +1207,24 @@ namespace Tikiz.BranchManager
         }
 
         // A PC that came by post and still stands outside, near the collection pallet but not on it
-        private PcMobility Arrived(Transform pallet)
+        // Whether a PC stands on the collection pallet: within the places marked on it
+        private static bool OnPallet(Transform pallet, PcMobility o)
         {
-            // how far the collection pallet reaches, from the places marked on it
             float reachX = 0.6f, reachZ = 0.75f;
             foreach (Transform s in pallet)
                 if (s.name == "slot") { reachX = Mathf.Max(reachX, Mathf.Abs(s.localPosition.x) + 0.3f); reachZ = Mathf.Max(reachZ, Mathf.Abs(s.localPosition.z) + 0.4f); }
+            Vector3 local = pallet.InverseTransformPoint(Middle(o));
+            return Mathf.Abs(local.x) < reachX && Mathf.Abs(local.z) < reachZ;
+        }
+
+        private PcMobility Arrived(Transform pallet)
+        {
             foreach (PcMobility o in SceneSet<PcMobility>.Active)
             {
                 if (!Mine(o) || o.IsBenched || o.IsOnDisplay || Later(Key(o))) continue;
                 Vector3 d = o.transform.position - pallet.position; d.y = 0f;
                 if (d.sqrMagnitude > 25f) continue;
-                Vector3 local = pallet.InverseTransformPoint(Middle(o));
-                if (Mathf.Abs(local.x) < reachX && Mathf.Abs(local.z) < reachZ) continue;        // waits there for the van
+                if (OnPallet(pallet, o)) continue;        // waits there for the van
                 int job = o.Assembly.RepairJobId;
                 if (job != 0 && (!Shop.TryRepair(job, out RepairJob j) || j.Status != RepairStatus.InWorkshop || Bench(o.Assembly, false) == "done")) continue;
                 return o;

@@ -116,7 +116,8 @@ namespace Tikiz.BranchManager
             int part = askParts[0];
             PartDefinition p = Shop.Parts.GetOrNull(part);
             if (p == null) { askParts.RemoveAt(0); return; }
-            if (note == null || note.parent != workspace.transform || noteDark != ShopPage.Dark) BuildNote();
+            Transform host = NoteHost();
+            if (note == null || note.parent != host || noteDark != ShopPage.Dark) BuildNote(host);
             note.gameObject.SetActive(true);
             note.SetAsLastSibling();
             int now = Shop.SellPriceCents(p), market = MarketCents(p);
@@ -127,11 +128,19 @@ namespace Tikiz.BranchManager
             if (a != null) a.text = T("Auf ", "Lower to ") + Money(market) + T(" senken", "");
         }
 
-        private void BuildNote()
+        // The computer's canvas, or with Tikiz Tablet the frame inside it that holds the whole screen: the tablet draws only what is in that frame,
+        // anything beside it lay under the tablet's case and only showed for a moment while the tablet was put away
+        private Transform NoteHost()
+        {
+            Transform held = workspace.transform.Find("Tikiz tablet screen");
+            return held != null ? held : workspace.transform;
+        }
+
+        private void BuildNote(Transform host)
         {
             if (note != null) Destroy(note.gameObject);
             noteDark = ShopPage.Dark;
-            note = CommerceWorkspace.Rect("Tikiz price complaint", workspace.transform);
+            note = CommerceWorkspace.Rect("Tikiz price complaint", host);
             note.anchorMin = note.anchorMax = new Vector2(0.5f, 0f); note.pivot = new Vector2(0.5f, 0f);
             note.anchoredPosition = new Vector2(0f, 84f); note.sizeDelta = new Vector2(1180f, 76f);
             ShopPage.Card(note, true);

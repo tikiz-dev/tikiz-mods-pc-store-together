@@ -20,7 +20,7 @@ namespace Tikiz.Tablet
     // The shop computer from anywhere, like a tablet in your pocket: one key opens the same screen you get at the desk, without walking there.
     // A second key goes straight to one app (the employees by default), a third one to the settings of the Tikiz mods.
     // Nothing new is drawn: it is the computer of the game, only without the way to it.
-    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.4.0.2")]
+    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.4.0.3")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -484,6 +484,8 @@ namespace Tikiz.Tablet
             return g != null && (g.GetComponent<TMPro.TMP_InputField>() != null || g.GetComponent<UnityEngine.UI.InputField>() != null);
         }
 
+        private static bool Writes(Key k) { return !(k == Key.None || k == Key.Tab || k == Key.Escape || (k >= Key.F1 && k <= Key.F12)); }
+
         private static bool Pressed(ConfigEntry<Key> k)
         {
             return Keyboard.current != null && k.Value != Key.None && Keyboard.current[k.Value].wasPressedThisFrame;
@@ -497,24 +499,55 @@ namespace Tikiz.Tablet
             return g.leftStickButton.isPressed && g.rightStickButton.isPressed && (g.leftStickButton.wasPressedThisFrame || g.rightStickButton.wasPressedThisFrame);
         }
 
+        // The game's price window (it opens when you click a price complaint mail) lies on the HUD, under the tablet's picture:
+        // with the tablet up it was there but unseen, with the cursor in its price field, and showed only for a moment while the tablet went down.
+        // While the tablet is up it gets its own drawing order above the tablet.
+        private static readonly AccessTools.FieldRef<PricePanel, GameObject> PriceModal = AccessTools.FieldRefAccess<PricePanel, GameObject>("modal");
+        private static Canvas priceCanvas;
+
+        private static void PriceOnTop()
+        {
+            bool want = screenHolder != null && PricePanel.ModalOpen;
+            if (want == (priceCanvas != null && priceCanvas.overrideSorting)) return;
+            if (want && priceCanvas == null)
+            {
+                PricePanel pp = UnityEngine.Object.FindObjectOfType<PricePanel>(true);
+                GameObject m = pp != null ? PriceModal(pp) : null;
+                if (m == null) return;
+                priceCanvas = m.GetComponent<Canvas>() ?? m.AddComponent<Canvas>();
+                if (m.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null) m.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+            }
+            if (priceCanvas == null) return;
+            priceCanvas.overrideSorting = want;
+            if (want) priceCanvas.sortingOrder = 32710;   // the tablet's picture is drawn at 32700
+        }
+
         private void Update()
         {
             try { Animate(); } catch (Exception e) { animIn = animOut = false; L.LogWarning("Tablet lift: " + e.Message); }
+            try { PriceOnTop(); } catch (Exception e) { L.LogWarning("Price window over the tablet: " + e.Message); }
             try
             {
                 StoreCareer c = StoreCareer.Instance;
                 PlayerController p = c != null && c.Initialized ? c.LocalPlayer : null;
                 if (p == null) { wanted = ""; return; }
                 Later(p);
-                if (Typing()) return;
-                if (Pressed(mods)) { Settings(p); return; }
-                bool one = Pressed(open) || PadCombo(), two = Pressed(direct);
+                // While typing only keys that write nothing count (Tab, F keys): a click on a price complaint mail puts the cursor
+                // into the price field, and Tab must still put the tablet away (the game then closes the price window itself)
+                bool typing = Typing();
+                if (Pressed(mods) && !(typing && Writes(mods.Value))) { Settings(p); return; }
+                bool one = (Pressed(open) && !(typing && Writes(open.Value))) || PadCombo(), two = Pressed(direct) && !(typing && Writes(direct.Value));
                 if (!one && !two) return;
                 if (p.InTerminalMode)
                 {
                     // The same key closes it again. While typing in the computer nothing happens, see above.
                     ShopTerminal used = ShopTerminal.UsedByPlayer(p.Runner.LocalPlayer);
-                    if (used != null && used.GetComponent<CustomerPcMonitor>() == null) { if (two) Show(app.Value); else if (!PutAway(used)) used.RequestLeave(); }
+                    if (used != null && used.GetComponent<CustomerPcMonitor>() == null)
+                    {
+                        // an open price window goes with it at once, it does not stay in the air while the tablet goes down
+                        if (!two && PricePanel.ModalOpen) { PricePanel pp = UnityEngine.Object.FindObjectOfType<PricePanel>(true); if (pp != null) pp.Close(); }
+                        if (two) Show(app.Value); else if (!PutAway(used)) used.RequestLeave();
+                    }
                     return;
                 }
                 if (SettingsPanel.IsOpen || PricePanel.ModalOpen || p.UiCaptured || p.InBenchMode || p.InCardEntry) return;

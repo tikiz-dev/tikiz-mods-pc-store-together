@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -18,7 +18,7 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.3")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.4")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f, BaseHeight = 0.3f;
@@ -39,6 +39,7 @@ namespace Tikiz.RackSigns
             cartons = Config.Entry("Signs", "CartonRacks", false, "Auch über Kartonregalen", "Above carton racks too", help: "Schilder auch über den Regalen für Kartons.|Signs above the racks for cartons too.");
             I = this;
             InitHint();
+            InitMove();
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Rack Signs ready");
         }
