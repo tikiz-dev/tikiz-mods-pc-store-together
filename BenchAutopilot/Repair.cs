@@ -28,8 +28,23 @@ namespace Tikiz.BenchAutopilot
             return a.WorkshopLedger != null && a.WorkshopLedger.IsReady && a.WorkshopLedger.TryRepair(a.RepairJobId, out job);
         }
 
+        // Software repairs (game 1.4.4) are VirusRemoval jobs with an issue (RepairJob.IsSoftwareJob)
+        internal static string SoftwareText(SoftwareIssue issue)
+        {
+            switch (issue)
+            {
+                case SoftwareIssue.Password: return T("Passwort zurücksetzen", "Reset password");
+                case SoftwareIssue.Drivers: return T("Treiber reparieren", "Fix drivers");
+                case SoftwareIssue.UpdateFailure: return T("Fehlgeschlagenes Update", "Failed update");
+                case SoftwareIssue.Updates: return T("Updates installieren", "Install updates");
+                case SoftwareIssue.Ransomware: return T("Ransomware entfernen", "Remove ransomware");
+                default: return T("Software reparieren", "Software repair");
+            }
+        }
+
         private static string JobText(RepairJob job)
         {
+            if (job.IsSoftwareJob) return SoftwareText(job.Issue);
             switch (job.Kind)
             {
                 case RepairKind.VirusRemoval: return T("Viren entfernen", "Remove viruses");
@@ -137,7 +152,8 @@ namespace Tikiz.BenchAutopilot
             if (job.Kind == RepairKind.GameCompatibility || job.Kind == RepairKind.Benchmark) planBlock = T("Diese Auftragsart gibt es im Spiel nicht mehr.", "The game no longer has this kind of job.");
             else if (!job.SoftwareServiceable) planBlock = T("An diesem PC ist gerade nichts zu tun.", "There is nothing to do on this PC right now.");
             else if (job.IsPerformanceContract) planBlock = Custom(a, job);
-            else if (job.Kind == RepairKind.VirusRemoval && !viruses.Value) planBlock = T("Viren entfernen ist in den Einstellungen aus.", "Removing viruses is off in the settings.");
+            else if (job.IsSoftwareJob && !software.Value) planBlock = T("Software-Reparaturen sind in den Einstellungen aus.", "Software repairs are off in the settings.");
+            else if (job.Kind == RepairKind.VirusRemoval && !job.IsSoftwareJob && !viruses.Value) planBlock = T("Viren entfernen ist in den Einstellungen aus.", "Removing viruses is off in the settings.");
             planReason = planBlock;
             if (planBlock.Length == 0 && planMissing > 0) planBlock = T("Fehlt im Werkstattlager: ", "Missing in workshop storage: ") + gaps;
         }
@@ -256,7 +272,8 @@ namespace Tikiz.BenchAutopilot
             protected override IEnumerator Main()
             {
                 RepairJob job = Now();
-                if (job.Kind == RepairKind.VirusRemoval) yield return Viruses();
+                if (job.IsSoftwareJob) yield return Software();
+                else if (job.Kind == RepairKind.VirusRemoval) yield return Viruses();
                 else if (job.Kind == RepairKind.ExactPartsCommission) yield return Body();
                 else yield return Hardware();
                 yield return Pause(0.3f);
@@ -527,6 +544,84 @@ namespace Tikiz.BenchAutopilot
                 }
                 yield return StickOut();
                 if (!p.leaveOn.Value) yield return Power(false);
+            }
+
+            // ---- Software repairs (game 1.4.4): the steps of SoftwareJobRules, through the same calls as the customer PC's apps
+            // (CustomerPcSoftware.Try and Restart). The game only takes them from a player within 5 m; from farther away the host
+            // sets the step the way RPC_RequestSoftwareFix does, as with the virus steps above. A restart counts on every power on
+            // (PcAssembly.MasterSwitchOn -> MasterSoftwareRestarted), so it is done as off and on again.
+            private static readonly MethodInfo SetFix = AccessTools.PropertySetter(typeof(PcAssembly), "SoftwareFix");
+
+            private IEnumerator Software()
+            {
+                if (A.TryGetMissingOriginal(out _, out int lost)) throw new Halt(T("Es fehlt ein Teil des Kunden: ", "A part of the customer is missing: ") + A.Catalog.GetOrNull(lost).displayName);
+                bool openCase = Loose();
+                foreach (SlotInfo s in Panels()) if (A.GetInstalledPartId(s.Id) == 0 || A.GetFastenerMask(s.Id) != s.FullPostFastenerMask) openCase = true;
+                if (openCase) { yield return Power(false); foreach (SlotInfo s in Panels()) if (Loose()) yield return TakeOut(s.Id); yield return Settle(); yield return CloseUp(); }
+                Say(SoftwareText(A.SoftwareIssueNow) + ".");
+                for (int round = 0; round < 40 && !A.SoftwareFixed; round++)
+                {
+                    if (!A.DesktopReady) yield return Boot();
+                    int fault = A.SoftwareFault, fix = A.SoftwareFix;
+                    if (A.SoftwareOperation != PcSoftwareOperation.None || SoftwareJobRules.Running(fix) >= 0)
+                    {
+                        yield return Until(() => A.SoftwareOperation == PcSoftwareOperation.None && SoftwareJobRules.Running(A.SoftwareFix) < 0, 90f, T("Ein Software-Schritt wurde nicht fertig.", "A software step did not finish."));
+                        continue;
+                    }
+                    // The first step the job still needs whose conditions are met
+                    int step = -1, need = SoftwareJobRules.Required(fault);
+                    for (int i = 0; i < SoftwareJobRules.StepCount(fault) && step < 0; i++)
+                        if ((need & (1 << i)) != 0 && !SoftwareJobRules.IsDone(fix, i) && SoftwareJobRules.NeedsMet(fault, fix, i)) step = i;
+                    if (step < 0) break;
+                    SoftwareJobRules.Step st = SoftwareJobRules.StepOf(fault, step);
+                    if (st.Kind == SoftwareStepKind.Restart)
+                    {
+                        Say(T("Neustart.", "Restarting."));
+                        yield return Power(false);
+                        yield return Pause(0.6f);
+                        yield return Boot();
+                        int done = step;
+                        yield return Until(() => SoftwareJobRules.IsDone(A.SoftwareFix, done), 5f, T("Der Neustart wurde nicht angerechnet.", "The restart did not count."));
+                        continue;
+                    }
+                    if (st.Usb && !A.UsbConnected) yield return Stick();
+                    int choice = 0;
+                    if (st.Choice)
+                    {
+                        choice = -1;
+                        for (int c = 0; c < 32 && choice < 0; c++) if (SoftwareJobRules.Correct(fault, step, c)) choice = c;
+                        if (choice < 0) throw new Halt(T("Keine passende Auswahl für diesen Software-Schritt.", "No fitting choice for this software step."));
+                    }
+                    if (!A.ValidateSoftwareFix(step, choice, out string why)) throw new Halt(T("Software: ", "Software: ") + SoftwareJobText.Reason(why, fault, fix));
+                    yield return Pause(0.8f);
+                    StayNear();
+                    if (Near()) { if (!A.RequestSoftwareFix(step, choice, out why)) throw new Halt(T("Software: ", "Software: ") + SoftwareJobText.Reason(why, fault, fix)); }
+                    else if (Host(A))
+                    {
+                        if (st.Kind == SoftwareStepKind.Instant) SetFix.Invoke(A, new object[] { fix | (1 << step) });
+                        else
+                        {
+                            SetFix.Invoke(A, new object[] { SoftwareJobRules.StartRunning(fix, step, choice) });
+                            StartTimer.Invoke(A, new object[] { PcSoftwareOperation.Repairing, SoftwareJobRules.UsbInstall(fault, step) ? A.UsbInstallSeconds(st.Seconds) : st.Seconds });
+                        }
+                        Bump(SetDocument, A, A.DocumentVersion);
+                    }
+                    else throw new Halt(T("Stell dich an den PC, dann geht der Schritt.", "Stand at the PC, then the step goes through."));
+                    yield return Until(() => A.SoftwareFix != fix || A.SoftwareOperation != PcSoftwareOperation.None, 3f, T("Der Software-Schritt startet nicht.", "The software step does not start."));
+                }
+                if (!A.SoftwareFixed) throw new Halt(T("Die Software-Reparatur ist nicht fertig: ", "The software repair is not finished: ") + SoftwareJobText.Unfinished(A.SoftwareFault, A.SoftwareFix));
+                yield return StickOut();
+                if (!p.leaveOn.Value) yield return Power(false);
+            }
+
+            // The workshop stick comes out first: the PC would start from it instead of its own drive (as for the viruses)
+            private IEnumerator Boot()
+            {
+                Say(T("PC startet.", "PC is starting."));
+                yield return StickOut();
+                yield return Power(true);
+                yield return Until(() => A.DesktopReady, 15f, null);
+                if (!A.DesktopReady) throw new Halt(T("Der PC startet nicht: ", "The PC does not start: ") + Symptom(A.LastBootSymptom));
             }
         }
     }

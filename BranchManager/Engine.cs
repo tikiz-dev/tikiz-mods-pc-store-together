@@ -16,7 +16,7 @@ namespace Tikiz.BenchAutopilot
         internal static Plugin I;
         internal static ManualLogSource L;
         internal Action<string, string, bool> Told;
-        private ConfigEntry<bool> sellBroken, sellUsed, leaveOn, clean, repair, viruses, byHand;
+        private ConfigEntry<bool> sellBroken, sellUsed, leaveOn, clean, repair, viruses, software, byHand;
         private ConfigEntry<float> screwTime, partTime;
         private bool ownPower;
         private float tileNext;
@@ -40,6 +40,7 @@ namespace Tikiz.BenchAutopilot
             leaveOn = Config.Hidden("Bench", "LeaveOn", false, "Leave the PC on after the stress test");
             repair = Config.Hidden("Bench", "CustomerPCs", true, "Repair customer PCs");
             viruses = Config.Hidden("Bench", "Viruses", true, "Remove viruses as well");
+            software = Config.Hidden("Bench", "Software", true, "Do software repairs as well");
             byHand = Config.Hidden("Bench", "LikeByHand", true, "Takes as long as by hand");
             screwTime = Config.Hidden("Bench", "SecondsPerScrew", 0.35f, "Otherwise: delay per screw");
             partTime = Config.Hidden("Bench", "SecondsPerPart", 0.5f, "Otherwise: delay per part");

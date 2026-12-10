@@ -10,7 +10,7 @@ namespace Tikiz.BranchManager
     // Repair jobs from the mail. What the game itself would refuse (capacity, skills, licences) is never tried.
     public sealed partial class Plugin
     {
-        private ConfigEntry<bool> takeJobs, takeVirus, takeUpgrade, takeFault, takePaste, takeClean, takeList, deleteDone;
+        private ConfigEntry<bool> takeJobs, takeVirus, takeSoftware, takeUpgrade, takeFault, takePaste, takeClean, takeList, deleteDone;
         private ConfigEntry<string> maxJobs, custom;
         private readonly List<RepairJob> all = new List<RepairJob>();
         private readonly Dictionary<int, float> refused = new Dictionary<int, float>();
@@ -20,6 +20,7 @@ namespace Tikiz.BranchManager
             takeJobs = Config.Entry("Jobs", "Accept", true, "Aufträge annehmen", "Accept jobs", group: "3|Aufträge annehmen|Accepting jobs", help: "Nimmt Reparaturaufträge aus den E-Mails an.|Accepts repair jobs from the mail.");
             maxJobs = Choice("Jobs", "Limit", "storage", "Aufträge gleichzeitig", "Jobs at a time", List("storage", "game", "2", "4", "6", "8", "12", "16", "20"), group: "3|Aufträge annehmen|Accepting jobs", help: "Das Spiel erlaubt nur Werkbänke plus Spieler. Mit Platz zählt, was in die PC-Regale passt.|The game only allows benches plus players. With storage it is what fits on the PC storage shelves.", needs: "Accept", names: "storage=So viele wie Platz ist/As many as fit;game=Wie im Spiel/Like the game");
             takeVirus = Config.Entry("Jobs", "Virus", true, "Viren entfernen", "Remove viruses", group: "3|Aufträge annehmen|Accepting jobs", needs: "Accept");
+            takeSoftware = Config.Entry("Jobs", "Software", true, "Software-Reparaturen", "Software repairs", group: "3|Aufträge annehmen|Accepting jobs", help: "Passwort, Treiber, Updates, Ransomware (Spielversion 1.4.4).|Password, drivers, updates, ransomware (game version 1.4.4).", needs: "Accept");
             takeUpgrade = Config.Entry("Jobs", "Upgrade", true, "Aufrüsten", "Upgrade", group: "3|Aufträge annehmen|Accepting jobs", needs: "Accept");
             takeFault = Config.Entry("Jobs", "Fault", true, "Fehler beheben", "Fix a fault", group: "3|Aufträge annehmen|Accepting jobs", needs: "Accept");
             takePaste = Config.Entry("Jobs", "Paste", true, "Wärmeleitpaste erneuern", "Renew thermal paste", group: "3|Aufträge annehmen|Accepting jobs", needs: "Accept");
@@ -76,6 +77,8 @@ namespace Tikiz.BranchManager
 
         private bool Wants(RepairJob j)
         {
+            // Software repairs (game 1.4.4) are VirusRemoval jobs with an issue
+            if (j.IsSoftwareJob) return takeSoftware.Value;
             switch (j.Kind)
             {
                 case RepairKind.VirusRemoval: return takeVirus.Value;
@@ -90,6 +93,7 @@ namespace Tikiz.BranchManager
 
         private static string KindText(RepairJob j)
         {
+            if (j.IsSoftwareJob) return Tikiz.BenchAutopilot.Plugin.SoftwareText(j.Issue);
             switch (j.Kind)
             {
                 case RepairKind.VirusRemoval: return T("Viren entfernen", "remove viruses");
