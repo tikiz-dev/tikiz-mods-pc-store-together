@@ -1118,5 +1118,9 @@
  "Stand at the PC, then the step goes through.": "Ponte junto al PC y el paso se hará.",
  "The software step does not start.": "El paso de software no empieza.",
  "The software repair is not finished: ": "La reparación de software no está terminada: ",
- "A software step did not finish.": "Un paso de software no terminó."
+ "A software step did not finish.": "Un paso de software no terminó.",
+ "Complaint mails without price window": "Correos de quejas sin ventana de precio",
+ "A price complaint mail no longer opens the price window every time. You still change the price with the button in the mail.": "Un correo de queja por precio ya no abre la ventana de precio cada vez. El precio lo sigues cambiando con el botón del correo.",
+ "Scanner from level 1": "Escáner desde el nivel 1",
+ "The game sells the restock scanner from store level 15 on. With this switch it is there from the start, at the same price.": "El juego vende el escáner de reposición a partir del nivel 15 de la tienda. Con este interruptor está disponible desde el principio, al mismo precio."
 }

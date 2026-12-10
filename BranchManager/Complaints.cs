@@ -103,7 +103,8 @@ namespace Tikiz.BranchManager
         private TMP_Text noteText;
         private Button noteLower, noteLeave;
         private int noteFor;
-        private float noteNext, workspaceFind;
+        private float noteNext, workspaceFind, mailFind;
+        private RepairMailApp mailApp;
         private bool noteDark;
 
         private void Note()
@@ -112,7 +113,14 @@ namespace Tikiz.BranchManager
             noteNext = Time.unscaledTime + 0.3f;
             bool want = complaints.Value == "ask" && askParts.Count > 0 && Ready;
             if (want && (workspace == null) && Time.unscaledTime >= workspaceFind) { workspaceFind = Time.unscaledTime + 3f; workspace = UnityEngine.Object.FindObjectOfType<CommerceWorkspace>(); }
-            if (!want || workspace == null || !workspace.Sitting) { if (note != null) note.gameObject.SetActive(false); return; }
+            // While the mail app is open the note would lie over the mail's own "Set price" button: the mail shows the complaint itself then
+            if (want && mailApp == null && Time.unscaledTime >= mailFind)
+            {
+                mailFind = Time.unscaledTime + 5f;
+                foreach (RepairMailApp m in Resources.FindObjectsOfTypeAll<RepairMailApp>()) if (m != null && m.gameObject.scene.IsValid()) { mailApp = m; break; }
+            }
+            bool mailOpen = mailApp != null && mailApp.gameObject.activeInHierarchy;
+            if (!want || workspace == null || !workspace.Sitting || mailOpen) { if (note != null) note.gameObject.SetActive(false); return; }
             int part = askParts[0];
             PartDefinition p = Shop.Parts.GetOrNull(part);
             if (p == null) { askParts.RemoveAt(0); return; }

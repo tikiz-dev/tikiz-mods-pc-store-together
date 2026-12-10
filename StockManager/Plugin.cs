@@ -14,7 +14,7 @@ using Tikiz.Common;
 namespace Tikiz.StockManager
 {
     // Three more pages in the game's Stock Manager: reorder with a reserve, all prices in one place, lost sales.
-    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.4.4.0")]
+    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.4.4.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource L;
@@ -47,6 +47,7 @@ namespace Tikiz.StockManager
             catch (Exception e) { L.LogWarning("Lost sales not possible: " + e.Message); }
             SortMenu.Init(Config, h);
             ScannerKey.Init(Config, h);
+            MailRules.Init(Config, h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Stock Manager ready");
         }
