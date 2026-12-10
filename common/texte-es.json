@@ -1098,5 +1098,7 @@
  "down": "abajo",
  "left": "izquierda",
  "right": "derecha",
- "off": "desactivado"
+ "off": "desactivado",
+ "Show own buttons anyway": "Mostrar los botones propios igualmente",
+ "Since game 1.4.4 the workshop storage can sell all used or broken parts itself (pick Used or Broken, then Sell all). So Quick Sell only shows its buttons if you switch this on.": "Desde la versión 1.4.4 el almacén del taller puede vender por sí mismo todas las piezas usadas o defectuosas (elige Usadas o Defectuosas y luego Vender todo). Por eso Quick Sell solo muestra sus botones si activas esto."
 }

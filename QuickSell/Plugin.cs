@@ -17,12 +17,15 @@ using static Tikiz.Common.Game;
 namespace Tikiz.QuickSell
 {
     // Two buttons in the workshop storage window: sell all broken or all used parts.
-    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.4.0.1")]
+    // Since game 1.4.4 the storage window has its own "Sell all" (condition row, with a confirmation and a warning for parts
+    // a job may need: WorkshopInventoryUI.bulkSell). Then the buttons stay hidden unless KeepButtons is on.
+    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.4.4.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
         internal static ManualLogSource L;
-        private ConfigEntry<bool> confirm;
+        private ConfigEntry<bool> confirm, keep;
+        private static readonly bool GameSells = AccessTools.Field(typeof(WorkshopInventoryUI), "bulkSell") != null;
         private static readonly AccessTools.FieldRef<WorkshopInventoryUI, ShopProgress> SaleShop = AccessTools.FieldRefAccess<WorkshopInventoryUI, ShopProgress>("saleShop");
         private static readonly AccessTools.FieldRef<WorkshopInventoryUI, RectTransform> Panel = AccessTools.FieldRefAccess<WorkshopInventoryUI, RectTransform>("panel");
         private WorkshopInventoryUI store;
@@ -36,6 +39,8 @@ namespace Tikiz.QuickSell
         {
             I = this; L = Logger;
             confirm = Config.Entry("General", "AskFirst", true, "Vor dem Verkauf nachfragen", "Ask before selling", help: "Fragt vor dem Verkauf noch einmal nach.|Asks again before selling.");
+            keep = Config.Entry("General", "KeepButtons", false, "Eigene Knöpfe trotzdem zeigen", "Show own buttons anyway", help: "Seit Spielversion 1.4.4 kann das Werkstattlager selbst alle gebrauchten oder defekten Teile verkaufen (Gebraucht oder Defekt wählen, dann Alle verkaufen). Deshalb zeigt Quick Sell seine Knöpfe nur noch, wenn du das hier einschaltest.|Since game 1.4.4 the workshop storage can sell all used or broken parts itself (pick Used or Broken, then Sell all). So Quick Sell only shows its buttons if you switch this on.");
+            if (GameSells) L.LogInfo("The game sells used and broken parts in bulk itself (1.4.4), own buttons only with KeepButtons");
             var h = new Harmony("tikiz.quicksell");
             try { h.Patch(AccessTools.Method(typeof(WorkshopInventoryUI), "SetStorageMode"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterStorageMode))); }
             catch (Exception e) { L.LogWarning("Sell buttons not possible: " + e.Message); }
@@ -100,7 +105,7 @@ namespace Tikiz.QuickSell
             if (Time.unscaledTime < nextText) return;
             nextText = Time.unscaledTime + 0.2f;
             ShopProgress s = SaleShop(store);
-            bool ok = Server(s);
+            bool ok = Server(s) && (!GameSells || keep.Value);
             bBroken.gameObject.SetActive(ok); bUsed.gameObject.SetActive(ok);
             if (!ok) return;
             Write(s, true, bBroken, tBroken, askBroken); Write(s, false, bUsed, tUsed, askUsed);

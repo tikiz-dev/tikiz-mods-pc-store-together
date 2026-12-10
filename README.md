@@ -13,7 +13,7 @@ Sixteen small, separate BepInEx mods for [PC Store Together](https://store.steam
 | **Tikiz Auto Day** | Opens the shop in the morning, ends the day after the last customer, and changes the speed of the clock | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/22) |
 | **Tikiz Screw Helper** | Finishes the remaining screws for you, tightens all screws, removes parts from a checklist | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/23) |
 | **Tikiz Real Names** | Real brand and product names for 214 products, plus real socket names | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/24) |
-| **Tikiz Quick Sell** | Two buttons in the workshop storage to sell all broken or all used parts | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/25) |
+| **Tikiz Quick Sell** | Two buttons in the workshop storage to sell all broken or all used parts. Since game 1.4.4 the game can do this itself, so the buttons are off unless you switch them on | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/25) |
 | **Tikiz Rack Signs** | Your own signs above the PC storage shelves, with text and colour | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/26) |
 | **Tikiz Skip Intro** | Skips the 9 seconds of logos before the main menu, or lets any key skip them | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/27) |
 | **Tikiz Rack Fix** | Pick up a storage rack even when every bay is full, cartons land in the bay you aim at, and no manhole covers inside the grown shop | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/30) |
@@ -96,7 +96,6 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 
 ## Tikiz Smart Helpers
 - Rules for the stock helpers of the game, each with its own switch. Host only.
-- Shelves are filled completely: the game only takes stock from a storage rack once a sales shelf is half empty. With this switch the helpers top up as soon as something is missing.
 - They collect single items from the floor: onto the sales shelf if it needs them, otherwise into a carton of the same product on a storage rack.
 - Instead of carrying single items by hand they pack all items of the same product lying around into a new carton, which costs what an empty carton costs in the shop ($2), and put it away like a delivery.
 - Spare parts are left alone: a single item the workshop is waiting for (for an open repair, or for a PC the branch manager works on) stays where it lies.
@@ -171,10 +170,10 @@ Sechzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur,
 - **Tikiz Auto Day:** öffnet morgens den Laden, beendet abends den Tag, sobald du ihn selbst beenden könntest, Plus und Minus ändern das Tempo der Uhr.
 - **Tikiz Screw Helper:** Die erste Schraube machst du, der Rest folgt. **F7** öffnet ein Fenster zum Ausbauen per Haken.
 - **Tikiz Real Names:** echte Marken- und Produktnamen für 214 Produkte, im Spiel an- und abschaltbar.
-- **Tikiz Quick Sell:** zwei Knöpfe im Werkstattlager, alle defekten oder alle gebrauchten Teile verkaufen.
+- **Tikiz Quick Sell:** zwei Knöpfe im Werkstattlager, alle defekten oder alle gebrauchten Teile verkaufen. Seit Spielversion 1.4.4 kann das Spiel das selbst (Gebraucht oder Defekt wählen, dann Alle verkaufen), deshalb sind die Knöpfe nur noch auf Wunsch an.
 - **Tikiz Rack Signs:** eigene Schilder über den PC-Regalen (**O**). Im selben Fenster legst du fest, wofür die Filialleitung das Regal nutzt, auch „Neu gebaut“. Verkaufsregale für PCs bekommen ebenfalls ein Schild: angekaufte, neu gebaute oder beide.
 - **Tikiz Rack Fix:** E halten nimmt ein Lagerregal auch dann auf, wenn alle Fächer voll sind (kurz E nimmt weiter den Karton), und ein Karton landet in dem Fach, auf dessen Boden du zielst.
-- **Tikiz Smart Helpers:** Regeln für die Lagerhelfer. Sie packen herumliegende Einzelteile in einen neuen Karton (kostet wie ein leerer Karton im Laden), holen bei Lieferungen den Rollwagen und fahren bis zu fünf Kartons ins Lager, nehmen offene Kartons mit und räumen auch Kartons ein, die du angefasst hast. Sie füllen Verkaufsregale ganz auf statt erst bei halb leer. Einzeln gelieferte Ersatzteile, auf die die Werkstatt wartet, lassen sie liegen. Wählbar: nur in beschriftete Fächer, neue Produkte einlagern, leere Fächer freigeben.
+- **Tikiz Smart Helpers:** Regeln für die Lagerhelfer. Sie packen herumliegende Einzelteile in einen neuen Karton (kostet wie ein leerer Karton im Laden), holen bei Lieferungen den Rollwagen und fahren bis zu fünf Kartons ins Lager, nehmen offene Kartons mit und räumen auch Kartons ein, die du angefasst hast. Einzeln gelieferte Ersatzteile, auf die die Werkstatt wartet, lassen sie liegen. Wählbar: nur in beschriftete Fächer, neue Produkte einlagern, leere Fächer freigeben.
 - **Tikiz Tablet:** der Laden-PC als Tablet. **Tab** holt ihn hoch, wo du gerade stehst, im Gehäuse und etwas kleiner, der Laden bleibt drumherum sichtbar. **M** öffnet direkt eine App (Standard: Mitarbeiter), **F8** die Einstellungen der Tikiz-Mods. Am Controller öffnen **L3 + R3** das Tablet.
 - **Tikiz Trolley Bay:** zwei Parkbuchten für die Rollwagen. Berührt ein Wagen eine freie Bucht, leuchtet sie grün, lässt du los, gleitet er hinein. **F7** setzt den Platz.
 - **Tikiz Workshop Jobs:** mehr Reparaturaufträge gleichzeitig (das Spiel erlaubt Werkbänke plus Spieler, höchstens 8), so viele neue Aufträge am Tag, wie du einstellst (sie kommen dann entsprechend schneller), auf Wunsch werden Aufträge automatisch angenommen, und Kunden holen fertige PCs auch nach Ladenschluss ab.
