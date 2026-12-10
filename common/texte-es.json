@@ -1122,5 +1122,14 @@
  "Complaint mails without price window": "Correos de quejas sin ventana de precio",
  "A price complaint mail no longer opens the price window every time. You still change the price with the button in the mail.": "Un correo de queja por precio ya no abre la ventana de precio cada vez. El precio lo sigues cambiando con el botón del correo.",
  "Scanner from level 1": "Escáner desde el nivel 1",
- "The game sells the restock scanner from store level 15 on. With this switch it is there from the start, at the same price.": "El juego vende el escáner de reposición a partir del nivel 15 de la tienda. Con este interruptor está disponible desde el principio, al mismo precio."
+ "The game sells the restock scanner from store level 15 on. With this switch it is there from the start, at the same price.": "El juego vende el escáner de reposición a partir del nivel 15 de la tienda. Con este interruptor está disponible desde el principio, al mismo precio.",
+ "Size of the price tags": "Tamaño de las etiquetas de precio",
+ "Bigger, but never so far that a tag reaches into the next slot: at narrow slots it stays smaller.": "Más grandes, pero nunca tanto que una etiqueta invada el hueco de al lado: en huecos estrechos se queda más pequeña.",
+ "Bold price": "Precio en negrita",
+ "The price is printed in bold.": "El precio aparece en negrita.",
+ "Colour of the tags": "Color de las etiquetas",
+ "White like the game, yellow like a deal tag, or dark with light text.": "Blanco como en el juego, amarillo como una etiqueta de oferta u oscuro con texto claro.",
+ "White (game)": "Blanco (juego)",
+ "Yellow": "Amarillo",
+ "Dark": "Oscuro"
 }

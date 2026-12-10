@@ -1,6 +1,6 @@
 # Tikiz Mods for PC Store Together
 
-Sixteen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English, German and Spanish, depending on the language of the game (any other language shows English).
+Seventeen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English, German and Spanish, depending on the language of the game (any other language shows English).
 
 *[Deutsche Anleitung weiter unten](#deutsch)*
 
@@ -22,6 +22,7 @@ Sixteen small, separate BepInEx mods for [PC Store Together](https://store.steam
 | **Tikiz Trolley Bay** | Two parking slots for the box trolleys: they light up when you push a trolley over them and it glides in when you let go | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/44) |
 | **Tikiz Workshop Jobs** | More repair jobs at once, as many new jobs a day as you choose (they then arrive faster), jobs accepted automatically if you want, and customers who collect their finished PC even after closing time | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/45) |
 | **Tikiz Mail-in Repairs** | Repair jobs and bought PCs by post: two pallets beside the shop door, one where PCs arrive with the delivery van and one where finished PCs leave and are paid automatically | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/46) |
+| **Tikiz Price Tags** | Bigger, easier to read price tags on the sales shelves: size up to 200 % (never into the next slot), bold price, white, yellow or dark | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/54) |
 
 Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 
@@ -132,6 +133,12 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - All three parts are separate switches. Lesson jobs and walk-in customers stay as they are. For a custom build no PC arrives, but the finished one leaves from the collection pallet like a repair.
 - The branch manager (1.4.0.6 or newer) fetches the PCs from the arrivals pallet when a bench is free, carries finished ones to the collection pallet herself and takes one back in on the way. Host only, other players without the mod do not see the pallets.
 
+## Tikiz Price Tags
+- Bigger price tags on the sales shelves: 100 % (like the game), 125, 150, 175 or 200 %, 150 % by default. A tag never grows into the next slot, at narrow slots it stays as big as it fits.
+- A tag keeps its top edge and grows down into the gap under the board, so it does not cover the boxes on the shelf.
+- Bold price (can be switched off) and three colours: white like the game, yellow, dark.
+- Changes show right away. Works for every player who has it installed, host or not.
+
 ## Settings
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
 
@@ -179,6 +186,7 @@ Sechzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur,
 - **Tikiz Trolley Bay:** zwei Parkbuchten für die Rollwagen. Berührt ein Wagen eine freie Bucht, leuchtet sie grün, lässt du los, gleitet er hinein. **F7** setzt den Platz.
 - **Tikiz Workshop Jobs:** mehr Reparaturaufträge gleichzeitig (das Spiel erlaubt Werkbänke plus Spieler, höchstens 8), so viele neue Aufträge am Tag, wie du einstellst (sie kommen dann entsprechend schneller), auf Wunsch werden Aufträge automatisch angenommen, und Kunden holen fertige PCs auch nach Ladenschluss ab.
 - **Tikiz Mail-in Repairs:** Reparaturaufträge und gekaufte PCs per Post. Neben der Ladentür liegen zwei Paletten mit Schild: Auf ANLIEFERUNG kommen die PCs mit dem Lieferwagen an, von ABHOLUNG gehen fertige PCs wieder raus und werden automatisch bezahlt. Abstellen wie an der Werkbank (zielen, Taste drücken), unfertige PCs werden mit rotem Umriss abgelehnt. Alles einzeln schaltbar. Die Filialleitung holt die PCs von der Palette und bringt fertige selbst hin.
+- **Tikiz Price Tags:** größere Preisschilder an den Verkaufsregalen (bis 200 %, Standard 150 %, nie ins Nachbarfach), Preis fett, Farbe weiß, gelb oder dunkel.
 - **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.
