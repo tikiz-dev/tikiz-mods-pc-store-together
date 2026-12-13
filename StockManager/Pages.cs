@@ -50,7 +50,7 @@ namespace Tikiz.StockManager
 
         private StockManagerApp app;
         private CommerceWorkspace space;
-        private readonly Button[] tabs = new Button[4];
+        private readonly Button[] tabs = new Button[5];
         private RectTransform root, bar, table, viewport, content, track;
         private ScrollRect scroll;
         private TMP_Text head, empty, info;
@@ -79,7 +79,7 @@ namespace Tikiz.StockManager
 
         private bool Allowed(int i) { return Plugin.I.enabled && Page(i); }
 
-        private static bool Page(int i) { return i == 0 || (i == 1 && Plugin.reorder.Value) || (i == 2 && Plugin.prices.Value) || (i == 3 && Plugin.lost.Value); }
+        private static bool Page(int i) { return i == 0 || (i == 1 && Plugin.reorder.Value) || (i == 2 && Plugin.prices.Value) || (i == 3 && Plugin.lost.Value) || (i == 4 && Plugin.history.Value); }
 
         private static string Tab(int i)
         {
@@ -88,6 +88,7 @@ namespace Tikiz.StockManager
                 case 1: return T("Nachbestellen", "Reorder");
                 case 2: return T("Preise", "Prices");
                 case 3: return T("Verlorene Verkäufe", "Lost sales");
+                case 4: return T("Verlauf", "History");
                 default: return T("Übersicht", "Overview");
             }
         }
@@ -255,6 +256,11 @@ namespace Tikiz.StockManager
                 titles = new[] { T("Einkauf", "Cost"), T("Marktpreis", "Market price"), T("Dein Preis", "Your price"), T("zum Markt", "vs market"), T("Gewinn je Stück", "Profit each"), T("7 Tage", "7 days") };
                 w = new[] { 120f, 130f, 170f, 120f, 160f, 90f }; keep = new[] { 4, 3, 0, 1, 2, 5 };
             }
+            else if (page == 4)
+            {
+                titles = new[] { T("Im Regal seit", "On shelf since"), T("Heute", "Today"), T("7 Tage", "7 days"), T("30 Tage", "30 days"), T("Je Tag", "Per day"), T("Bewertung", "Rating") };
+                w = new[] { 180f, 90f, 100f, 110f, 110f, 190f }; keep = new[] { 2, 4, 0, 3, 5, 1 };
+            }
             else
             {
                 titles = new[] { T("Grund", "Reason"), T("Heute", "Today"), T("7 Tage", "7 days"), T("Dein Preis", "Your price"), T("Regal", "Shelf"), T("Lager", "Storage") };
@@ -392,8 +398,8 @@ namespace Tikiz.StockManager
         // ---------------------------------------------------------------- Sorting by the column headers
         // First click: that column, highest first (names A to Z). Second click: the other way round. Third click: as before.
         // -1 = the page's own order, -2 = product name, 0.. = column. Each page remembers its own.
-        private readonly int[] sortCol = { -1, -1, -1, -1 };
-        private readonly bool[] sortUp = new bool[4];
+        private readonly int[] sortCol = { -1, -1, -1, -1, -1 };
+        private readonly bool[] sortUp = new bool[5];
         private readonly Dictionary<int, int> lastPos = new Dictionary<int, int>();
 
         private void SortBy(int c)
@@ -459,13 +465,13 @@ namespace Tikiz.StockManager
             ShopOsBootstrap os = space.Os;
             if (Stock.Collect(os != null ? os.Deliveries : null, os != null ? os.Cart : null))
             {
-                if (page == 1) Reorder(); else if (page == 2) Prices(); else LostSales();
+                if (page == 1) Reorder(); else if (page == 2) Prices(); else if (page == 4) HistoryPage(); else LostSales();
                 Order();
                 Columns();
             }
             if (notice.Length > 0 && Time.unscaledTime < noticeUntil) info.text = notice; else notice = "";
             empty.gameObject.SetActive(entries.Count == 0);
-            empty.text = page == 3 ? T("Noch keine verlorenen Verkäufe gezählt.", "No lost sales counted yet.") : T("Noch keine Artikel mit Regalplatz.", "No products with a shelf place yet.");
+            empty.text = page == 4 ? T("Noch kein Verlauf. Gezählt wird ab heute, jede Minute.", "No history yet. Counting starts today, every minute.") : page == 3 ? T("Noch keine verlorenen Verkäufe gezählt.", "No lost sales counted yet.") : T("Noch keine Artikel mit Regalplatz.", "No products with a shelf place yet.");
             content.sizeDelta = new Vector2(0f, entries.Count * RowH);
             if (shown != entries.Count) { shown = entries.Count; first = -1; }
             Bar();
@@ -603,6 +609,42 @@ namespace Tikiz.StockManager
                 entries.Add(e);
             }
             info.text = T("Heute ", "Today ") + now + ", " + T("in 7 Tagen ", "in 7 days ") + all + ". " + T("Gezählt wird, seit die Mod läuft.", "Counted since the mod is running.");
+        }
+
+        // Every product on a sales shelf: since when, how much it sold, and the rule from the wish on Nexus 19 (after 7 days on the
+        // shelf: under "slow" sales in 7 days a slow seller, from "fast" a best seller)
+        private void HistoryPage()
+        {
+            int day = Store.Day, slowN = Plugin.slow.Value, fastN = Plugin.fast.Value, slowCount = 0, fastCount = 0;
+            foreach (KeyValuePair<int, int> f in History.First)
+            {
+                PartDefinition p = Stock.Shop.Parts.GetOrNull(f.Key);
+                if (p == null || !Stock.Rows.TryGetValue(p.partId, out Row r) || r.Cap <= 0) continue;
+                Entry e = New(p);
+                e.Sub = Loc.CategoryPlural(p.Category);
+                int since = f.Value, days = Math.Max(1, day - since + 1);
+                bool earlier = History.Earlier.Contains(f.Key);
+                // Already on the shelf when counting began: the game's own seven days are there from the start, so it is judged at once
+                if (earlier) days = Math.Max(days, 7);
+                Set(e, 0, (earlier ? "≤ " : "") + T("Tag ", "Day ") + since + " (" + days + ")", ShopPage.Muted, -since);
+                int today = History.Units(p.partId, day, day), week = History.Units(p.partId, day - 6, day), month = History.Units(p.partId, day - 29, day);
+                Set(e, 1, today.ToString(Loc.Culture), today > 0 ? ShopPage.Text : ShopPage.Muted, today);
+                Set(e, 2, week.ToString(Loc.Culture), week > 0 ? ShopPage.Text : ShopPage.Muted, week);
+                Set(e, 3, month.ToString(Loc.Culture), month > 0 ? ShopPage.Text : ShopPage.Muted, month);
+                // Per day over the counted days on the shelf, at most the last 30
+                int counted = Math.Min(days, 30);
+                float per = (float)History.Units(p.partId, day - counted + 1, day) / counted;
+                Set(e, 4, per.ToString(per < 10f ? "0.0" : "0", Loc.Culture), ShopPage.Text, per);
+                string rate; Color ink; double key;
+                if (days < 7) { rate = T("neu, noch ", "new, ") + (7 - days) + T(" Tage", " days to go"); ink = ShopPage.Muted; key = 1; }
+                else if (week < slowN) { rate = T("Ladenhüter", "Slow seller"); ink = ShopPage.Bad; key = 0; slowCount++; }
+                else if (week >= fastN) { rate = T("Renner", "Best seller"); ink = ShopPage.Good; key = 3; fastCount++; }
+                else { rate = T("läuft", "sells"); ink = ShopPage.Text; key = 2; }
+                Set(e, 5, rate, ink, key);
+            }
+            // Slow sellers first, then by sales in 7 days
+            entries.Sort((a, b) => { int c = a.Key[5].CompareTo(b.Key[5]); if (c == 0) c = a.Key[2].CompareTo(b.Key[2]); return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.CurrentCulture); });
+            info.text = T("Ladenhüter: ", "Slow sellers: ") + slowCount + ", " + T("Renner: ", "best sellers: ") + fastCount + ". " + T("Gezählt wird, seit diese Version läuft. „≤“: stand schon vorher im Regal.", "Counted since this version runs. \"≤\": was on the shelf before that.");
         }
 
         private static void Caption(Button b, string text) { TMP_Text t = b.GetComponentInChildren<TMP_Text>(true); if (t != null && t.text != text) t.text = text; }

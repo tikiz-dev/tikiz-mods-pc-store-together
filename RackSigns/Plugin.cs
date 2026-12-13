@@ -18,7 +18,7 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.0.4")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.4.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f, BaseHeight = 0.3f;
@@ -62,8 +62,10 @@ namespace Tikiz.RackSigns
             try
             {
                 int now = Slot;
-                if (now != slot) { slot = now; Close(); Load(); Clear(); next = 0f; }
+                // A guest in a room waits for the host's signs and does not read a file of his own (Net.cs)
+                if (now != slot) { slot = now; Close(); if (Guest) { signs.Clear(); RackUse.All.Clear(); } else Load(); Clear(); next = 0f; }
                 if (slot < 0) return;
+                NetTick();
                 if (Open) { Window(); return; }
                 Keyboard k = Keyboard.current;
                 if (k != null && k[key.Value].wasPressedThisFrame && Usable() && !Typing()) { ShelfUnit u = Aimed(); if (u != null) { Show(u); return; } }
@@ -126,6 +128,7 @@ namespace Tikiz.RackSigns
 
         private void Save()
         {
+            if (SendToHost()) return;
             var b = new StringBuilder();
             foreach (KeyValuePair<int, string> s in signs) b.AppendLine(s.Key + " " + s.Value);
             File.WriteAllText(SlotFile(slot), b.ToString(), new UTF8Encoding(true));

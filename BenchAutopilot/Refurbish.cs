@@ -33,7 +33,7 @@ namespace Tikiz.BenchAutopilot
         {
             internal int Slot, Old, Part;
             internal PartCondition Cond = PartCondition.New;
-            internal bool Have, Broken, Back;
+            internal bool Have, Broken, Back, Better;
         }
 
         private bool IsRefurb(PcAssembly a) { return refurb != null && refurb.Value && a != null && a.RepairJobId == 0 && a.TradeInId != 0 && !a.IsTheShopPc; }
@@ -146,7 +146,23 @@ namespace Tikiz.BenchAutopilot
                 if (best.Have) { long code = Seller.Code(best.Part, best.Cond); taken.TryGetValue(code, out int t); taken[code] = t + 1; }
                 l.Add(best);
             }
-            foreach (Fix f in l) if (f.Part <= 0) { block = T("Kein passender Ersatz zu bekommen: ", "No fitting replacement to be had: ") + a.Catalog.GetOrNull(f.Old).displayName + (swap.Value != "same" ? "." : T(". Mit „Gleichwertig“ ginge ein anderes Modell.", ". With \"Equal or better\" another model would do.")); break; }
+            // A better cooler for an own PC, if the setting says so and there is one in the storage (no budget: it is your PC)
+            if (OwnCooler)
+                foreach (SlotInfo q in slots)
+                {
+                    int id = a.GetInstalledPartId(q.Id);
+                    if (q.Category != PartCategory.CpuCooler || id <= 0 || !a.IsPartWorking(q.Id) || l.Exists(x => x.Slot == q.Id)) continue;
+                    PartCondition cond = PartCondition.New;
+                    PartDefinition d = BetterCooler(a, q, id, 0, part =>
+                    {
+                        foreach (PartCondition c in useUsed.Value ? new[] { PartCondition.Used, PartCondition.New } : new[] { PartCondition.New })
+                            if (InStock(a, s, part, c, taken) > 0) { cond = c; return true; }
+                        return false;
+                    });
+                    if (d == null || !Take(a, s, d.partId, cond, taken)) continue;
+                    l.Add(new Fix { Slot = q.Id, Old = id, Part = d.partId, Cond = cond, Have = true, Better = true });
+                }
+            foreach (Fix f in l) if (f.Part <= 0) { block =T("Kein passender Ersatz zu bekommen: ", "No fitting replacement to be had: ") + a.Catalog.GetOrNull(f.Old).displayName + (swap.Value != "same" ? "." : T(". Mit „Gleichwertig“ ginge ein anderes Modell.", ". With \"Equal or better\" another model would do.")); break; }
             return l;
         }
 
@@ -319,6 +335,13 @@ namespace Tikiz.BenchAutopilot
                     if (part <= 0) continue;
                     yield return TakeOut(f.Slot);
                     yield return SellNow(part, PartCondition.Broken);
+                }
+                // 1b. A working cooler that makes room for a better one (setting "Better cooler"): out into the storage as a used part
+                foreach (Fix f in fixes)
+                {
+                    if (!f.Better || A.GetInstalledPartId(f.Slot) != f.Old) continue;
+                    Say(T("Besserer Kühler kommt rein: ", "A better cooler goes in: ") + A.Catalog.GetOrNull(f.Part).displayName);
+                    yield return TakeOut(f.Slot);
                 }
                 // 2. Old thermal paste: the cooler comes off and goes back on with fresh paste
                 if (paste)

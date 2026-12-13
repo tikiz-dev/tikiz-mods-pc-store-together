@@ -11,7 +11,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.BenchAutopilot
 {
-    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.4.4.0")]
+    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.4.4.1")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -36,6 +36,7 @@ namespace Tikiz.BenchAutopilot
             repair = Config.Entry("Repair", "CustomerPCs", true, "Kunden-PCs reparieren", "Repair customer PCs", group: "2|Kunden-PCs|Customer PCs", help: "Dieselbe Taste erledigt auch die Aufträge von Kunden.|The same key also does the jobs of customers.");
             viruses = Config.Entry("Repair", "Viruses", true, "Viren entfernen", "Remove viruses", group: "2|Kunden-PCs|Customer PCs", help: "Sonst entfernst du Viren selbst.|Otherwise you remove viruses yourself.", needs: "CustomerPCs");
             software = Config.Entry("Repair", "Software", true, "Software-Reparaturen", "Software repairs", group: "2|Kunden-PCs|Customer PCs", help: "Passwort, Treiber, Updates und Ransomware (Spielversion 1.4.4). Sonst machst du sie selbst.|Password, drivers, updates and ransomware (game version 1.4.4). Otherwise you do them yourself.", needs: "CustomerPCs");
+            InitCooler();
             InitNotify();
             sellBroken = Config.Entry("Selling", "SellBroken", false, "Defekte Teile verkaufen", "Sell broken parts", group: "3|Ausgebaute Teile|Removed parts", help: "Verkauft ausgebaute defekte Teile gleich.|Sells broken parts right after taking them out.");
             sellUsed = Config.Entry("Selling", "SellUsed", false, "Gebrauchte Teile verkaufen", "Sell used parts", group: "3|Ausgebaute Teile|Removed parts", help: "Verkauft ausgebaute gebrauchte Teile gleich.|Sells used parts right after taking them out.");

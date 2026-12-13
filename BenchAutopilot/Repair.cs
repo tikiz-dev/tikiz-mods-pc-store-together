@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using BepInEx.Configuration;
 using HarmonyLib;
 using PcStore.Bench;
 using PcStore.Parts;
@@ -55,6 +56,51 @@ namespace Tikiz.BenchAutopilot
                 case RepairKind.Cleaning: return T("Reinigen", "Cleaning");
                 default: return T("Reparieren", "Repair");
             }
+        }
+
+        // ---- Better CPU cooler (wish on Nexus 18, December 2026). Set up only by the Bench Autopilot's own settings; in the Branch
+        // Manager, which compiles this file too, the entries stay null and nothing changes.
+        private ConfigEntry<string> cooler, coolerHeat, coolerBudget;
+        private ConfigEntry<bool> ownCooler, coolerOrder;
+        // Job -> better cooler that is to be ordered for it (setting "order if missing")
+        private readonly Dictionary<int, int> coolerWant = new Dictionary<int, int>();
+        private bool CoolerOrder { get { return coolerOrder != null && coolerOrder.Value; } }
+        private static string[] CoolerModes() { return new[] { "same", "hot", "always" }; }
+        private static string[] CoolerHeats() { return new[] { "70", "75", "80", "85", "90" }; }
+        private static string[] CoolerBudgets() { return new[] { "25", "50", "100", "200", "0" }; }
+        private string CoolerMode { get { return cooler != null ? cooler.Value : "same"; } }
+        private int CoolerHeat { get { int n; return coolerHeat != null && int.TryParse(coolerHeat.Value, out n) ? n : 80; } }
+        private int CoolerBudgetCents { get { int n; return coolerBudget != null && int.TryParse(coolerBudget.Value, out n) ? n * 100 : 0; } }
+        private bool OwnCooler { get { return ownCooler != null && ownCooler.Value; } }
+
+        private void InitCooler()
+        {
+            cooler = Config.Entry("Repair", "Cooler", "same", "CPU-Kühler", "CPU cooler", null, (Func<string[]>)CoolerModes, group: "2|Kunden-PCs|Customer PCs", help: "Der Kühler des Kunden bleibt drin, oder ein besserer aus dem Werkstattlager kommt rein: wenn die CPU im Stresstest heiß wird, oder immer. Besser heißt: gleicher Sockel und mehr Kühlleistung, das Spiel zählt den Auftrag dann trotzdem als erledigt. Der Kühler geht auf deine Kosten.|The customer's cooler stays in, or a better one from the workshop storage goes in: when the CPU gets hot in the stress test, or always. Better means: same socket and more cooling power, the game still counts the job as done. The cooler is at your cost.", needs: "CustomerPCs", names: "same=Der des Kunden/The customer's;hot=Besserer bei Hitze/Better when hot;always=Immer ein besserer/Always a better one");
+            coolerHeat = Config.Entry("Repair", "CoolerHeat", "80", "Heiß ab", "Hot from", null, (Func<string[]>)CoolerHeats, group: "2|Kunden-PCs|Customer PCs", help: "Ab dieser Spitzentemperatur im Stresstest gilt die CPU als heiß.|From this peak temperature in the stress test the CPU counts as hot.", needs: "CustomerPCs", names: "*=# °C/# °C");
+            coolerBudget = Config.Entry("Repair", "CoolerBudget", "100", "Kühler bis", "Cooler up to", null, (Func<string[]>)CoolerBudgets, group: "2|Kunden-PCs|Customer PCs", help: "Höchster Einkaufspreis für den besseren Kühler.|Highest purchase price for the better cooler.", needs: "CustomerPCs", names: "0=Egal/Any price;*=$#/$#");
+            coolerOrder = Config.Entry("Repair", "CoolerOrder", false, "Fehlt im Lager: bestellen", "Missing in storage: order", group: "2|Kunden-PCs|Customer PCs", help: "Liegt kein passender besserer Kühler im Werkstattlager, hält der Autopilot an und die Kachel bestellt den stärksten passenden bis zum Höchstpreis. Aus: dann bleibt der Kühler des Kunden drin.|If there is no fitting better cooler in workshop storage, the autopilot stops and the tile orders the strongest fitting one up to the price limit. Off: the customer's cooler stays in.", needs: "CustomerPCs");
+            ownCooler = Config.Entry("Rebuild", "BetterCooler", false, "Besserer Kühler", "Better cooler", group: "1|Umbauen|Rebuilding", help: "Beim Aufbereiten eines angekauften PCs kommt ein besserer Kühler aus dem Werkstattlager rein, wenn einer da ist (gleicher Sockel, mehr Kühlleistung, der stärkste).|When refurbishing a bought PC, a better cooler from the workshop storage goes in if there is one (same socket, more cooling power, the strongest).");
+        }
+
+        // The strongest cooler that the game accepts instead of this one (same socket, at least the same cooling power, ShopProgress.
+        // AcceptableReplacement), that cools more, fits into this place and is at hand; within the budget if there is one
+        private static PartDefinition BetterCooler(PcAssembly a, SlotInfo q, int current, int budgetCents, Func<int, bool> atHand)
+        {
+            ShopProgress s = a.WorkshopLedger;
+            PartDefinition now = a.Catalog.GetOrNull(current);
+            CoolerDefinition have = now as CoolerDefinition;
+            if (have == null || s == null) return null;
+            PartDefinition best = null;
+            foreach (PartDefinition d in s.Parts.Parts)
+            {
+                CoolerDefinition c = d as CoolerDefinition;
+                if (c == null || c.partId == current || c.coolingCapacityWatts <= have.coolingCapacityWatts || !ShopProgress.AcceptableReplacement(now, d)) continue;
+                if (budgetCents > 0 && s.WholesaleCents(d) > budgetCents) continue;
+                if (!FitRules.CheckFit(d, in q, a, out _) || !atHand(d.partId)) continue;
+                CoolerDefinition b = best as CoolerDefinition;
+                if (b == null || c.coolingCapacityWatts > b.coolingCapacityWatts || (c.coolingCapacityWatts == b.coolingCapacityWatts && s.WholesaleCents(d) < s.WholesaleCents(best))) best = d;
+            }
+            return best;
         }
 
         // The part the job asks for. With a budget the cheapest one that still meets the request.
@@ -115,6 +161,7 @@ namespace Tikiz.BenchAutopilot
             }
             if (job.Kind == RepairKind.HardwareFault && !job.Diagnosed && !found.Contains(job.Id)) return l;
             if (Swaps(job) && !Fitted(a, job)) l.Add(Wanted(a.WorkshopLedger, job));
+            if (coolerWant.TryGetValue(job.Id, out int cool) && CoolerOrder) l.Add(cool);
             if (job.Kind == RepairKind.HardwareFault)
                 foreach (SlotInfo s in a.Slots)
                 {
@@ -272,7 +319,7 @@ namespace Tikiz.BenchAutopilot
             protected override IEnumerator Main()
             {
                 RepairJob job = Now();
-                if (job.IsSoftwareJob) yield return Software();
+                if (job.IsSoftwareJob) yield return SoftwareJob();
                 else if (job.Kind == RepairKind.VirusRemoval) yield return Viruses();
                 else if (job.Kind == RepairKind.ExactPartsCommission) yield return Body();
                 else yield return Hardware();
@@ -351,8 +398,12 @@ namespace Tikiz.BenchAutopilot
                 bool paste = !pasteLater || (A.LastLoadTest.Recorded && !A.LastLoadTest.Passes);
                 if (paste) pasteLater = false;
                 pasteFailed = false;
-                yield return Parts(built, paste);
+                if (p.CoolerMode != "same") Cooler(job, built, null, p.CoolerMode == "always");
+                yield return Parts(built, paste || coolerSlot >= 0);
                 if (pasteFailed) { pasteLater = pasteFailed = false; yield return Parts(built, true); }
+                // Hot in the stress test: a better cooler, then the whole test once more
+                if (p.CoolerMode == "hot" && coolerSlot < 0 && A.LastLoadTest.Recorded && A.LastLoadTest.PeakC >= p.CoolerHeat && Cooler(Now(), built, A.LastLoadTest.PeakC))
+                    yield return Parts(built, true);
 
                 job = Now();
                 if (job.Kind == RepairKind.HardwareFault && job.Style == FaultStyle.Nothing && !job.Diagnosed)
@@ -362,6 +413,44 @@ namespace Tikiz.BenchAutopilot
                     A.RequestCallNothing();
                     yield return Until(() => Job(A, out RepairJob j) && j.Diagnosed, 3f, T("Der Befund wurde nicht übernommen.", "The finding was not accepted."));
                 }
+            }
+
+            // The slot whose cooler is changed for a better one (-1: none). Parts() takes the customer's cooler out, Target() puts the new one in.
+            private int coolerSlot = -1;
+
+            private bool Cooler(RepairJob job, Dictionary<int, int> built, int? peak, bool change = true)
+            {
+                foreach (SlotInfo s in Copy())
+                {
+                    if (s.Category != PartCategory.CpuCooler || (Swaps(job) && s.Id == job.TargetSlot)) continue;
+                    int id = A.GetInstalledPartId(s.Id);
+                    if (id <= 0 || !A.IsPartWorking(s.Id)) continue;
+                    // Already ours from an earlier run of this job (repair stopped and continued): it stays
+                    if (PcAssembly.ShopOrigin(A.InstalledOrigin(s.Id)) && built.TryGetValue(s.Id, out int was) && was != id) { built[s.Id] = id; coolerSlot = s.Id; return false; }
+                    if (!change) return false;
+                    PartDefinition d = BetterCooler(A, s, id, p.CoolerBudgetCents, part => AtHand(A, job, part, false, out _));
+                    if (d == null && p.CoolerOrder)
+                    {
+                        // Not in the storage: the strongest one the supplier has, then the tile orders it like any other missing part
+                        PartDefinition buy = BetterCooler(A, s, id, p.CoolerBudgetCents, part => A.WorkshopLedger.WorkshopPartUnlocked(A.WorkshopLedger.Parts.GetOrNull(part)));
+                        if (buy != null)
+                        {
+                            p.coolerWant[jobId] = buy.partId;
+                            p.planNext = 0f;
+                            throw new Halt((peak.HasValue ? T("CPU im Stresstest ", "CPU at ") + peak.Value + T(" Grad. ", " °C in the stress test. ") : "") + T("Besserer Kühler fehlt im Werkstattlager: ", "Better cooler missing in workshop storage: ") + buy.displayName + "." + (p.KeyName.Length > 0 ? T(" Bestellen mit ", " Order with ") + p.KeyName + "." : ""));
+                        }
+                    }
+                    if (d == null)
+                    {
+                        if (!peak.HasValue && p.CoolerOrder) Say(T("Kein besserer Kühler zu bekommen, der des Kunden bleibt drin.", "No better cooler to be had, the customer's stays in."));
+                        if (peak.HasValue) Say(T("CPU im Stresstest ", "CPU at ") + peak.Value + T(" Grad, aber kein besserer Kühler im Werkstattlager.", " °C in the stress test, but no better cooler in workshop storage."));
+                        return false;
+                    }
+                    built[s.Id] = d.partId; coolerSlot = s.Id; p.coolerWant.Remove(jobId);
+                    Say((peak.HasValue ? T("CPU im Stresstest ", "CPU at ") + peak.Value + T(" Grad. ", " °C in the stress test. ") : "") + T("Besserer Kühler kommt rein: ", "A better cooler goes in: ") + d.displayName);
+                    return true;
+                }
+                return false;
             }
 
             // Out, in, closed up and tested
@@ -380,6 +469,7 @@ namespace Tikiz.BenchAutopilot
                     if (replacement ? !Fitted(A, job) && job.OriginalPartId != 0 || !A.IsPartWorking(s.Id) : !A.IsPartWorking(s.Id)) takeOut.Add(s.Id);
                     // Our own part in a place that belongs to the customer's part
                     else if (!replacement && built.TryGetValue(s.Id, out int own) && own != id && PcAssembly.ShopOrigin(A.InstalledOrigin(s.Id)) && A.CustomerPartStock(own).Total > 0) takeOut.Add(s.Id);
+                    else if (s.Id == coolerSlot && built.TryGetValue(s.Id, out int better) && better != id) takeOut.Add(s.Id);
                     else if (s.Category == PartCategory.CpuCooler && paste && PasteJob(job) && !PasteGood(s)) takeOut.Add(s.Id);
                 }
                 if (takeOut.Count > 0 || gone || A.HasDust || Loose()) foreach (SlotInfo s in Panels()) yield return TakeOut(s.Id);
@@ -550,9 +640,11 @@ namespace Tikiz.BenchAutopilot
             // (CustomerPcSoftware.Try and Restart). The game only takes them from a player within 5 m; from farther away the host
             // sets the step the way RPC_RequestSoftwareFix does, as with the virus steps above. A restart counts on every power on
             // (PcAssembly.MasterSwitchOn -> MasterSoftwareRestarted), so it is done as off and on again.
+            // Named SoftwareJob, not Software: Rebuild.Software() is the system and stress test, which Parts() calls. A method of the
+            // same name here hid it in 1.4.4.0, so hardware repairs never ran the load test ("finder.nothing.need", Nexus bug 12.12.).
             private static readonly MethodInfo SetFix = AccessTools.PropertySetter(typeof(PcAssembly), "SoftwareFix");
 
-            private IEnumerator Software()
+            private IEnumerator SoftwareJob()
             {
                 if (A.TryGetMissingOriginal(out _, out int lost)) throw new Halt(T("Es fehlt ein Teil des Kunden: ", "A part of the customer is missing: ") + A.Catalog.GetOrNull(lost).displayName);
                 bool openCase = Loose();
