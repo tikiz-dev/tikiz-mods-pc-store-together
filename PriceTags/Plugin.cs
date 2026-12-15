@@ -26,7 +26,7 @@ namespace Tikiz.PriceTags
     // 1.4.4.1 (wishes on Nexus 54, December 2026): colour pairs (paper and fitting ink, so text never vanishes on its own colour),
     // the same colours for the big category signs above the shelves, the PC price tags and spec cards on the PC displays, and the
     // normal price with the change in percent on the tag when your price differs from it.
-    [BepInPlugin("tikiz.pricetags", "Tikiz Price Tags", "1.4.4.1")]
+    [BepInPlugin("tikiz.pricetags", "Tikiz Price Tags", "1.4.4.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;

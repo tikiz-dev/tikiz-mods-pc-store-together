@@ -13,7 +13,7 @@ namespace Tikiz.WorkshopJobs
 {
     // Repair jobs without the branch manager: how many at a time (the game allows benches plus players, so 2 with one bench),
     // how many new ones per day, and customers who collect their finished PC even after closing time.
-    [BepInPlugin("tikiz.workshopjobs", "Tikiz Workshop Jobs", "1.4.0.2")]
+    [BepInPlugin("tikiz.workshopjobs", "Tikiz Workshop Jobs", "1.4.0.3")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;

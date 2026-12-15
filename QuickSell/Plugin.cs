@@ -19,7 +19,7 @@ namespace Tikiz.QuickSell
     // Two buttons in the workshop storage window: sell all broken or all used parts.
     // Since game 1.4.4 the storage window has its own "Sell all" (condition row, with a confirmation and a warning for parts
     // a job may need: WorkshopInventoryUI.bulkSell). Then the buttons stay hidden unless KeepButtons is on.
-    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.4.4.0")]
+    [BepInPlugin("tikiz.quicksell", "Tikiz Quick Sell", "1.4.4.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;

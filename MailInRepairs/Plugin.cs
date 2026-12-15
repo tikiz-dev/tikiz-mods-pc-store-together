@@ -19,7 +19,7 @@ namespace Tikiz.MailInRepairs
     //   Bought PCs:  a PC bought from a listing arrives with the delivery van too, no seller carries it into the shop.
     // Everything goes through the game's own job data, so mail, money, reputation and goals behave as with a customer.
     // Lesson jobs, walk-ins and custom builds (where no customer brings a PC anyway) stay as they are. Works for the host.
-    [BepInPlugin("tikiz.mailinrepairs", "Tikiz Mail-in Repairs", "1.4.0.2")]
+    [BepInPlugin("tikiz.mailinrepairs", "Tikiz Mail-in Repairs", "1.4.0.3")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;

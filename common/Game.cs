@@ -13,12 +13,14 @@ namespace Tikiz.Common
 {
     internal static class Lang
     {
-        // German if the game runs in German, Spanish (table in Es.cs) if it runs in Spanish, English for every other language.
+        // German if the game runs in German, Spanish (table in Es.cs) or French (table in Fr.cs) if it runs in one of those,
+        // English for every other language and for texts a table does not have.
         internal static string T(string german, string english)
         {
             string code = Loc.CurrentCode;
             if (code != null && code.StartsWith("de", StringComparison.OrdinalIgnoreCase)) return german;
             if (code != null && english != null && code.StartsWith("es", StringComparison.OrdinalIgnoreCase) && Es.Map.TryGetValue(english, out string es)) return es;
+            if (code != null && english != null && code.StartsWith("fr", StringComparison.OrdinalIgnoreCase) && Fr.Map.TryGetValue(english, out string fr)) return fr;
             return english;
         }
 

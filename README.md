@@ -1,6 +1,6 @@
 # Tikiz Mods for PC Store Together
 
-Seventeen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English, German and Spanish, depending on the language of the game (any other language shows English).
+Seventeen small, separate BepInEx mods for [PC Store Together](https://store.steampowered.com/app/4990940/PC_Store_Together/). Install only the ones you want. English, German, Spanish and French, depending on the language of the game (any other language shows English).
 
 *[Deutsche Anleitung weiter unten](#deutsch)*
 
