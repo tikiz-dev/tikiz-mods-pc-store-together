@@ -156,7 +156,7 @@ To remove a mod, delete its DLL.
 - Solo or as host only. As a guest in someone else's shop most of the mods do nothing.
 - Everything goes through the game's own rules: parts come from your storage, orders cost the normal price. Some actions that normally require you to stand next to the PC also work from further away.
 - A game update can break the mods. Make a backup of your save first: `%USERPROFILE%\AppData\LocalLow\Sykes Games, Nightmare Studios\PC Store Simulator Together\StoreCareers`.
-- The code and the texts were written with the help of an AI (Claude).
+- The code and the texts were written with the help of an AI.
 - Unofficial, not affiliated with the developers of the game. No game files are included.
 
 ## Build
@@ -195,4 +195,4 @@ Sechzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur,
 
 **Installation:** [BepInEx 5 (x64, Mono)](https://github.com/BepInEx/BepInEx/releases) in den Spielordner, Spiel einmal starten, dann die gewünschte Mod in den Spielordner entpacken. Erscheint kein Protokoll in `BepInEx/LogOutput.log`, in `BepInEx/config/BepInEx.cfg` den Wert `HideManagerGameObject` auf `true` setzen. Zum Entfernen die DLL löschen.
 
-**Wichtig:** nur solo oder als Host. Spielupdates können die Mods stören, sichere vorher deinen Spielstand. Code und Texte sind mit Hilfe einer KI (Claude) entstanden. Inoffiziell, ohne Verbindung zu den Entwicklern, ohne Spieldateien.
+**Wichtig:** nur solo oder als Host. Spielupdates können die Mods stören, sichere vorher deinen Spielstand. Code und Texte sind mit Hilfe einer KI entstanden. Inoffiziell, ohne Verbindung zu den Entwicklern, ohne Spieldateien.
