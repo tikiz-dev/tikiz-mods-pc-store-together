@@ -14,11 +14,11 @@ using Tikiz.Common;
 namespace Tikiz.StockManager
 {
     // Three more pages in the game's Stock Manager: reorder with a reserve, all prices in one place, lost sales.
-    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.4.4.3")]
+    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.4.5.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource L;
-        internal static ConfigEntry<bool> reorder, prices, lost, autoPrice, needPlanner, history;
+        internal static ConfigEntry<bool> reorder, prices, lost, autoPrice, needPlanner, history, unsold;
         internal static ConfigEntry<int> slow, fast;
         private static readonly MethodInfo Wanted = AccessTools.Method(typeof(Customer), "IsWanted");
         private static readonly MethodInfo Preferred = AccessTools.PropertyGetter(typeof(Customer), "PreferredProductId");
@@ -36,6 +36,7 @@ namespace Tikiz.StockManager
             slow = Config.Entry("History", "SlowUnder", 10, "Ladenhüter unter", "Slow seller under", units, help: "Weniger Verkäufe in 7 Tagen (nach mindestens 7 Tagen im Regal): Ladenhüter.|Fewer sales in 7 days (after at least 7 days on a shelf): slow seller.", needs: "History");
             fast = Config.Entry("History", "FastFrom", 30, "Renner ab", "Best seller from", units, help: "So viele Verkäufe in 7 Tagen oder mehr: Renner, gern mehr Bestand.|This many sales in 7 days or more: best seller, worth more stock.", needs: "History");
             autoPrice = Config.Entry("Prices", "AutoPrice", false, "Preise selbst setzen", "Set prices automatically", help: "Neue Ware bekommt ihren Preis von selbst.|New products get their price automatically.");
+            unsold = Config.Entry("Prices", "LongestUnsold", true, "Am längsten Unverkauftes zum Marktpreis", "Longest unsold at market price", help: "Das Spiel schickt die meisten Kunden (3 von 4, außer bei fertigen PCs) gezielt zum Artikel, der am längsten nicht verkauft wurde, aber nur, wenn sein Preis höchstens der Marktpreis ist. Liegt er darüber, zeigt die Seite Preise einen Hinweis mit Knopf, und Preise setzen gibt diesem Artikel höchstens den Marktpreis.|The game sends most customers (3 of 4, except for finished PCs) to the product that has gone unsold the longest, but only if its price is at most the market price. If it is above, the Prices page shows a hint with a button, and Set prices gives this product at most the market price.", needs: "Prices");
             needPlanner = Config.Entry("Reorder", "NeedsPlanner", true, "Erst mit Lagerplaner", "Needs the stock planner", help: "Die Seite gibt es erst, wenn du den Lagerplaner gekauft hast.|The page only shows once you own the stock planner.", needs: "Reorder");
             var h = new Harmony("tikiz.stockmanager");
             try

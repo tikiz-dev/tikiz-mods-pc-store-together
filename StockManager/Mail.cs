@@ -16,10 +16,20 @@ namespace Tikiz.StockManager
 
         internal static void Init(ConfigFile config, Harmony h)
         {
-            quiet = config.Entry("Prices", "ComplaintNoWindow", true, "Beschwerde-Mails ohne Preisfenster", "Complaint mails without price window", help: "Eine Preisbeschwerde-Mail öffnet nicht mehr jedes Mal das Preisfenster. Den Preis änderst du weiter mit dem Knopf in der Mail.|A price complaint mail no longer opens the price window every time. You still change the price with the button in the mail.");
+            // Since the game update of 17.12.2026 SelectNotice(key) no longer opens the price window and the overload with openPrice
+            // is gone: then the switch has nothing to do and is hidden from the settings tab.
+            // (plain reflection: AccessTools.Method writes a warning into the player's log when the method is missing)
+            var select = typeof(RepairMailApp).GetMethod("SelectNotice", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance,
+                null, new[] { typeof(long), typeof(bool) }, null);
+            if (select == null) quiet = config.Hidden("Prices", "ComplaintNoWindow", true, "Not needed any more: the game no longer opens the price window with a complaint mail.");
+            else quiet = config.Entry("Prices", "ComplaintNoWindow", true, "Beschwerde-Mails ohne Preisfenster", "Complaint mails without price window", help: "Eine Preisbeschwerde-Mail öffnet nicht mehr jedes Mal das Preisfenster. Den Preis änderst du weiter mit dem Knopf in der Mail.|A price complaint mail no longer opens the price window every time. You still change the price with the button in the mail.");
             scannerEarly = config.Entry("Scanner", "FromLevel1", false, "Scanner schon ab Stufe 1", "Scanner from level 1", group: "5|Scanner|Scanner", help: "Das Spiel verkauft den Nachfüll-Scanner erst ab Ladenstufe 15. Mit diesem Schalter gibt es ihn von Anfang an, zum selben Preis.|The game sells the restock scanner from store level 15 on. With this switch it is there from the start, at the same price.");
-            try { h.Patch(AccessTools.Method(typeof(RepairMailApp), "SelectNotice", new[] { typeof(long), typeof(bool) }), prefix: new HarmonyMethod(typeof(MailRules), nameof(BeforeSelect))); }
-            catch (Exception e) { Plugin.L.LogWarning("Complaint mails not possible: " + e.Message); }
+            if (select == null) Plugin.L.LogInfo("Complaint mails: the game opens them without the price window by itself");
+            else
+            {
+                try { h.Patch(select, prefix: new HarmonyMethod(typeof(MailRules), nameof(BeforeSelect))); }
+                catch (Exception e) { Plugin.L.LogWarning("Complaint mails not possible: " + e.Message); }
+            }
             try { h.Patch(AccessTools.Method(typeof(RestockScanner), "LevelReached"), postfix: new HarmonyMethod(typeof(MailRules), nameof(AfterLevel))); }
             catch (Exception e) { Plugin.L.LogWarning("Scanner from level 1 not possible: " + e.Message); }
         }

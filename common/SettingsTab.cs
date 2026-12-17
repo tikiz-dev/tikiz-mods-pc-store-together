@@ -23,7 +23,7 @@ namespace Tikiz.Common
         private const string Mark = "tikiz.settingstab";
         // Raise by one whenever this file changes. The copy with the highest number draws the tab, whichever mod was loaded first,
         // so a single updated mod brings the newest settings page along and the others need no update.
-        private const int Level = 7;
+        private const int Level = 8;
         private static ManualLogSource log;
         private static ConfigEntryBase capture;
         private static readonly FieldInfo Panel = AccessTools.Field(typeof(SettingsPanel), "panel");
@@ -275,7 +275,8 @@ namespace Tikiz.Common
                 foreach (string g in Groups(Options(m)))
                 {
                     string to = id + "/" + g;
-                    Nav(owner, root, to, GroupName(g), y - 2f, 28f, 20f, 17, g == group, false, delegate { Go(owner, to, to + " nav"); });
+                    // (options without a group stood under an empty entry when the mod also had groups, Stock Manager 17.12.2026)
+                    Nav(owner, root, to, g.Length == 0 ? T("Allgemein", "General") : GroupName(g), y - 2f, 28f, 20f, 17, g == group, false, delegate { Go(owner, to, to + " nav"); });
                     y += 30f;
                 }
             }
@@ -706,7 +707,8 @@ namespace Tikiz.Common
             if (e.BoxedValue is bool b) return b ? T("An", "On") : T("Aus", "Off");
             if (e.BoxedValue is float f) return f.ToString("0.00", PcStore.Localization.Loc.Culture) + " s";
             string t = Convert.ToString(e.BoxedValue);
-            return t.Length > 0 ? t : T("keine", "none");
+            // Amounts like "$500" follow the game's currency option (game update of 17.12.2026: $ or €, only the sign changes)
+            return t.Length > 0 ? PcStore.Economy.MoneyFormat.Present(t) : T("keine", "none");
         }
 
         private static void Change(ConfigEntryBase e, int step)

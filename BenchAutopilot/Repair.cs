@@ -321,7 +321,7 @@ namespace Tikiz.BenchAutopilot
                 RepairJob job = Now();
                 if (job.IsSoftwareJob) yield return SoftwareJob();
                 else if (job.Kind == RepairKind.VirusRemoval) yield return Viruses();
-                else if (job.Kind == RepairKind.ExactPartsCommission) yield return Body();
+                else if (job.Kind == RepairKind.ExactPartsCommission) { yield return Body(); yield return Wallpaper(); }
                 else yield return Hardware();
                 yield return Pause(0.3f);
                 if (A.RepairResultIsValid && A.CanReleaseCustomerParts) 
@@ -704,6 +704,31 @@ namespace Tikiz.BenchAutopilot
                 if (!A.SoftwareFixed) throw new Halt(T("Die Software-Reparatur ist nicht fertig: ", "The software repair is not finished: ") + SoftwareJobText.Unfinished(A.SoftwareFault, A.SoftwareFix));
                 yield return StickOut();
                 if (!p.leaveOn.Value) yield return Power(false);
+            }
+
+            // Game update of 17.12.2026: every third premium custom PC asks for a wallpaper (RepairJob.WallpaperWish). The job only
+            // counts as done when PcAssembly.WallpaperSeed is -wish (BuildAsks.WallpaperMet, checked in PerformanceContractValid).
+            // Near: the game's own button on the customer desktop (PcAssembly.RPC_RequestWallpaper, 5 m, desktop ready).
+            // Far on the host: the same two writes as that RPC.
+            private static readonly MethodInfo SetWallpaper = AccessTools.PropertySetter(typeof(PcAssembly), "WallpaperSeed");
+
+            private IEnumerator Wallpaper()
+            {
+                RepairJob job = Now();
+                if (job.WallpaperWish == 0 || BuildAsks.WallpaperMet(job, A)) yield break;
+                bool wasOff = !A.DesktopReady;
+                if (wasOff) yield return Boot();
+                Say(T("Hintergrundbild nach Kundenwunsch wird eingestellt.", "Setting the wallpaper the customer asked for."));
+                yield return Pause(0.8f);
+                StayNear();
+                job = Now();
+                if (Near()) A.RPC_RequestWallpaper(job.Id);
+                else if (Host(A) && SetWallpaper != null) { SetWallpaper.Invoke(A, new object[] { -job.WallpaperWish }); Bump(SetDocument, A, A.DocumentVersion); }
+                else throw new Halt(T("Stell dich an den PC, dann geht der Schritt.", "Stand at the PC, then the step goes through."));
+                yield return Until(() => BuildAsks.WallpaperMet(Now(), A), 3f, T("Das gewünschte Hintergrundbild ließ sich nicht einstellen.", "The requested wallpaper could not be set."));
+                // The PC stays on: switched off again here, the game's check then stopped the job with "Switch the PC on and wait
+                // for the desktop" and the second try had to start it once more (test 17.12.2026, Branch Manager, slot 2).
+                yield return Until(() => A.DesktopReady, 10f, null);
             }
 
             // The workshop stick comes out first: the PC would start from it instead of its own drive (as for the viruses)

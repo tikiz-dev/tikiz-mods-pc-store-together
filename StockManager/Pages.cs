@@ -18,8 +18,9 @@ namespace Tikiz.StockManager
     // The pages lie over the game's own table and use the game's own building blocks, the game's page itself stays untouched.
     internal sealed class Pages : MonoBehaviour
     {
-        private const float RowH = 64f, HeadH = 44f, BarH = 84f;
-        private const int Cols = 6;
+        private const float RowH = 64f, HeadH = 44f, BarH = 84f, HintH = 60f;
+        // Pages with fewer columns leave the last ones empty (width 0)
+        private const int Cols = 7;
 
         private sealed class Line
         {
@@ -67,6 +68,11 @@ namespace Tikiz.StockManager
         private bool dark, busy;
         private string code, notice = "";
         private float next, noticeUntil, width, productW;
+        // Hint strip: the product the game sends customers to (unsold the longest) is above the market price
+        private RectTransform hint;
+        private TMP_Text hintText;
+        private Button hintFix;
+        private bool marked, hinted;
 
         internal static Pages For(StockManagerApp a)
         {
@@ -121,6 +127,14 @@ namespace Tikiz.StockManager
             info.textWrappingMode = TextWrappingModes.Normal;
             second = ShopPage.Pill(bar, "Second", "", Undo, ShopOs.Tone.Quiet, null, 18);
             main = ShopPage.Pill(bar, "Main", "", Main, ShopOs.Tone.Primary, null, 20);
+            // Like the game's own notice in its stock list (StockListView "Notice"): warm fill, bold dark warm text
+            hint = CommerceWorkspace.Rect("Hint", root);
+            ShopPage.Round(hint.gameObject.AddComponent<Image>(), ShopPage.WarnFill).raycastTarget = false;
+            hintText = ShopPage.Label(hint, "Text", "", 18, ShopPage.WarnInk, true, TextAlignmentOptions.MidlineLeft);
+            hintText.richText = false; hintText.textWrappingMode = TextWrappingModes.Normal; hintText.overflowMode = TextOverflowModes.Ellipsis;
+            ShopPage.Shrink(hintText);
+            hintFix = ShopPage.Pill(hint, "Fix", "", FixPrices, ShopOs.Tone.Primary, null, 18);
+            hint.gameObject.SetActive(false);
             table = CommerceWorkspace.Rect("Table", root);
             ShopPage.Card(table);
             head = Label(table, "Head", 18, ShopPage.Muted, true, TextAlignmentOptions.MidlineLeft);
@@ -191,14 +205,27 @@ namespace Tikiz.StockManager
                 tabs[i].gameObject.SetActive(n > 1 && Allowed(i));
                 if (!Allowed(i)) continue;
                 ShopPage.Place((RectTransform)tabs[i].transform, x, 24f, w, 48f);
-                ShopPage.Style(tabs[i], i == page ? ShopOs.Tone.Accent : ShopOs.Tone.Quiet);
+                // The prices tab turns warm while the longest unsold product is above the market price
+                if (i == page) ShopPage.Style(tabs[i], ShopOs.Tone.Accent);
+                else if (i == 2 && marked) ShopPage.Style(tabs[i], ShopOs.Tone.Accent, ShopPage.Warn);
+                else ShopPage.Style(tabs[i], ShopOs.Tone.Quiet);
                 x += w + 8f;
             }
             if (page == 0) return;
             ShopPage.Place(root, 0f, 134f, full, high - 134f);
             ShopPage.Place(bar, left, 10f, width, BarH);
             Bar();
-            float top = 10f + BarH + 20f, h = Mathf.Max(180f, high - 134f - top - 28f);
+            float top = 10f + BarH + 20f;
+            hint.gameObject.SetActive(hinted);
+            if (hinted)
+            {
+                float bw = Mathf.Min(320f, width * 0.3f);
+                ShopPage.Place(hint, left, top - 8f, width, HintH);
+                ShopPage.Place(hintText.rectTransform, 16f, 4f, width - bw - 48f, HintH - 8f);
+                ShopPage.Place((RectTransform)hintFix.transform, width - bw - 12f, 8f, bw, HintH - 16f);
+                top += HintH + 6f;
+            }
+            float h = Mathf.Max(180f, high - 134f - top - 28f);
             ShopPage.Place(table, left, top, width, h);
             Columns();
             ShopPage.Place(viewport, 0f, HeadH, width - 16f, h - HeadH - 8f);
@@ -248,26 +275,27 @@ namespace Tikiz.StockManager
             int[] keep; float[] w;
             if (page == 1)
             {
-                titles = new[] { T("7 Tage", "7 days"), T("Regal", "Shelf"), T("Lager", "Storage"), T("Unterwegs", "Incoming"), T("Reserve (Kartons)", "Reserve (cartons)"), T("Bestellen", "Order") };
-                w = new[] { 90f, 120f, 170f, 120f, 210f, 150f }; keep = new[] { 4, 2, 3, 5, 0, 1 };
+                titles = new[] { T("7 Tage", "7 days"), T("Regal", "Shelf"), T("Lager", "Storage"), T("Unterwegs", "Incoming"), T("Reserve (Kartons)", "Reserve (cartons)"), T("Bestellen", "Order"), "" };
+                w = new[] { 90f, 120f, 170f, 120f, 210f, 150f, 0f }; keep = new[] { 4, 2, 3, 5, 0, 1, 9 };
             }
             else if (page == 2)
             {
-                titles = new[] { T("Einkauf", "Cost"), T("Marktpreis", "Market price"), T("Dein Preis", "Your price"), T("zum Markt", "vs market"), T("Gewinn je Stück", "Profit each"), T("7 Tage", "7 days") };
-                w = new[] { 120f, 130f, 170f, 120f, 160f, 90f }; keep = new[] { 4, 3, 0, 1, 2, 5 };
+                // Days without sale: the game's own count (ShopGoals.DaysSinceSale), the one it sends customers by
+                titles = new[] { T("Einkauf", "Cost"), T("Marktpreis", "Market price"), T("Dein Preis", "Your price"), T("zum Markt", "vs market"), T("Gewinn je Stück", "Profit each"), T("7 Tage", "7 days"), T("Tage ohne Verkauf", "Days without sale") };
+                w = new[] { 120f, 130f, 170f, 120f, 160f, 90f, 190f }; keep = new[] { 5, 3, 0, 1, 4, 6, 2 };
             }
             else if (page == 4)
             {
-                titles = new[] { T("Im Regal seit", "On shelf since"), T("Heute", "Today"), T("7 Tage", "7 days"), T("30 Tage", "30 days"), T("Je Tag", "Per day"), T("Bewertung", "Rating") };
-                w = new[] { 180f, 90f, 100f, 110f, 110f, 190f }; keep = new[] { 2, 4, 0, 3, 5, 1 };
+                titles = new[] { T("Im Regal seit", "On shelf since"), T("Heute", "Today"), T("7 Tage", "7 days"), T("30 Tage", "30 days"), T("Je Tag", "Per day"), T("Bewertung", "Rating"), T("Tage ohne Verkauf", "Days without sale") };
+                w = new[] { 180f, 90f, 100f, 110f, 110f, 190f, 190f }; keep = new[] { 2, 5, 0, 4, 6, 1, 3 };
             }
             else
             {
-                titles = new[] { T("Grund", "Reason"), T("Heute", "Today"), T("7 Tage", "7 days"), T("Dein Preis", "Your price"), T("Regal", "Shelf"), T("Lager", "Storage") };
-                w = new[] { 260f, 100f, 100f, 170f, 100f, 130f }; keep = new[] { 0, 2, 1, 3, 4, 5 };
+                titles = new[] { T("Grund", "Reason"), T("Heute", "Today"), T("7 Tage", "7 days"), T("Dein Preis", "Your price"), T("Regal", "Shelf"), T("Lager", "Storage"), "" };
+                w = new[] { 260f, 100f, 100f, 170f, 100f, 130f, 0f }; keep = new[] { 0, 2, 1, 3, 4, 5, 9 };
             }
             float room = width - 52f, sum;
-            for (int c = 0; c < Cols; c++) { colW[c] = w[c]; colOn[c] = true; }
+            for (int c = 0; c < Cols; c++) { colW[c] = w[c]; colOn[c] = w[c] > 0f; }
             while (true)
             {
                 sum = 0f; int worst = -1;
@@ -388,9 +416,95 @@ namespace Tikiz.StockManager
         {
             if (root == null || space == null) return;
             if (dark != ShopPage.Dark || code != Loc.CurrentCode) { Build(); next = 0f; }
-            if (page == 0 || !space.Sitting || space.ActiveAppName != StockManagerApp.AppName || Time.unscaledTime < next) return;
+            if (!space.Sitting || space.ActiveAppName != StockManagerApp.AppName || Time.unscaledTime < next) return;
+            if (page == 0)
+            {
+                // On the game's own page only the prices tab gets marked
+                next = Time.unscaledTime + 2f;
+                Unsold.Look(Watch);
+                Mark();
+                return;
+            }
             next = Time.unscaledTime + 0.5f;
             Refresh();
+        }
+
+        private static bool Watch { get { return Plugin.I.enabled && Plugin.unsold.Value && Plugin.prices.Value; } }
+
+        private void Mark()
+        {
+            bool blocked = Unsold.Blocked.Count > 0, show = blocked && (page == 2 || page == 4);
+            if (show) HintText();
+            if (blocked == marked && show == hinted) return;
+            marked = blocked; hinted = show;
+            Arrange();
+        }
+
+        private void HintText()
+        {
+            List<PartDefinition> list = Unsold.Blocked;
+            PartDefinition p = list[0];
+            string days = Unsold.Text(Unsold.Top) + (Unsold.Top == 1 ? T(" Tag). ", " day). ") : T(" Tage). ", " days). "));
+            hintText.text = list.Count == 1
+                ? CommerceText.Product(p) + T(" liegt am längsten unverkauft (", " has gone unsold the longest (") + days
+                    + T("Das Spiel schickt Kunden gezielt dorthin, aber nur bis zum Marktpreis von ", "The game sends customers there on purpose, but only up to the market price of ") + CommerceText.Money(p.basePrice)
+                    + T(". Dein Preis: ", ". Your price: ") + CommerceText.Money(Stock.Shop.SellPriceCents(p)) + "."
+                : list.Count + T(" Artikel liegen am längsten unverkauft (", " products have gone unsold the longest (") + days
+                    + T("Das Spiel schickt Kunden gezielt dorthin, aber nur bis zum Marktpreis. Deine Preise liegen darüber, z. B. ", "The game sends customers there on purpose, but only up to the market price. Your prices are above it, e.g. ") + CommerceText.Product(p) + ".";
+            Caption(hintFix, T("Auf Marktpreis setzen", "Set to market price") + (list.Count > 1 ? " (" + list.Count + ")" : ""));
+            hintFix.interactable = !busy;
+        }
+
+        // The suggestion of the hint: the longest unsold products above the market price go down to it (undo on the prices page)
+        private void FixPrices()
+        {
+            if (busy || !Stock.Ready || Unsold.Blocked.Count == 0) return;
+            Click();
+            StartCoroutine(ToMarket(new List<PartDefinition>(Unsold.Blocked)));
+        }
+
+        private IEnumerator ToMarket(List<PartDefinition> list)
+        {
+            busy = true;
+            var old = new Dictionary<int, int>();
+            int n = 0;
+            foreach (PartDefinition p in list)
+            {
+                if (!Stock.Ready) break;
+                int now = Stock.Shop.SellPriceCents(p);
+                if (now <= p.basePrice || !Stock.Shop.ValidateSetPrice(p.partId, p.basePrice, out _)) continue;
+                old[p.partId] = now;
+                Stock.Shop.RequestSetPrice(p.partId, p.basePrice);
+                if (++n % 8 == 0) yield return null;
+            }
+            if (old.Count > 0) undo = old;
+            busy = false;
+            GameSound();
+            Say(n + " " + T("Preise auf Marktpreis gesetzt.", "prices set to the market price."));
+            Unsold.Again();
+        }
+
+        // What "Set prices" puts in: the market price with the percentage, but at most the market price for the longest unsold
+        // products while that is on, otherwise the game would stop sending customers there
+        private static int Want(PartDefinition p)
+        {
+            int m = Stock.Market(p, Store.Percent);
+            return m > p.basePrice && Unsold.Pool.Contains(p.partId) ? p.basePrice : m;
+        }
+
+        private static string Note(bool blocked)
+        {
+            return blocked ? T("Am längsten unverkauft, aber über Marktpreis: keine Kunden", "Unsold the longest, but above market price: no customers") : T("Am längsten unverkauft: Das Spiel schickt Kunden hin", "Unsold the longest: the game sends customers here");
+        }
+
+        // Days without sale for a row; marks the longest unsold products and returns true if they are above the market price
+        private bool Days(Entry e, PartDefinition p, int price)
+        {
+            int days = Unsold.Days(p.partId);
+            bool pool = Unsold.Pool.Contains(p.partId), blocked = pool && price > p.basePrice;
+            Set(e, 6, Unsold.Text(days), blocked ? ShopPage.Bad : pool ? ShopPage.Warn : days == 0 ? ShopPage.Muted : ShopPage.Text, days);
+            if (pool) e.Sub = Note(blocked);
+            return blocked;
         }
 
         private void Set(Entry e, int c, string text, Color ink, double key = 0) { e.Cell[c] = text; e.Ink[c] = ink; e.Key[c] = key; }
@@ -463,12 +577,14 @@ namespace Tikiz.StockManager
             if (page == 0) return;
             entries.Clear();
             ShopOsBootstrap os = space.Os;
+            Unsold.Look(Watch);
             if (Stock.Collect(os != null ? os.Deliveries : null, os != null ? os.Cart : null))
             {
                 if (page == 1) Reorder(); else if (page == 2) Prices(); else if (page == 4) HistoryPage(); else LostSales();
                 Order();
                 Columns();
             }
+            Mark();
             if (notice.Length > 0 && Time.unscaledTime < noticeUntil) info.text = notice; else notice = "";
             empty.gameObject.SetActive(entries.Count == 0);
             empty.text = page == 4 ? T("Noch kein Verlauf. Gezählt wird ab heute, jede Minute.", "No history yet. Counting starts today, every minute.") : page == 3 ? T("Noch keine verlorenen Verkäufe gezählt.", "No lost sales counted yet.") : T("Noch keine Artikel mit Regalplatz.", "No products with a shelf place yet.");
@@ -535,7 +651,7 @@ namespace Tikiz.StockManager
             groups.Sort();
             if (group >= 0 && !groups.Contains(group)) group = -1;
             list.Sort((a, b) => { int c = a.Category.CompareTo(b.Category); if (c == 0) c = a.basePrice.CompareTo(b.basePrice); return c != 0 ? c : a.partId.CompareTo(b.partId); });
-            int change = 0;
+            int change = 0, capped = 0;
             foreach (PartDefinition p in list)
             {
                 Entry e = New(p);
@@ -545,14 +661,18 @@ namespace Tikiz.StockManager
                 Set(e, 0, CommerceText.Money(cost), ShopPage.Text, cost);
                 Set(e, 1, CommerceText.Money(p.basePrice), ShopPage.Text, p.basePrice);
                 e.Key[2] = e.Price;
+                bool blocked = Days(e, p, e.Price);
                 float off = e.Price > 0 ? (e.Price * 100f / p.basePrice) - 100f : 0f;
-                Set(e, 3, e.Price > 0 ? (off >= 0f ? "+" : "−") + Mathf.RoundToInt(Mathf.Abs(off)) + " %" : "-", off > 30f ? ShopPage.Warn : ShopPage.Text, e.Price > 0 ? off : -1e9);
+                Set(e, 3, e.Price > 0 ? (off >= 0f ? "+" : "−") + Mathf.RoundToInt(Mathf.Abs(off)) + " %" : "-", blocked ? ShopPage.Bad : off > 30f ? ShopPage.Warn : ShopPage.Text, e.Price > 0 ? off : -1e9);
                 Set(e, 4, e.Price > 0 ? (e.Price < cost ? "−" : "") + CommerceText.Money(Math.Abs(e.Price - cost)) : "-", e.Price > 0 && e.Price < cost ? ShopPage.Bad : ShopPage.Text, e.Price > 0 ? e.Price - cost : -1e12);
                 Row r; int week = Stock.Rows.TryGetValue(p.partId, out r) ? r.Week : 0;
                 Set(e, 5, week.ToString(Loc.Culture), week > 0 ? ShopPage.Text : ShopPage.Muted, week);
-                if (e.Price != Stock.Market(p, Store.Percent)) change++;
+                int want = Want(p);
+                if (want != Stock.Market(p, Store.Percent)) capped++;
+                if (e.Price != want) change++;
             }
-            info.text = change == 0 ? T("Alle Preise stehen schon so.", "All prices are already set like this.") : change + " " + T("von ", "of ") + list.Count + " " + T("Preisen würden sich ändern.", "prices would change.");
+            info.text = (change == 0 ? T("Alle Preise stehen schon so.", "All prices are already set like this.") : change + " " + T("von ", "of ") + list.Count + " " + T("Preisen würden sich ändern.", "prices would change."))
+                + (capped > 0 ? T(" Am längsten Unverkauftes bekommt höchstens den Marktpreis.", " Products unsold the longest get at most the market price.") : "");
             Caption(main, T("Preise setzen (", "Set prices (") + change + ")");
             Caption(second, T("Rückgängig", "Undo"));
             main.interactable = change > 0 && !busy; second.interactable = !busy;
@@ -641,6 +761,7 @@ namespace Tikiz.StockManager
                 else if (week >= fastN) { rate = T("Renner", "Best seller"); ink = ShopPage.Good; key = 3; fastCount++; }
                 else { rate = T("läuft", "sells"); ink = ShopPage.Text; key = 2; }
                 Set(e, 5, rate, ink, key);
+                Days(e, p, Stock.Shop.SellPriceCents(p));
             }
             // Slow sellers first, then by sales in 7 days
             entries.Sort((a, b) => { int c = a.Key[5].CompareTo(b.Key[5]); if (c == 0) c = a.Key[2].CompareTo(b.Key[2]); return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.CurrentCulture); });
@@ -725,7 +846,7 @@ namespace Tikiz.StockManager
             foreach (PartDefinition p in list)
             {
                 if (!Stock.Ready) break;
-                int now = Stock.Shop.SellPriceCents(p), want = Stock.Market(p, Store.Percent);
+                int now = Stock.Shop.SellPriceCents(p), want = Want(p);
                 if (now == want || !Stock.Shop.ValidateSetPrice(p.partId, want, out _)) continue;
                 if (now > 0) old[p.partId] = now;
                 Stock.Shop.RequestSetPrice(p.partId, want);
