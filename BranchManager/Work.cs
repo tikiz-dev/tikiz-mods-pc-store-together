@@ -582,6 +582,13 @@ namespace Tikiz.BranchManager
         private bool Mine(PcMobility pc)
         {
             if (pc == null || pc.Assembly == null || !pc.Assembly.IsDocumentReady || !Free1(pc) || pc.IsAtShopDesk || pc.Assembly.IsTheShopPc || Current() == pc.Assembly) return false;
+            // A PC on a rack the player marked "only for you" (Rack Signs) stays his, jobs too (report RKHH2 on 15.12.2026:
+            // she took accepted jobs from that rack and started working on them; only selling looked at the sign)
+            if (pc.IsOnDisplay)
+            {
+                ShelfUnit on = ShelfUnit.Find(pc.DisplayShelfId);
+                if (on != null && RackUse.Has(RackUse.Of(on.InstanceId), RackUse.Mine)) return false;
+            }
             int job = pc.Assembly.RepairJobId;
             if (job == 0) return pc.Assembly.TradeInId != 0 ? ownPcs.Value : buildOwn.Value && Hers(pc.Assembly);
             if (!benches.Value || !Shop.TryRepair(job, out RepairJob j)) return false;
