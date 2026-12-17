@@ -202,6 +202,9 @@ namespace Tikiz.BenchAutopilot
             protected virtual bool Sells { get { return true; } }
             protected virtual bool Guard { get { return true; } }
             protected virtual bool Tested { get { return A.SaleLoadTested; } }
+            // Game update of 16.12.2026: RAM and SSD upgrades, guided faults and simple dead PCs only need the start test
+            // (RepairRules.NeedsLoadTest). Then no stress test is installed or run.
+            protected virtual bool NeedsTest { get { return true; } }
             protected virtual string Head { get { return Ok ? T("Umbau fertig", "Rebuild finished") : T("Umbau angehalten", "Rebuild stopped"); } }
 
             protected void Say(string t)
@@ -664,7 +667,7 @@ namespace Tikiz.BenchAutopilot
             protected IEnumerator Software()
             {
                 int usbSlot = -1;
-                if (!(A.HasSystem && (bool)A.LoadTestInstalled))
+                if (!(A.HasSystem && ((bool)A.LoadTestInstalled || !NeedsTest)))
                 {
                     foreach (SlotInfo s in Copy()) if (s.Category == PartCategory.Usb) { usbSlot = s.Id; if (A.GetInstalledPartId(s.Id) > 0) break; }
                     if (usbSlot < 0) throw new Halt(T("Kein USB-Anschluss gefunden.", "No USB port found."));
@@ -697,7 +700,7 @@ namespace Tikiz.BenchAutopilot
                     yield return Until(() => A.DesktopReady, 15f, T("Nach der Installation kommt kein Desktop.", "No desktop after the install."));
                 }
                 if (A.InfectionOnScreen) throw new Halt(T("Auf dem PC ist ein Virus.", "There is a virus on this PC."));
-                if (!(bool)A.LoadTestInstalled)
+                if (NeedsTest && !(bool)A.LoadTestInstalled)
                 {
                     Say(T("Stresstest wird installiert.", "Installing the stress test."));
                     view = 1;
@@ -724,7 +727,7 @@ namespace Tikiz.BenchAutopilot
                     yield return Pause(PartGap);
                 }
                 // 25 Sekunden unter Last
-                if (!Tested)
+                if (NeedsTest && !Tested)
                 {
                     view = 2;
                     yield return Pause(1.5f);

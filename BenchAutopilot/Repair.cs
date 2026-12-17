@@ -223,7 +223,8 @@ namespace Tikiz.BenchAutopilot
         private static bool Finished(PcAssembly a, RepairJob job)
         {
             if (!a.RepairResultIsValid) return false;
-            return job.Kind == RepairKind.VirusRemoval || (job.Kind == RepairKind.Cleaning && !job.CleaningPasteFound) || a.LoadTestAfterPassed;
+            return job.Kind == RepairKind.VirusRemoval || (job.Kind == RepairKind.Cleaning && !job.CleaningPasteFound) || a.LoadTestAfterPassed
+                || !RepairRules.NeedsLoadTest(a.WorkshopLedger, job);
         }
 
         private string RepairTile(PcAssembly a, Rebuild last, out bool can)
@@ -307,6 +308,7 @@ namespace Tikiz.BenchAutopilot
             protected override bool Sells { get { return false; } }
             protected override bool Guard { get { return false; } }
             protected override bool Tested { get { return A.LoadTestAfterPassed; } }
+            protected override bool NeedsTest { get { return !Job(A, out RepairJob j) || RepairRules.NeedsLoadTest(A.WorkshopLedger, j); } }
             protected override string Head { get { return Ok ? T("Reparatur fertig", "Repair finished") : T("Reparatur angehalten", "Repair stopped"); } }
 
             private RepairJob Now()
