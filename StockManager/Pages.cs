@@ -7,6 +7,7 @@ using PcStore.Economy;
 using PcStore.Localization;
 using PcStore.Parts;
 using PcStore.Shop;
+using PcStore.World;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -51,7 +52,7 @@ namespace Tikiz.StockManager
 
         private StockManagerApp app;
         private CommerceWorkspace space;
-        private readonly Button[] tabs = new Button[5];
+        private readonly Button[] tabs = new Button[6];
         private RectTransform root, bar, table, viewport, content, track;
         private ScrollRect scroll;
         private TMP_Text head, empty, info;
@@ -85,7 +86,7 @@ namespace Tikiz.StockManager
 
         private bool Allowed(int i) { return Plugin.I.enabled && Page(i); }
 
-        private static bool Page(int i) { return i == 0 || (i == 1 && Plugin.reorder.Value) || (i == 2 && Plugin.prices.Value) || (i == 3 && Plugin.lost.Value) || (i == 4 && Plugin.history.Value); }
+        private static bool Page(int i) { return i == 0 || (i == 1 && Plugin.reorder.Value) || (i == 2 && Plugin.prices.Value) || (i == 3 && Plugin.lost.Value) || (i == 4 && Plugin.history.Value) || (i == 5 && Plugin.customers.Value); }
 
         private static string Tab(int i)
         {
@@ -95,6 +96,7 @@ namespace Tikiz.StockManager
                 case 2: return T("Preise", "Prices");
                 case 3: return T("Verlorene Verkäufe", "Lost sales");
                 case 4: return T("Verlauf", "History");
+                case 5: return T("Kundschaft", "Customers");
                 default: return T("Übersicht", "Overview");
             }
         }
@@ -284,6 +286,11 @@ namespace Tikiz.StockManager
                 titles = new[] { T("Einkauf", "Cost"), T("Marktpreis", "Market price"), T("Dein Preis", "Your price"), T("zum Markt", "vs market"), T("Gewinn je Stück", "Profit each"), T("7 Tage", "7 days"), T("Tage ohne Verkauf", "Days without sale") };
                 w = new[] { 120f, 130f, 170f, 120f, 160f, 90f, 190f }; keep = new[] { 5, 3, 0, 1, 4, 6, 2 };
             }
+            else if (page == 5)
+            {
+                titles = new[] { T("Stand", "Now"), T("Kunden je Tag", "Customers a day"), T("Nächster Kunde", "Next customer"), "", "", "", "" };
+                w = new[] { 220f, 180f, 380f, 0f, 0f, 0f, 0f }; keep = new[] { 1, 0, 2, 9, 9, 9, 9 };
+            }
             else if (page == 4)
             {
                 titles = new[] { T("Im Regal seit", "On shelf since"), T("Heute", "Today"), T("7 Tage", "7 days"), T("30 Tage", "30 days"), T("Je Tag", "Per day"), T("Bewertung", "Rating"), T("Tage ohne Verkauf", "Days without sale") };
@@ -318,7 +325,7 @@ namespace Tikiz.StockManager
                 x += colW[c];
             }
             ShopPage.Place(head.rectTransform, 24f, 0f, productW - 12f, HeadH); head.alignment = TextAlignmentOptions.MidlineLeft;
-            head.text = Marked(page == 3 ? T("Artikel oder Warengruppe", "Product or group") : T("Artikel", "Product"), -2);
+            head.text = Marked(page == 3 ? T("Artikel oder Warengruppe", "Product or group") : page == 5 ? T("Was Kunden bringt", "What brings customers") : T("Artikel", "Product"), -2);
             head.color = sortCol[page] == -2 ? ShopPage.Text : ShopPage.Muted;
         }
 
@@ -387,8 +394,12 @@ namespace Tikiz.StockManager
             ShopPage.Place(l.Well, 24f, 10f, 44f, 44f);
             Sprite s = e.P != null ? RetailAisles.ShopFloorPicture(e.P) : null;
             l.Picture.sprite = s; l.Picture.enabled = s != null;
-            ShopPage.Place(l.Name.rectTransform, 80f, 6f, productW - 68f, 28f);
-            ShopPage.Place(l.Sub.rectTransform, 80f, 32f, productW - 68f, 28f);
+            // The customers page has no products: no empty picture box, the text starts further left
+            bool pictures = page != 5;
+            l.Well.gameObject.SetActive(pictures);
+            float tx = pictures ? 80f : 24f;
+            ShopPage.Place(l.Name.rectTransform, tx, 6f, productW - tx + 12f, 28f);
+            ShopPage.Place(l.Sub.rectTransform, tx, 32f, productW - tx + 12f, 28f);
             l.Name.text = e.Name; l.Sub.text = e.Sub;
             for (int c = 0; c < Cols; c++)
             {
@@ -512,8 +523,8 @@ namespace Tikiz.StockManager
         // ---------------------------------------------------------------- Sorting by the column headers
         // First click: that column, highest first (names A to Z). Second click: the other way round. Third click: as before.
         // -1 = the page's own order, -2 = product name, 0.. = column. Each page remembers its own.
-        private readonly int[] sortCol = { -1, -1, -1, -1, -1 };
-        private readonly bool[] sortUp = new bool[5];
+        private readonly int[] sortCol = { -1, -1, -1, -1, -1, -1 };
+        private readonly bool[] sortUp = new bool[6];
         private readonly Dictionary<int, int> lastPos = new Dictionary<int, int>();
 
         private void SortBy(int c)
@@ -580,7 +591,7 @@ namespace Tikiz.StockManager
             Unsold.Look(Watch);
             if (Stock.Collect(os != null ? os.Deliveries : null, os != null ? os.Cart : null))
             {
-                if (page == 1) Reorder(); else if (page == 2) Prices(); else if (page == 4) HistoryPage(); else LostSales();
+                if (page == 1) Reorder(); else if (page == 2) Prices(); else if (page == 4) HistoryPage(); else if (page == 5) Customers(); else LostSales();
                 Order();
                 Columns();
             }
@@ -676,6 +687,68 @@ namespace Tikiz.StockManager
             Caption(main, T("Preise setzen (", "Set prices (") + change + ")");
             Caption(second, T("Rückgängig", "Undo"));
             main.interactable = change > 0 && !busy; second.interactable = !busy;
+        }
+
+        // Game update of 16.12.2026: how many shoppers come a day (CareerBalance.RetailVisitors, CustomerSpawner.PlannedVisitorBudget):
+        // starter + (reputation level - 1) / 3 + expansion / 2 + depth + range / 20 + decor / 12 (+ cashier from level 22), times
+        // 1.15 for every further player with a till of their own, at least 8, scaled to the opening hours. "Range" counts only
+        // products with a price set by the player (ShopProgress.RetailRangeSize, HasCustomPrice), "decor" each kind of
+        // decoration once, never the seasonal ones (ShopGoals.Facts, shelf ids 901 to 964).
+        private void Customers()
+        {
+            ShopProgress shop = Stock.Shop;
+            CustomerSpawner spawner = PcStore.SceneLookup.First<CustomerSpawner>();
+            StoreCareer career = StoreCareer.Instance;
+            int starter = shop.Ladder != null ? shop.Ladder.starterVisitors : 16;
+            int level = shop.StoreReputationLevel, steps = Math.Max(0, level - 1);
+            int expansion = shop.RetailExpansionLevel, depth = shop.DepthExpansionLevel;
+            int range = shop.RetailRangeSize();
+            int decor = 0;
+            ShopGoals goals = career != null ? career.Goals : null;
+            if (goals != null && goals.IsReady) decor = (int)goals.Facts().Decor;
+            bool cashier = career != null && spawner != null && career.CashierOnTill(spawner.Runner);
+            int tills = 0, players = 0;
+            foreach (CheckoutStation c in CheckoutStation.AllStations()) if (c != null && c.IsDocumentReady && !c.IsTechSupport && (spawner == null || c.Runner == spawner.Runner)) tills++;
+            if (shop.Runner != null) foreach (var p in shop.Runner.ActivePlayers) players++;
+            int extra = Math.Min(Math.Max(0, players - 1), Math.Max(0, tills - 1));
+
+            int fromLevel = steps / 3, nextLevel = 3 * (fromLevel + 1) + 1;
+            Row(1, T("Grundwert", "Base"), T("So viele kommen in jeden Laden.", "This many come to every shop."), "", starter, "-", ShopPage.Muted);
+            Row(2, T("Ladenruf", "Reputation"), T("Alle 3 Stufen ein Kunde mehr.", "One more customer every 3 levels."),
+                T("Stufe ", "Level ") + level, fromLevel, T("ab Stufe ", "from level ") + nextLevel, ShopPage.Text);
+            Row(3, T("Ladenausbau", "Shop expansion"), T("Jede zweite Erweiterung der Fläche und jede Erweiterung der Tiefe.", "Every second floor expansion and every depth expansion."),
+                T("Fläche ", "Floor ") + expansion + T(", Tiefe ", ", depth ") + depth, expansion / 2 + depth,
+                expansion % 2 == 1 ? T("mit der nächsten Flächen-Erweiterung", "with the next floor expansion") : T("mit der nächsten Tiefen-Erweiterung", "with the next depth expansion"), ShopPage.Text);
+            int needRange = 20 - range % 20;
+            Row(4, T("Sortiment", "Range"), T("Je 20 Produkte ein Kunde. Es zählen nur Produkte, denen du einen Preis gegeben hast.", "One customer per 20 products. Only products you gave a price count."),
+                range + T(" Produkte", " products"), range / 20, T("noch ", "") + needRange + T(" Produkte mit Preis", " more products with a price"), ShopPage.Warn);
+            int needDecor = 12 - decor % 12;
+            Row(5, T("Deko", "Decoration"), T("Je 12 verschiedene Deko-Arten ein Kunde. Jede Art zählt einmal, Weihnachtsdeko nie.", "One customer per 12 different kinds of decoration. Each kind counts once, Christmas decoration never."),
+                decor + T(" Arten", " kinds"), decor / 12, T("noch ", "") + needDecor + T(" neue Deko-Arten", " more new kinds"), ShopPage.Warn);
+            int fromCashier = cashier ? Math.Max(0, steps - 20) / 4 : 0;
+            // (level - 21) / 4: the first one at level 25, then every 4 levels
+            Row(6, T("Kassierer", "Cashier"), T("Mit Kassierer an der Kasse ab Ladenruf 25 alle 4 Stufen einer mehr.", "With a cashier on the till, from reputation 25 one more every 4 levels."),
+                cashier ? T("an der Kasse", "on the till") : T("keiner", "none"), fromCashier,
+                (!cashier ? T("Kassierer an die Kasse, ", "cashier on the till, ") : "") + T("ab Stufe ", "from level ") + (21 + 4 * (fromCashier + 1)), ShopPage.Text);
+            int sum = starter + fromLevel + expansion / 2 + depth + range / 20 + decor / 12 + fromCashier;
+            int total = Math.Max(8, (int)Math.Round(sum * (1.0 + 0.15 * extra), MidpointRounding.AwayFromZero));
+            Row(7, T("Mitspieler", "Co-op"), T("Je weiterem Spieler mit eigener Kasse 15 % mehr.", "15 % more for every further player with a till of their own."),
+                players + T(" Spieler, ", " players, ") + tills + T(" Kassen", " tills"), total - sum, players > tills ? T("noch eine Kasse aufstellen", "set up another till") : "-", ShopPage.Text);
+            int planned = spawner != null ? spawner.PlannedVisitorBudget : total;
+            int together = spawner != null ? spawner.RetailConcurrentLimit : 0;
+            info.text = T("Etwa ", "About ") + planned + T(" Kunden heute (", " customers today (") + total + T(" bei 7 Stunden Öffnung)", " for 7 opening hours)")
+                + (together > 0 ? T(", höchstens ", ", at most ") + together + T(" gleichzeitig im Laden.", " in the shop at once.") : ".")
+                + "\n" + T("Am schnellsten mehr Kunden: ", "Quickest way to more customers: ")
+                + (needRange * 12 <= needDecor * 20 ? needRange + T(" Produkte mit Preis ins Sortiment", " products with a price") : needDecor + T(" neue Deko-Arten", " new kinds of decoration"));
+        }
+
+        private void Row(int id, string name, string sub, string now, int count, string next, Color nextInk)
+        {
+            var e = new Entry { Id = id, Name = name, Sub = sub };
+            Set(e, 0, now.Length > 0 ? now : "-", ShopPage.Muted, id);
+            Set(e, 1, (count > 0 ? "+" : "") + count.ToString(Loc.Culture), count > 0 ? ShopPage.Text : ShopPage.Muted, count);
+            Set(e, 2, next, nextInk, id);
+            entries.Add(e);
         }
 
         private static string Reason(SaleMiss r)
