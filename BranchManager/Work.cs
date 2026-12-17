@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -1273,24 +1273,62 @@ namespace Tikiz.BranchManager
         }
 
         // ---------------------------------------------------------------- Office
+        // The shop computer she works at. Since the game update of 16.12.2026 a second shop PC desk can be bought (ShopTerminal
+        // terminalId 2): when somebody sits at the first one she takes the free one instead of standing behind them.
         private static ShopTerminal Desk()
         {
-            ShopTerminal best = null;
-            foreach (ShopTerminal t in ShopTerminal.All()) if (t != null && t.IsReady && (best == null || t.TerminalId < best.TerminalId)) best = t;
+            ShopTerminal best = null; bool bestFree = false;
+            foreach (ShopTerminal t in ShopTerminal.All())
+            {
+                if (t == null || !t.IsReady) continue;
+                // only the shop PC desks, as the game allows them (ShopTerminal.ValidateUse): desk 2 once bought and not being
+                // carried, never the monitor of a workbench
+                if (t.TerminalId > 2 || t.GetComponent<CustomerPcMonitor>() != null) continue;
+                if (t.TerminalId == 2 && (ShopPcRules.Ledger == null || !ShopPcRules.Ledger.OwnsSecondDesk)) continue;
+                MovableFurniture mf = MovableFurniture.ForAttachment(t.transform);
+                if (mf != null && mf.IsCarried) continue;
+                bool free = !Taken(t);
+                if (best == null || (free && !bestFree) || (free == bestFree && t.TerminalId < best.TerminalId)) { best = t; bestFree = free; }
+            }
             return best;
         }
+
+        // the desk she walked to last (the monitor shows her work there, also when the first desk becomes free meanwhile)
+        private ShopTerminal myDesk;
+
+        // The seat only: desk 2 is a second seat at the same computer (its OsTerminal is desk 1, seen 17.12.2026), so with
+        // somebody at desk 1 the seat at desk 2 is free. Her work on the monitor waits while anybody uses that computer (Screen.cs).
+        private static bool Taken(ShopTerminal t) { return t.IsInUse; }
 
         private IEnumerator ToOffice()
         {
             toOffice = true;
             ShopTerminal t = Desk();
+            myDesk = t;
             if (t == null) { atDesk = visit = true; yield break; }
             Vector3 look = t.transform.position, stand = t.ViewAnchor != null ? t.ViewAnchor.position : look;
             stand.y = body.transform.position.y;
             Vector3 back = stand - new Vector3(look.x, stand.y, look.z);
             if (back.sqrMagnitude > 0.01f && back.magnitude < 0.75f) stand = new Vector3(look.x, stand.y, look.z) + back.normalized * 0.75f;
             arrived = false;
-            if (NavMesh.SamplePosition(stand, out NavMeshHit hit, 0.7f, -1)) yield return Walk(hit.position, look);
+            // On the seat side only: the nearest walkable point to the seat can lie behind the desk (17.12.2026, the bought second
+            // desk: she worked from behind its monitor). Points further out in front of the seat first, the old way after that.
+            Vector3 front = back; front.y = 0f;
+            if (front.sqrMagnitude > 0.0001f)
+            {
+                front.Normalize();
+                Vector3 centre = new Vector3(look.x, stand.y, look.z);
+                foreach (float d in new[] { 0.75f, 1.0f, 1.3f, 1.6f })
+                {
+                    if (!NavMesh.SamplePosition(centre + front * d, out NavMeshHit h2, 0.45f, -1)) continue;
+                    if (Vector3.Dot(h2.position - centre, front) < 0.4f) continue;
+                    // (reachable at all: in the test shop the bought desk stood in the office door, its seat side closed off)
+                    if (agent == null || !agent.enabled || !agent.isOnNavMesh || !Route(h2.position, out float _)) continue;
+                    yield return Walk(h2.position, look);
+                    break;
+                }
+            }
+            if (!arrived && NavMesh.SamplePosition(stand, out NavMeshHit hit, 0.7f, -1)) yield return Walk(hit.position, look);
             if (!arrived) yield return WalkTo(look, t.transform.root == t.transform ? t.transform : t.transform.parent);
             if (!arrived) L.LogInfo("The computer cannot be reached, the office work is done from here.");
             atDesk = visit = true;

@@ -39,7 +39,7 @@ namespace Tikiz.BranchManager
             if (screenBroken || (app == screenApp && id == screenId)) return;
             try
             {
-                ShopTerminal t = Desk();
+                ShopTerminal t = myDesk != null && myDesk.IsReady ? myDesk : Desk();
                 ShopTerminal os = t != null ? t.OsTerminal : null;
                 CommerceWorkspace w = os != null ? os.GetComponentInChildren<CommerceWorkspace>(true) : null;
                 if (w == null) { screenApp = app; screenId = id; return; }
