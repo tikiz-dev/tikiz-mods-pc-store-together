@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 // Franzoesische Texte zu den englischen (erzeugt aus texte-fr.json, nicht von Hand aendern).
 namespace Tikiz
@@ -1080,6 +1080,10 @@ namespace Tikiz
             { "works on: ", "travaille sur : " },
             { "you build it: ", "tu le montes : " },
             { "‹ Back", "‹ Retour" },
+            { "Mark slow sellers", "Marquer les invendus" },
+            { "A product unsold for this many days gets \"N d unsold\" at the bottom left (the game's own count, at most 7). Many customers go for the slowest seller, but only if its price is at most the normal price: above it the note turns red.", "Un produit invendu depuis autant de jours affiche \"N j invendu\" en bas à gauche (le décompte du jeu, 7 au maximum). Beaucoup de clients cherchent le produit invendu depuis le plus longtemps, mais seulement si son prix ne dépasse pas le prix normal : au-dessus, la mention devient rouge." },
+            { "from # days", "à partir de # jours" },
+            { "d unsold", "j invendu" },
         };
     }
 }

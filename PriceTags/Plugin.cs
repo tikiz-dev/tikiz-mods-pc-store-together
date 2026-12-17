@@ -26,12 +26,15 @@ namespace Tikiz.PriceTags
     // 1.4.4.1 (wishes on Nexus 54, December 2026): colour pairs (paper and fitting ink, so text never vanishes on its own colour),
     // the same colours for the big category signs above the shelves, the PC price tags and spec cards on the PC displays, and the
     // normal price with the change in percent on the tag when your price differs from it.
-    [BepInPlugin("tikiz.pricetags", "Tikiz Price Tags", "1.4.4.2")]
+    // 1.4.5.0 (game update 16.12.2026, customers go for the slowest seller): "N d unsold" on the tag, red above the normal price.
+    [BepInPlugin("tikiz.pricetags", "Tikiz Price Tags", "1.4.5.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
         private static ManualLogSource L;
-        private static ConfigEntry<string> size, colour, signColour, change;
+        private static ConfigEntry<string> size, colour, signColour, change, unsold;
+        private static string[] UnsoldChoices() { return new[] { "off", "2", "3", "5", "7" }; }
+        private float unsoldAt;
         private static ConfigEntry<bool> bold, pcTags;
         // The size of every tag as the shelf model brings it
         private static readonly Dictionary<Transform, Vector3> original = new Dictionary<Transform, Vector3>();
@@ -86,7 +89,8 @@ namespace Tikiz.PriceTags
             pcTags = Config.Entry("Tags", "PcTags", true, "Auch PC-Regale", "PC displays too", help: "Preisschilder und Datenkarten an den Regalen für fertige PCs bekommen dieselbe Farbe.|Price tags and spec cards on the displays for finished PCs get the same colour.");
             signColour = Config.Entry("Signs", "Colour", "game", "Farbe der Kategorie-Schilder", "Colour of the category signs", null, (Func<string[]>)SignColours, help: "Die großen Schilder über den Regalen (Monitore, Peripherie, Individuelle PCs). Wo das Regal keine eigene Schildfläche hat, legt die Mod eine dahinter.|The big signs above the shelves (Monitors, Peripherals, Custom PCs). Where a shelf has no sign board of its own, the mod puts one behind the text.", names: ColourNames);
             change = Config.Entry("Prices", "ShowChange", "discount", "Preisänderung zeigen", "Show price change", null, (Func<string[]>)Changes, help: "Weicht dein Preis vom Normalpreis des Spiels ab, steht unten links klein der Normalpreis mit der Änderung in Prozent, bei Rabatt durchgestrichen. Statt der Marke.|If your price differs from the game's normal price, the normal price with the change in percent is shown small at the bottom left, crossed out for a discount. Instead of the brand.", names: "off=Aus/Off;discount=Nur Rabatte/Discounts only;both=Rabatte und Aufschläge/Discounts and mark-ups");
-            foreach (var e in new ConfigEntryBase[] { size, bold, colour, pcTags, signColour, change })
+            unsold = Config.Entry("Prices", "UnsoldDays", "3", "Ladenhüter markieren", "Mark slow sellers", null, (Func<string[]>)UnsoldChoices, help: "Ein Produkt, das so viele Tage nicht verkauft wurde, bekommt unten links \"N T. unverkauft\" (die Zählung des Spiels, höchstens 7). Viele Kunden gehen gezielt zum Ladenhüter, aber nur, wenn sein Preis höchstens der Normalpreis ist: steht er darüber, wird der Hinweis rot.|A product unsold for this many days gets \"N d unsold\" at the bottom left (the game's own count, at most 7). Many customers go for the slowest seller, but only if its price is at most the normal price: above it the note turns red.", names: "off=Aus/Off;*=ab # Tagen/from # days");
+            foreach (var e in new ConfigEntryBase[] { size, bold, colour, pcTags, signColour, change, unsold })
                 if (e is ConfigEntry<string> s) s.SettingChanged += delegate { applyAt = Time.unscaledTime + 0.2f; };
                 else if (e is ConfigEntry<bool> b) b.SettingChanged += delegate { applyAt = Time.unscaledTime + 0.2f; };
             var h = new Harmony("tikiz.pricetags");
@@ -107,6 +111,13 @@ namespace Tikiz.PriceTags
         // After a change in the settings (or switching the mod off and on) every shelf in the shop is done again, once
         private void Update()
         {
+            // The days without a sale change with the game's day and with every sale: the bottom lines again every 20 s
+            if (On && unsold.Value != "off" && Time.unscaledTime >= unsoldAt)
+            {
+                unsoldAt = Time.unscaledTime + 20f;
+                try { foreach (ShelfView v in UnityEngine.Object.FindObjectsByType<ShelfView>(FindObjectsSortMode.None)) if (v != null && v.Shelf != null && v.Shelf.Definition != null) Decorated(v); }
+                catch (Exception e) { L.LogWarning("Slow sellers: " + e.Message); }
+            }
             if (applyAt < 0f || Time.unscaledTime < applyAt) return;
             applyAt = -1f;
             try
@@ -379,15 +390,37 @@ namespace Tikiz.PriceTags
                 int now = shop != null ? shop.SellPriceCents(part) : 0, normal = part.basePrice;
                 int pct = normal > 0 && now > 0 ? Mathf.RoundToInt((now - normal) * 100f / normal) : 0;
                 bool show = mode != "off" && pct != 0 && (pct < 0 || mode == "both");
-                if (!show)
+                // Slow seller (17.12.2026, game update 16.12.: customers go for the product unsold the longest, Customer.LongestWaitingProduct,
+                // only at most at the normal price): the game's own count ShopGoals.DaysSinceSale, 7 = none in the week it keeps
+                string slow = null;
+                int from = On && unsold.Value != "off" ? Number(unsold.Value) : 0;
+                if (from > 0 && shop != null)
+                {
+                    ShopGoals goals = StoreCareer.Instance.Goals;
+                    int days = goals != null && goals.IsReady ? goals.DaysSinceSale(part.partId) : -1;
+                    if (days >= from)
+                    {
+                        string d = days >= ShopGoals.SalesDays ? ShopGoals.SalesDays + "+" : days.ToString(Loc.Culture);
+                        string txt = d + " " + Lang.T("T. unverkauft", "d unsold");
+                        // above the normal price the game sends nobody for it: red, so the player sees why
+                        slow = now > normal && normal > 0 ? "<color=#D42A2A><b>" + txt + "</b></color>" : "<b>" + txt + "</b>";
+                    }
+                }
+                if (!show && slow == null)
                 {
                     brand.enableAutoSizing = false; brand.fontSize = brandSize[brand];
                     brand.text = part.brand;
                     return;
                 }
-                string money = MoneyFormat.Localized(normal, "$", 100, Loc.Culture);
                 brand.enableAutoSizing = true; brand.fontSizeMax = brandSize[brand]; brand.fontSizeMin = brandSize[brand] * 0.55f;
-                brand.text = pct < 0 ? "<s>" + money + "</s>  <b>−" + (-pct) + " %</b>" : money + "  <b>+" + pct + " %</b>";
+                string line = slow ?? "";
+                if (show)
+                {
+                    string money = MoneyFormat.Localized(normal, "$", 100, Loc.Culture);
+                    string ch = pct < 0 ? "<s>" + money + "</s>  <b>−" + (-pct) + " %</b>" : money + "  <b>+" + pct + " %</b>";
+                    line = slow != null ? ch + "  ·  " + slow : ch;
+                }
+                brand.text = line;
             }
             catch (Exception e) { L.LogWarning("Price change: " + e.Message); }
         }

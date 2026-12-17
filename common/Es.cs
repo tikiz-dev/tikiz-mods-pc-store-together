@@ -1094,6 +1094,10 @@ namespace Tikiz
             { "works on: ", "trabaja en: " },
             { "you build it: ", "tú lo montas: " },
             { "‹ Back", "‹ Atrás" },
+            { "Mark slow sellers", "Marcar productos sin vender" },
+            { "A product unsold for this many days gets \"N d unsold\" at the bottom left (the game's own count, at most 7). Many customers go for the slowest seller, but only if its price is at most the normal price: above it the note turns red.", "Un producto sin vender durante tantos días muestra \"N d sin vender\" abajo a la izquierda (el recuento del juego, como máximo 7). Muchos clientes buscan el producto que más tiempo lleva sin venderse, pero solo si su precio es como máximo el precio normal: por encima, el aviso se vuelve rojo." },
+            { "from # days", "desde # días" },
+            { "d unsold", "d sin vender" },
         };
     }
 }
