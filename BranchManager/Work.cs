@@ -84,7 +84,7 @@ namespace Tikiz.BranchManager
             task.Clear(); wait = 0f; handing = null; doing = ""; atDesk = visit = resting = false; handsOn = false; attending = null;
             LetGo();
             // An empty carton on the way to the bin does not come back to the door
-            if (load is StockBoxMobility carton && carton.Object != null && carton.Object.IsValid && !carton.IsCarried && carton.TryGetComponent(out StockBox box) && box.IsDocumentReady && !box.IsComponentParcel && !box.IsPackage && box.Count <= 0)
+            if (load is StockBoxMobility carton && carton.Object != null && carton.Object.IsValid && !carton.IsCarried && carton.TryGetComponent(out StockBox box) && box.IsDocumentReady && !box.IsComponentParcel && !box.IsPackage && !box.IsFlatPack && box.Count <= 0)
             {
                 load = null;
                 if (poser != null) poser.StaffPose = null;
@@ -200,7 +200,8 @@ namespace Tikiz.BranchManager
             if (m == null || m.Object == null || !m.Object.IsValid || m.IsCarried) return;
             later.Remove(Key(m));
             StockBox box = m.GetComponent<StockBox>();
-            if (box != null && box.IsDocumentReady && !box.IsPackage && !box.IsComponentParcel && box.Count <= 0) empties.Add(Key(m)); else mine.Add(Key(m));
+            // (a decoration or furniture kit has Count 0 too, but is no empty carton: never to the bin, 18.12.2026)
+            if (box != null && box.IsDocumentReady && !box.IsPackage && !box.IsComponentParcel && !box.IsFlatPack && box.Count <= 0) empties.Add(Key(m)); else mine.Add(Key(m));
             Vector3 at = body.transform.position + body.transform.forward * 0.45f + Vector3.up * 0.05f;
             if (NavMesh.SamplePosition(at, out NavMeshHit hit, 0.4f, -1)) at = new Vector3(hit.position.x, hit.position.y + 0.05f, hit.position.z);
             try { Colliders.Invoke(m, new object[] { true }); m.MasterResumeOnFloor(at, Quaternion.Euler(0f, body.transform.eulerAngles.y, 0f)); } catch (Exception e) { L.LogWarning("Set down: " + e.Message); }

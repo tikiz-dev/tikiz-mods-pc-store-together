@@ -151,7 +151,9 @@ namespace Tikiz.BranchManager
         private static bool Emptied(StockBoxMobility m)
         {
             StockBox box = m != null ? m.GetComponent<StockBox>() : null;
-            return box != null && box.IsDocumentReady && !box.IsPackage && !box.IsComponentParcel && box.Count <= 0;
+            // (18.12.2026, bug report by Hallonune: decoration and furniture come as flat-pack kits, StockBox.ShelfKitId or
+            // CheckoutKitId, with Count 0. They counted as empty cartons and went from the trolley to the bin.)
+            return box != null && box.IsDocumentReady && !box.IsPackage && !box.IsComponentParcel && !box.IsFlatPack && box.Count <= 0;
         }
 
         // A tour that was broken off, or a new one if it is worth it
