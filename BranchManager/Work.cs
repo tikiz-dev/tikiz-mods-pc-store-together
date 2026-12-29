@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -174,7 +174,7 @@ namespace Tikiz.BranchManager
         {
             // A trolley tour is finished first, the trolley must never stand in the way.
             // Whatever is in her hands is brought where it belongs first, a carton as much as a PC: that takes only a few steps,
-            // and set down on the way it was left lying on the floor (Özgür 07.12.2026).
+            // and set down on the way it was left lying on the floor.
             if (pushing != null || untouched || counter || handsOn || attending != null || Time.time < askNext || load != null || stack.Count > 0) return false;
             askNext = Time.time + 0.5f;
             bool desk = Called();
@@ -316,6 +316,7 @@ namespace Tikiz.BranchManager
         {
             ShopProgress s = Shop;
             if (!Figure()) { Recover(); return false; }
+            CheckWay();
             CheckoutStation desk = s.RepairDesk;
             CheckoutRegister till = desk != null ? desk.GetComponent<CheckoutRegister>() : null;
             s.CopyRepairs(jobsNow);
@@ -335,6 +336,8 @@ namespace Tikiz.BranchManager
             // A part the workshop lacks lies in the shop's own stock: she takes it out and carries it to the workshop storage.
             // As pressing as an order: a customer may be waiting for it.
             if (PullFromStock(s)) return true;
+            // The last day of a business order: its boxes go before the workbench
+            if (Accepted(out BusinessOrderRow lastDay) && lastDay.DueDay <= Career.Clock.Day && ToCollections()) return true;
             if (Resume()) return true;
             // A delivered part a job waits for, a case for a custom build too: fetched before new bench work, so the job taken on first is not held up by younger ones
             if (parcels.Value && canCarry && WaitedParcel(out StockBoxMobility waited, out WorkshopRack waitedRack)) { Begin(Fetch(waited, waited.GetComponent<StockBox>(), waitedRack), T("holt ein Paket, auf das ein Auftrag wartet", "fetches a parcel a job waits for")); return true; }
@@ -342,6 +345,8 @@ namespace Tikiz.BranchManager
             // With Tikiz Mail-in Repairs finished PCs leave by post: she carries them to the collection pallet outside.
             // Before any new bench work: it frees the bench and brings the money in.
             if (canCarry && PostOut()) return true;
+            // Boxes for a business order: two days at most, and the van pays as soon as all of them stand outside
+            if (ToCollections()) return true;
             // Jobs in the order they were accepted: the one taken on first is finished first, whatever kind it is
             if (benches.Value || ownPcs.Value)
             {
@@ -553,7 +558,7 @@ namespace Tikiz.BranchManager
 
         private bool ForWorkshop(StockBox box, ShopProgress s)
         {
-            if (!box.IsDocumentReady || !box.HasStateAuthority) return false;
+            if (!box.IsDocumentReady || !box.HasStateAuthority || (box.TryGetComponent(out StockBoxMobility onPallet) && Stock.ForCollection(onPallet))) return false;
             if (box.IsComponentParcel) return box.ParcelUnitCount > 0 && box.CanDepositParcel(s, out _);
             if (!box.IsPackage || box.StockCondition != PartCondition.New || box.Contents == null || !box.Contents.IsInstallable || !box.Contents.IsWorkshopProduct || box.Count <= 0) return false;
             if (needed.Contains(box.ContentsPartId) || wanted.Contains(box.ContentsPartId) || (box.TryGetComponent(out StockBoxMobility own) && mine.Contains(Key(own)))) return s.CanDepositNewParts(box.ContentsPartId, box.Count, out _);
@@ -563,7 +568,35 @@ namespace Tikiz.BranchManager
             return false;
         }
 
-        private static WorkshopRack Rack()
+        // Furniture in a doorway can cut the workshop storage off (the second shop PC desk is wide). Without this check she picked up
+        // a parcel, found no way and put it down again, over and over, and nobody knew why.
+        private bool cutOff, cutOffTold;
+        private float wayNext;
+        private int wayFails;
+
+        private void CheckWay()
+        {
+            if (Time.time < wayNext || agent == null || !agent.enabled || !agent.isOnNavMesh || pushing != null) return;
+            wayNext = Time.time + (cutOff ? 5f : 10f);
+            WorkshopRack r = AnyRack();
+            bool free = r == null || Spot(r.transform.position, r.transform, out _);
+            wayFails = free ? 0 : wayFails + 1;   // twice in a row: a trolley or a customer passing by does not count
+            if (free) { if (cutOff) L.LogInfo("Workshop storage can be reached again"); cutOff = cutOffTold = false; return; }
+            if (wayFails == 1) wayNext = Time.time + 3f;
+            if (wayFails < 2) return;
+            cutOff = true;
+            if (cutOffTold) return;
+            cutOffTold = true;
+            L.LogInfo("Workshop storage cut off, something stands in the way");
+            try { if (StoreCareerHud.Instance != null && HudAnnounce != null) HudAnnounce.Invoke(StoreCareerHud.Instance, new object[] { T("Filialleitung", "Branch manager"), WayText, new Color(0.95f, 0.7f, 0.4f) }); }
+            catch (Exception e) { L.LogWarning("Notice: " + e.Message); }
+        }
+
+        private static string WayText { get { return T("Kein Weg zum Werkstattlager. Rück das Möbelstück weg, das den Durchgang versperrt.", "No way to the workshop storage. Move the furniture that blocks the passage."); } }
+
+        private static WorkshopRack Rack() { return I != null && I.cutOff ? null : AnyRack(); }
+
+        private static WorkshopRack AnyRack()
         {
             foreach (WorkshopRack r in SceneSet<WorkshopRack>.Active)
                 if (!r.TryGetComponent(out MovableFurniture f) || !f.IsCarried) return r;
@@ -803,7 +836,7 @@ namespace Tikiz.BranchManager
             if (!arrived || m == null || m.IsCarried || m.IsRiding) { L.LogInfo("Parcel not reached"); yield break; }
             if (!PickUp(m)) yield break;
             // Like a player: eight single parts and one carton or case. Only single parts: ten of them in the crate.
-            int most = Small(box) ? 9 : 8;
+            int most = Mathf.Min(MostParts, Small(box) ? 9 : 8);
                 foreach (StockBoxMobility o in SceneBoxes())
                 {
                     if (stack.Count >= most) break;
@@ -960,7 +993,7 @@ namespace Tikiz.BranchManager
             {
                 string r = Bench(a, true);
                 if (r != "run") { L.LogInfo("Bench: " + r + " for " + title); yield break; }
-                Did(T("An der Werkbank: ", "At the workbench: ") + title);
+                Did(T("An der Werkbank: ", "At the workbench: ") + title, 0);
             }
             else L.LogInfo("Back at the workbench: " + title);
             doing = title; version++;
@@ -989,8 +1022,8 @@ namespace Tikiz.BranchManager
             handsOn = false; attending = null;
             if (engine.Works(a)) { NotNow(Key(pc), 0.5f); yield break; }
             string end = Bench(a, false);
-            if (end == "done") { NotNow(Key(pc), 0.3f); Did(T("Fertig: ", "Finished: ") + title); }
-            else if (end == "parts") Did(T("Wartet auf Teile: ", "Waits for parts: ") + title);
+            if (end == "done") { NotNow(Key(pc), 0.3f); Did(T("Fertig: ", "Finished: ") + title, 12); }
+            else if (end == "parts") Did(T("Wartet auf Teile: ", "Waits for parts: ") + title, 0);
         }
 
         // A PC she has started and that waits for her

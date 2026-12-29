@@ -158,6 +158,7 @@ namespace Tikiz.BranchManager
         private void Gather()
         {
             ShopProgress s = Shop;
+            if (cutOff) hold.Add(WayText);
             s.CopyRepairs(seen);
             CheckoutStation desk = s.RepairDesk;
             CheckoutRegister till = desk != null ? desk.GetComponent<CheckoutRegister>() : null;
@@ -329,6 +330,7 @@ namespace Tikiz.BranchManager
             foreach (string post in Rank())
             {
                 if (post == "jobs") ShowJobParts(full);
+                else if (post == "business") ShowBusiness(full);
                 else if (post == "bought") ShowBoughtParts(full);
                 else if (post == "buy") ShowBuy();
                 else if (post == "stock") ShowStock();

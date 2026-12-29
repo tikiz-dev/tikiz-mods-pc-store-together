@@ -148,9 +148,11 @@ namespace Tikiz.BranchManager
             poser.BindAvatar(anim);
             agent = body.AddComponent<NavMeshAgent>();
             agent.enabled = false;
-            agent.radius = 0.25f; agent.height = 1.7f; agent.speed = 1.9f; agent.angularSpeed = 540f; agent.stoppingDistance = 0.08f;
+            agent.radius = 0.25f; agent.height = 1.7f; agent.speed = WalkSpeed; agent.angularSpeed = 540f; agent.stoppingDistance = 0.08f;
             agent.updateRotation = false; agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
             if (NavMesh.SamplePosition(body.transform.position, out hit, 2f, -1)) { body.transform.position = hit.position; agent.enabled = true; }
+            // The name above the head, like the game does it for its own people. Without a name nothing is shown.
+            try { PcStore.Player.PlayerNameplate.OnStaff(body, () => given, () => false); } catch (Exception e) { L.LogWarning("Name above the head: " + e.Message); }
             L.LogInfo("Figure at " + body.transform.position);
             return agent.enabled && agent.isOnNavMesh;
         }

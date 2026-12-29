@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -17,7 +17,7 @@ namespace Tikiz.SmartHelpers
     // Rules for the stock helpers of the game (the assistants that refill shelves and put cartons away).
     // The game leaves opened cartons and cartons the player has touched on the floor. Here you choose what the helpers do with them,
     // whether they may start new bays, and whether an empty bay keeps its label.
-    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.4.4.1")]
+    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.6.0.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -48,6 +48,10 @@ namespace Tikiz.SmartHelpers
             Swap(h, "TickAssistantFetch", nameof(Rules));
             Swap(h, "AssistantPlanUncover", nameof(Rules));
             Swap(h, "AssistantLook", nameof(RulesLook));
+            // Our own trolley tours are gone: since game 1.6.0 the helpers learn to use the box trolley themselves. Their run follows the rules here too.
+            Swap(h, "AssistantGatherRun", nameof(Rules));
+            try { h.Patch(AccessTools.Method(typeof(StoreCashier), "AddRunPick"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRunPick))); }
+            catch (Exception e) { L.LogWarning("Trolley runs of the helpers: " + e.Message); }
             try { h.Patch(AccessTools.Method(typeof(StoreCashier), "AssistantChooseBay"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterChooseBay))); }
             catch (Exception e) { L.LogWarning("Only labelled bays not possible: " + e.Message); }
             try
@@ -59,7 +63,6 @@ namespace Tikiz.SmartHelpers
                 h.Patch(AccessTools.Method(typeof(StockBoxMobility), "MasterStaffTake"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeStaffTake)));
             }
             catch (Exception e) { L.LogWarning("Collecting single items not possible: " + e.Message); }
-            InitTrolley(h);
             InitCartons(h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Smart Helpers ready");
@@ -99,6 +102,14 @@ namespace Tikiz.SmartHelpers
         private static bool IsOpen(StockBox box) { return box.Open && !(On && (box.IsPackage ? loose.Value : opened.Value)); }
 
         private static bool AsDelivered(StockBoxMobility carton) { return carton.IsAsDelivered || (On && moved.Value); }
+
+        // Single items and opened cartons are carried by hand, the trolley only takes closed cartons and parcels
+        private static bool BeforeRunPick(StockBoxMobility carton, int kind, ref bool __result)
+        {
+            if (kind == 5 || carton == null || carton.Box == null || carton.IsOnStorageRack || (!carton.Box.IsPackage && !carton.Box.Open)) return true;
+            __result = false;
+            return false;
+        }
 
         private static bool HasPlace(HashSet<int> set, int part) { return set.Contains(part) || (On && fresh.Value && !labelled.Value); }
 
@@ -342,6 +353,7 @@ namespace Tikiz.SmartHelpers
                 if (m.IsCarried || m.IsStaffCarried || m.IsFalling || m.IsRiding || m.IsOnStorageRack || m.IsPackedInRack) continue;
                 StockBox b = m.Box;
                 if (!b.IsPackage || b.IsFlatPack || b.IsComponentParcel || b.ContentsPartId != part || b.StockCondition != PcStore.Shop.PartCondition.New || b.Count <= 0) continue;
+                if (StoreCareer.Instance != null && StoreCareer.Instance.Business != null && StoreCareer.Instance.Business.KeepsForCollection(m)) continue;
                 if ((m.transform.position - at).sqrMagnitude > 9f || count + b.Count > cap || Shared.IsTaken(b.BoxId)) continue;
                 take.Add(m); count += b.Count;
             }

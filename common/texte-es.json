@@ -1168,5 +1168,20 @@
  "This many sales in 7 days or more: best seller, worth more stock.": "Tantas ventas en 7 días o más: superventas, merece más existencias.",
  "best sellers: ": "superventas: ",
  "new, ": "nuevo, ",
- "sells": "se vende"
+ "sells": "se vende",
+ "Setting the lighting the customer asked for.": "Ajustando la iluminación que pidió el cliente.",
+ "The requested lighting could not be set.": "No se pudo ajustar la iluminación pedida.",
+ "Workbench pro": "Experta del taller",
+ "Quick at the computer": "Rápida con el PC",
+ "Carries more": "Carga más",
+ "Turns screws and swaps parts at the workbench sooner.": "Atornilla y cambia piezas en el banco más rápido.",
+ "Gets around the whole shop sooner.": "Se mueve más rápido por toda la tienda.",
+ "Gets jobs, purchases and orders at the computer done sooner.": "Resuelve antes encargos, compras y pedidos en el ordenador.",
+ "Carries more parts at once and takes the trolley for boxes.": "Lleva más piezas a la vez y usa el carrito para las cajas.",
+ "Up to ": "Hasta ",
+ " parts, trolley with ": " piezas, carrito con ",
+ " boxes": " cajas",
+ "New hires start slow. Every piece of work done brings experience, and every level a skill point.": "Quien empieza va despacio. Cada trabajo hecho da experiencia y cada nivel un punto de habilidad.",
+ "Fetches two or more cartons with the trolley, up to five at once depending on her skill.": "Trae dos o más cajas con el carrito, hasta cinco a la vez según su habilidad.",
+ "No way to the workshop storage. Move the furniture that blocks the passage.": "No hay paso al almacén del taller. Mueve el mueble que bloquea el paso."
 }

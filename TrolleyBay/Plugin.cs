@@ -16,7 +16,7 @@ namespace Tikiz.TrolleyBay
     // A fixed parking bay for the two box trolleys. Left anywhere else they stay where they are.
     // Let go near the bay, a trolley slides into its own place, both side by side. When a save is loaded, both start in the bay.
     // Every move goes through the game's own MasterMoveTo, so boxes on the trolley ride along and nothing is spawned or removed.
-    [BepInPlugin("tikiz.trolleybay", "Tikiz Trolley Bay", "1.4.0.2")]
+    [BepInPlugin("tikiz.trolleybay", "Tikiz Trolley Bay", "1.6.0.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -114,7 +114,7 @@ namespace Tikiz.TrolleyBay
                 {
                     BoxTrolley t = BoxTrolley.Find(i);
                     if (t == null || !t.Ready || !t.HasStateAuthority) { wasCarried[i] = false; continue; }
-                    if (TrolleyClaim.Busy(t, "bay")) { wasCarried[i] = false; slideFrom[i] = 0; stillSince[i] = Time.time; continue; }   // a helper is pushing it
+                    if (TrolleyClaim.Busy(t, "bay") || TrolleyClaim.GameStaff(t)) { wasCarried[i] = false; slideFrom[i] = 0; stillSince[i] = Time.time; continue; }   // a helper is pushing it
                     if (!snap.Value) { slideFrom[i] = 0; continue; }
                     if (t.IsCarried)
                     {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
@@ -20,7 +20,7 @@ namespace Tikiz.Tablet
     // The shop computer from anywhere, like a tablet in your pocket: one key opens the same screen you get at the desk, without walking there.
     // A second key goes straight to one app (the employees by default), a third one to the settings of the Tikiz mods.
     // Nothing new is drawn: it is the computer of the game, only without the way to it.
-    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.4.0.4")]
+    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.6.0.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -559,11 +559,19 @@ namespace Tikiz.Tablet
         private void Open(PlayerController p, string then)
         {
             ShopTerminal pick = null;
+            bool good = false;
             string why = "";
             foreach (ShopTerminal t in ShopTerminal.All())
             {
                 if (t == null || !t.IsReady || t.GetComponent<CustomerPcMonitor>() != null) continue;
-                if (t.ValidateUse(p.Runner.LocalPlayer, out string reason)) { pick = t; break; }
+                if (t.ValidateUse(p.Runner.LocalPlayer, out string reason))
+                {
+                    // A second desk without a working PC on it only shows "No signal": the desk whose computer runs comes first
+                    bool works = Works(t);
+                    if (pick == null || (works && !good)) { pick = t; good = works; }
+                    if (good) break;
+                    continue;
+                }
                 if (why.Length == 0 && !string.IsNullOrEmpty(reason)) why = reason;
             }
             if (pick == null)
@@ -574,6 +582,17 @@ namespace Tikiz.Tablet
             jumpUntil = Time.unscaledTime + 2f;
             wanted = then; wantedUntil = Time.unscaledTime + 4f; wantedAt = 0f;
             pick.RequestUse();
+        }
+
+        private static bool Works(ShopTerminal t)
+        {
+            try
+            {
+                if (!ShopPcRules.Required(ShopPcRules.Ledger)) return true;
+                var pc = ShopPcRules.ForDesk(t.TerminalId == 2 ? 2 : 1);
+                return ShopPcRules.AtDesk(pc) && ShopPcRules.WouldStart(pc);
+            }
+            catch (Exception) { return true; }
         }
 
         // The app is opened a moment after the screen is up

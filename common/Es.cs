@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 // Spanische Texte zu den englischen (erzeugt aus texte-es.json, nicht von Hand aendern).
 namespace Tikiz
@@ -1098,6 +1098,41 @@ namespace Tikiz
             { "A product unsold for this many days gets \"N d unsold\" at the bottom left (the game's own count, at most 7). Many customers go for the slowest seller, but only if its price is at most the normal price: above it the note turns red.", "Un producto sin vender durante tantos días muestra \"N d sin vender\" abajo a la izquierda (el recuento del juego, como máximo 7). Muchos clientes buscan el producto que más tiempo lleva sin venderse, pero solo si su precio es como máximo el precio normal: por encima, el aviso se vuelve rojo." },
             { "from # days", "desde # días" },
             { "d unsold", "d sin vender" },
+            { "Setting the lighting the customer asked for.", "Ajustando la iluminación que pidió el cliente." },
+            { "The requested lighting could not be set.", "No se pudo ajustar la iluminación pedida." },
+            { "Handle business orders", "Atender pedidos de empresas" },
+            { "Accepts business orders from the mail, orders missing boxes and puts them on the collections pallet outside. Businesses write from store level 8.", "Acepta los pedidos de empresas del correo, pide las cajas que faltan y las deja en el palé de recogida delante de la tienda. Las empresas escriben a partir del nivel 8." },
+            { "Business orders: least profit", "Pedidos de empresas: beneficio mínimo" },
+            { "Orders with less profit stay in the mail for you to decide.", "Los pedidos con menos beneficio se quedan en el correo y decides tú." },
+            { "Accept every one", "Aceptar todos" },
+            { "Business order accepted: ", "Pedido de empresa aceptado: " },
+            { "Business order paid: ", "Pedido de empresa pagado: " },
+            { "Stock for a business order ordered: ", "Mercancía para un pedido de empresa pedida: " },
+            { "takes stock to the collections pallet", "lleva mercancía al palé de recogida" },
+            { "carries it outside", "la lleva fuera" },
+            { "puts it on the collections pallet", "la deja en el palé de recogida" },
+            { "Put on the collections pallet: ", "En el palé de recogida: " },
+            { "Business order: ", "Pedido de empresa: " },
+            { "the van picks it up", "la furgoneta lo recoge" },
+            { ", the delivery pallet is full", ", el palé de entregas está lleno" },
+            { " on the pallet", " en el palé" },
+            { "takes boxes outside, ", "lleva cajas fuera, " },
+            { ", not enough profit", ", muy poco beneficio" },
+            { "accepts a business order: ", "acepta un pedido de empresa: " },
+            { "Stock for business orders", "Mercancía para pedidos de empresas" },
+            { "Workbench pro", "Experta del taller" },
+            { "Quick at the computer", "Rápida con el PC" },
+            { "Carries more", "Carga más" },
+            { "Turns screws and swaps parts at the workbench sooner.", "Atornilla y cambia piezas en el banco más rápido." },
+            { "Gets around the whole shop sooner.", "Se mueve más rápido por toda la tienda." },
+            { "Gets jobs, purchases and orders at the computer done sooner.", "Resuelve antes encargos, compras y pedidos en el ordenador." },
+            { "Carries more parts at once and takes the trolley for boxes.", "Lleva más piezas a la vez y usa el carrito para las cajas." },
+            { "Up to ", "Hasta " },
+            { " parts, trolley with ", " piezas, carrito con " },
+            { " boxes", " cajas" },
+            { "New hires start slow. Every piece of work done brings experience, and every level a skill point.", "Quien empieza va despacio. Cada trabajo hecho da experiencia y cada nivel un punto de habilidad." },
+            { "Fetches two or more cartons with the trolley, up to five at once depending on her skill.", "Trae dos o más cajas con el carrito, hasta cinco a la vez según su habilidad." },
+            { "No way to the workshop storage. Move the furniture that blocks the passage.", "No hay paso al almacén del taller. Mueve el mueble que bloquea el paso." },
         };
     }
 }

@@ -29,7 +29,9 @@ namespace Tikiz.BranchManager
 
         private void InitTrolley(Harmony h)
         {
-            useTrolley = Config.Entry("Workshop", "Trolley", true, "Wagen benutzen", "Use the box trolley", group: "6|Werkstatt|Workshop", help: "Holt ab zwei Kartons mit dem Wagen, bis zu fünf auf einmal.|Fetches two or more cartons with the trolley, up to five at once.", needs: "Parcels");
+            useTrolley = Config.Entry("Workshop", "Trolley", true, "Wagen benutzen", "Use the box trolley", group: "6|Werkstatt|Workshop", help: "Holt ab zwei Kartons mit dem Wagen, je nach Fähigkeit bis zu fünf auf einmal.|Fetches two or more cartons with the trolley, up to five at once depending on her skill.", needs: "Parcels");
+            try { TrolleyClaim.GuardFromStaff(h); }
+            catch (Exception e) { L.LogWarning("Trolley of the stock assistants: " + e.Message); }
             try { h.Patch(AccessTools.Method(typeof(BoxTrolley), "MasterSanity"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeSanity))); }
             catch (Exception e) { L.LogWarning("Trolley: " + e.Message); }
             Application.onBeforeRender += Grip;
@@ -97,7 +99,7 @@ namespace Tikiz.BranchManager
         // In a narrow aisle the game would take it for lost and put it outside
         private static bool BeforeSanity(BoxTrolley __instance) { return I == null || I.pushing != __instance; }
 
-        private static bool Usable(BoxTrolley t) { return t != null && t.Ready && t.Object != null && t.Object.IsValid && t.HasStateAuthority && !t.IsCarried && !t.IsFalling && !TrolleyClaim.Busy(t, "manager"); }
+        private static bool Usable(BoxTrolley t) { return t != null && t.Ready && t.Object != null && t.Object.IsValid && t.HasStateAuthority && !t.IsCarried && !t.IsFalling && !TrolleyClaim.Busy(t, "manager") && !TrolleyClaim.GameStaff(t); }
 
         // Called every frame after the figure has moved
         private void Push()
@@ -116,7 +118,7 @@ namespace Tikiz.BranchManager
             pushing = null;
             if (t == null) return;
             TrolleyClaim.Release(t, "manager");
-            if (agent != null) agent.speed = 1.9f;
+            if (agent != null) agent.speed = WalkSpeed;
             // Only back at its place it blocks the way again like any trolley. Anywhere else nobody gets stuck behind it.
             bool home = !homes.TryGetValue(t.TrolleyIndex, out KeyValuePair<Vector3, float> h) || (t.UncarriedPosition - h.Key).sqrMagnitude < 0.25f;
             try { var nav = Carve.GetValue(t) as NavMeshObstacle; if (nav != null && Usable(t)) nav.enabled = home; } catch (Exception) { }
@@ -161,6 +163,7 @@ namespace Tikiz.BranchManager
         {
             trolley = null;
             if (!useTrolley.Value || !figureReady) return false;
+            if (TrolleyMost < 2 && homes.Count == 0) return false;   // has not learned it yet
             foreach (int gone in new List<int>(homes.Keys)) { BoxTrolley t = BoxTrolley.Find(gone); if (t == null || t.IsCarried) homes.Remove(gone); }
             foreach (BoxTrolley t in SceneSet<BoxTrolley>.Active)
                 if (Usable(t) && homes.ContainsKey(t.TrolleyIndex) && !Later(Key(t))) { trolley = t; return true; }
@@ -229,7 +232,7 @@ namespace Tikiz.BranchManager
             t.Riders(riders);
             bool more = false;
             foreach (StockBoxMobility m in SceneBoxes()) if (Bulky(m, Shop)) { more = true; break; }
-            if (t.RiderCount < BoxTrolleyRules.MaxBoxes && more)
+            if (t.RiderCount < TrolleyMost && more)
             {
                 // Load: the nearest first, then everything around it, also onto what is already on it
                 stepAt = 1;
@@ -250,7 +253,7 @@ namespace Tikiz.BranchManager
                         near.Sort((a, b) => Volume(b).CompareTo(Volume(a)));
                         foreach (StockBoxMobility m in near)
                         {
-                            if (pushing != t || t.RiderCount >= BoxTrolleyRules.MaxBoxes) break;
+                            if (pushing != t || t.RiderCount >= TrolleyMost) break;
                             if (!Bulky(m, Shop) || !t.MasterSeatRestoredRider(m)) continue;
                             yield return 0.9f;
                         }
@@ -283,7 +286,7 @@ namespace Tikiz.BranchManager
                     else if (box.MasterDepositParcel(Shop, out int n, out string why)) { units += n; cartons++; if (trash.Value) box.MasterKeepAsCarton(); }
                     else L.LogInfo("Parcel refused: " + why);
                 }
-                if (units > 0) Did(T("Mit dem Wagen eingelagert: ", "Stored with the trolley: ") + cartons + (cartons == 1 ? T(" Karton, ", " carton, ") : T(" Kartons, ", " cartons, ")) + units + (units == 1 ? T(" Teil", " part") : T(" Teile", " parts")));
+                if (units > 0) Did(T("Mit dem Wagen eingelagert: ", "Stored with the trolley: ") + cartons + (cartons == 1 ? T(" Karton, ", " carton, ") : T(" Kartons, ", " cartons, ")) + units + (units == 1 ? T(" Teil", " part") : T(" Teile", " parts")), 2 * cartons);
             }
             // All empty cartons at once
             t.Riders(riders);

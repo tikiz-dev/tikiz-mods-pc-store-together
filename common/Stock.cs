@@ -33,6 +33,13 @@ namespace Tikiz.Common
 
         internal static bool Ready { get { ShopProgress s = Shop; return s != null && s.Object != null && s.Object.IsValid && s.IsReady && (bool)s.Seeded && s.Parts != null && !s.FreeBuildActive; } }
 
+        // Game update 1.6.0: a box on the collections pallet waits for the van of a business order. It is no stock any more, and nobody may take it away.
+        internal static bool ForCollection(StockBoxMobility m)
+        {
+            StoreCareer c = StoreCareer.Instance;
+            return m != null && c != null && c.Business != null && c.Business.KeepsForCollection(m);
+        }
+
         private static Row At(PartDefinition p)
         {
             if (!Rows.TryGetValue(p.partId, out Row r)) Rows[p.partId] = r = new Row { P = p };
@@ -100,7 +107,7 @@ namespace Tikiz.Common
             {
                 if (b == null || !b.IsDocumentReady || b.Runner != shop.Runner || b.IsComponentParcel || b.IsFlatPack || b.StockCondition != PartCondition.New || b.Count <= 0) continue;
                 PartDefinition p = shop.Parts.GetOrNull(b.ContentsPartId);
-                if (p == null) continue;
+                if (p == null || (b.TryGetComponent(out StockBoxMobility onPallet) && ForCollection(onPallet))) continue;
                 Row r = At(p);
                 r.Units += b.Count;
                 if (!b.IsPackage) r.Cartons++;

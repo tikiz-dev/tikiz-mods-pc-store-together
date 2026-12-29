@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 // Franzoesische Texte zu den englischen (erzeugt aus texte-fr.json, nicht von Hand aendern).
 namespace Tikiz
@@ -1084,6 +1084,41 @@ namespace Tikiz
             { "A product unsold for this many days gets \"N d unsold\" at the bottom left (the game's own count, at most 7). Many customers go for the slowest seller, but only if its price is at most the normal price: above it the note turns red.", "Un produit invendu depuis autant de jours affiche \"N j invendu\" en bas à gauche (le décompte du jeu, 7 au maximum). Beaucoup de clients cherchent le produit invendu depuis le plus longtemps, mais seulement si son prix ne dépasse pas le prix normal : au-dessus, la mention devient rouge." },
             { "from # days", "à partir de # jours" },
             { "d unsold", "j invendu" },
+            { "Setting the lighting the customer asked for.", "Réglage de l'éclairage demandé par le client." },
+            { "The requested lighting could not be set.", "Impossible de régler l'éclairage demandé." },
+            { "Handle business orders", "Traiter les commandes d'entreprises" },
+            { "Accepts business orders from the mail, orders missing boxes and puts them on the collections pallet outside. Businesses write from store level 8.", "Accepte les commandes d'entreprises reçues par e-mail, commande les cartons manquants et les pose sur la palette de retrait devant le magasin. Les entreprises écrivent à partir du niveau 8." },
+            { "Business orders: least profit", "Commandes d'entreprises : bénéfice minimum" },
+            { "Orders with less profit stay in the mail for you to decide.", "Les commandes moins rentables restent dans les e-mails, tu décides toi-même." },
+            { "Accept every one", "Toutes les accepter" },
+            { "Business order accepted: ", "Commande d'entreprise acceptée : " },
+            { "Business order paid: ", "Commande d'entreprise payée : " },
+            { "Stock for a business order ordered: ", "Stock commandé pour une entreprise : " },
+            { "takes stock to the collections pallet", "porte du stock sur la palette de retrait" },
+            { "carries it outside", "le porte dehors" },
+            { "puts it on the collections pallet", "le pose sur la palette de retrait" },
+            { "Put on the collections pallet: ", "Posé sur la palette de retrait : " },
+            { "Business order: ", "Commande d'entreprise : " },
+            { "the van picks it up", "la camionnette vient la chercher" },
+            { ", the delivery pallet is full", ", la palette de livraison est pleine" },
+            { " on the pallet", " sur la palette" },
+            { "takes boxes outside, ", "porte des cartons dehors, " },
+            { ", not enough profit", ", bénéfice trop faible" },
+            { "accepts a business order: ", "accepte une commande d'entreprise : " },
+            { "Stock for business orders", "Stock pour les entreprises" },
+            { "Workbench pro", "Pro de l'établi" },
+            { "Quick at the computer", "Rapide à l'ordinateur" },
+            { "Carries more", "Porte davantage" },
+            { "Turns screws and swaps parts at the workbench sooner.", "Visse et change les pièces plus vite à l'établi." },
+            { "Gets around the whole shop sooner.", "Se déplace plus vite dans tout le magasin." },
+            { "Gets jobs, purchases and orders at the computer done sooner.", "Traite plus vite les tâches, achats et commandes à l'ordinateur." },
+            { "Carries more parts at once and takes the trolley for boxes.", "Porte plus de pièces à la fois et prend le chariot pour les cartons." },
+            { "Up to ", "Jusqu'à " },
+            { " parts, trolley with ", " pièces, chariot avec " },
+            { " boxes", " cartons" },
+            { "New hires start slow. Every piece of work done brings experience, and every level a skill point.", "Les débuts sont lents. Chaque travail accompli rapporte de l'expérience, et chaque niveau un point de compétence." },
+            { "Fetches two or more cartons with the trolley, up to five at once depending on her skill.", "Rapporte deux cartons ou plus avec le chariot, jusqu'à cinq à la fois selon sa compétence." },
+            { "No way to the workshop storage. Move the furniture that blocks the passage.", "Aucun accès au stock de l'atelier. Déplace le meuble qui bloque le passage." },
         };
     }
 }

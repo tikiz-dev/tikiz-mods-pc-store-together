@@ -323,7 +323,7 @@ namespace Tikiz.BenchAutopilot
                 RepairJob job = Now();
                 if (job.IsSoftwareJob) yield return SoftwareJob();
                 else if (job.Kind == RepairKind.VirusRemoval) yield return Viruses();
-                else if (job.Kind == RepairKind.ExactPartsCommission) { yield return Body(); yield return Wallpaper(); }
+                else if (job.Kind == RepairKind.ExactPartsCommission) { yield return Body(); yield return Wallpaper(); yield return Lighting(); }
                 else yield return Hardware();
                 yield return Pause(0.3f);
                 if (A.RepairResultIsValid && A.CanReleaseCustomerParts) 
@@ -730,6 +730,27 @@ namespace Tikiz.BenchAutopilot
                 yield return Until(() => BuildAsks.WallpaperMet(Now(), A), 3f, T("Das gewünschte Hintergrundbild ließ sich nicht einstellen.", "The requested wallpaper could not be set."));
                 // The PC stays on: switched off again here, the game's check then stopped the job with "Switch the PC on and wait
                 // for the desktop" and the second try had to start it once more (test 17.12.2026, Branch Manager, slot 2).
+                yield return Until(() => A.DesktopReady, 10f, null);
+            }
+
+            // Game update 1.6.0: some custom PCs ask for a colour of the lighting (RepairJob.LightingWish). The job only counts as done
+            // when the lighting app shows that colour without a running effect (BuildAsks.LightingMet, checked in PerformanceContractValid).
+            // Near: the game's own request of the lighting app (5 m, desktop ready). Far on the host: the same two writes as that request.
+            private static readonly MethodInfo SetLighting = AccessTools.PropertySetter(typeof(PcAssembly), "Lighting");
+
+            private IEnumerator Lighting()
+            {
+                RepairJob job = Now();
+                if (job.LightingWish == 0 || BuildAsks.LightingMet(job, A)) yield break;
+                if (!A.DesktopReady) yield return Boot();
+                Say(T("Beleuchtung nach Kundenwunsch wird eingestellt.", "Setting the lighting the customer asked for."));
+                yield return Pause(0.8f);
+                StayNear();
+                int value = PcLighting.Pack(Now().LightingWish, PcLighting.Effect.Steady);
+                if (Near()) A.RequestLighting(value);
+                else if (Host(A) && SetLighting != null) { SetLighting.Invoke(A, new object[] { value }); Bump(SetDocument, A, A.DocumentVersion); }
+                else throw new Halt(T("Stell dich an den PC, dann geht der Schritt.", "Stand at the PC, then the step goes through."));
+                yield return Until(() => BuildAsks.LightingMet(Now(), A), 3f, T("Die gewünschte Beleuchtung ließ sich nicht einstellen.", "The requested lighting could not be set."));
                 yield return Until(() => A.DesktopReady, 10f, null);
             }
 

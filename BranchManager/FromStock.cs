@@ -36,7 +36,7 @@ namespace Tikiz.BranchManager
             if (m == null || m.Box == null || m.Object == null || !m.Object.IsValid || !m.HasStateAuthority) return false;
             StockBox b = m.Box;
             if (!b.IsDocumentReady || b.IsPackage || b.IsFlatPack || b.IsComponentParcel || b.StockCondition != PartCondition.New || b.ContentsPartId != part || b.Count <= 0) return false;
-            return !m.IsCarried && !m.IsStaffCarried && !m.IsFalling && !m.IsRiding;
+            return !m.IsCarried && !m.IsStaffCarried && !m.IsFalling && !m.IsRiding && !Stock.ForCollection(m);
         }
 
         private static bool SalesShelf(ShelfUnit shelf)

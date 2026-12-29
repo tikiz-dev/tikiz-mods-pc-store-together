@@ -9,6 +9,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using PcStore.Shop;
 using UnityEngine;
+using UnityEngine.UI;
 using Tikiz.Common;
 using static Tikiz.Common.Lang;
 using static Tikiz.Common.Game;
@@ -17,13 +18,14 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.4.5.4")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.6.0.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
         internal static ManualLogSource L;
         private static readonly MethodInfo HudAnnounce = AccessTools.Method(typeof(StoreCareerHud), "Announce", new[] { typeof(string), typeof(string), typeof(Color) });
         private static readonly MethodInfo InfoRow = AccessTools.Method(typeof(StoreManagementApp), "Info");
+        private static readonly FieldInfo SkillsOf = AccessTools.Field(typeof(StoreManagementApp), "skillsOf");
         private ConfigEntry<int> fee, wage;
         private ConfigEntry<string> buffer;
         private ConfigEntry<bool> bills, onlyOpen, notices;
@@ -39,8 +41,6 @@ namespace Tikiz.BranchManager
         private static string[] List(params string[] a) { return a; }
 
         private static readonly string[] Amounts = { "$0", "$250", "$500", "$1000", "$2500", "$5000", "$10000", "$25000", "$50000", "$100000", "$250000" };
-        // Seconds for one thing at the computer, it is only a click or two
-        private const float OfficeSeconds = 3f;
 
         private static long Cents(string t) { return long.TryParse(t.Trim('$'), NumberStyles.Integer, CultureInfo.InvariantCulture, out long n) ? n * 100L : 0L; }
 
@@ -65,6 +65,7 @@ namespace Tikiz.BranchManager
             InitTrade();
             InitOrders();
             InitFromStock();
+            InitBusiness();
             InitSale();
             InitJunk();
             InitOwn();
@@ -82,7 +83,9 @@ namespace Tikiz.BranchManager
             try { h.Patch(AccessTools.PropertyGetter(typeof(ShopProgress), "WorkshopCapacity"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterCapacity))); }
             catch (Exception e) { L.LogWarning("Number of jobs stays as in the game: " + e.Message); }
             InitFigure(h);
+            PatchBusiness(h);
             InitTrolley(h);
+            InitSkills(h);
             InitWatch(h);
             InitWork(h);
             InitTradeLimit(h);
@@ -107,12 +110,15 @@ namespace Tikiz.BranchManager
             string p = FileOf;
             if (p == path) return;
             path = p; hired = shift = false; paidDay = today = jobs = bought = orders = 0; spent = stockSpent = 0L; last = ""; since = 0f; version++;
+            ResetSkills();
             asked.Clear(); told.Clear(); since8.Clear(); refused.Clear(); held.Clear(); tryNext.Clear(); recent.Clear(); homes.Clear(); mine.Clear(); empties.Clear();
             if (!File.Exists(p)) return;
             try
             {
+                bool skilled = false;
                 foreach (string line in File.ReadAllLines(p))
                 {
+                    if (line.StartsWith("name ", StringComparison.Ordinal)) { given = Clean(line.Substring(5)); continue; }
                     string[] f = line.Split(' ');
                     if (f.Length != 2) continue;
                     if (f[0] == "hired") hired = f[1] == "1";
@@ -120,7 +126,9 @@ namespace Tikiz.BranchManager
                     else if (f[0] == "paid") paidDay = int.Parse(f[1]);
                     else if (f[0] == "day") today = int.Parse(f[1]);
                     else if (f[0] == "stock") stockSpent = long.Parse(f[1]);
+                    else if (f[0] == "skills") skilled = ReadSkills(f[1]);
                 }
+                if (hired && !skilled) MakeVeteran();
             }
             catch (Exception e) { L.LogWarning("File: " + e.Message); }
         }
@@ -132,7 +140,7 @@ namespace Tikiz.BranchManager
             try
             {
                 if (I.path != FileOf || (!I.hired && !File.Exists(I.path))) return;
-                string t = "hired " + (I.hired ? 1 : 0) + "\nshift " + (I.shift ? 1 : 0) + "\npaid " + I.paidDay + "\nday " + I.today + "\nstock " + I.stockSpent + "\n";
+                string t = "hired " + (I.hired ? 1 : 0) + "\nshift " + (I.shift ? 1 : 0) + "\npaid " + I.paidDay + "\nday " + I.today + "\nstock " + I.stockSpent + "\n" + I.SkillLines();
                 if (!File.Exists(I.path) || File.ReadAllText(I.path) != t) File.WriteAllText(I.path, t);
             }
             catch (Exception e) { L.LogWarning("File: " + e.Message); }
@@ -179,9 +187,11 @@ namespace Tikiz.BranchManager
                     Did(T("Kunde benachrichtigt, der PC ist fertig: ", "Customer told, the PC is ready: ") + who);
         }
 
-        private void Did(string text)
+        // xp: what this piece of work is worth in experience
+        private void Did(string text, int xp = 2)
         {
             Worked();
+            Learned(xp);
             last = text; version++;
             Remember(text);
             L.LogInfo("Day " + Career.Clock.Day + ": " + text);
@@ -234,9 +244,9 @@ namespace Tikiz.BranchManager
                 since += Time.deltaTime;
                 if (since < OfficeSeconds) return;
                 since = 0f;
-                if (DoJob() || DoMoney() || DoJunk() || ReadMail() || DoComplaints()) { visit = true; return; }
+                if (DoJob() || DoBusinessMail() || DoMoney() || DoJunk() || ReadMail() || DoComplaints()) { visit = true; return; }
                 if (visit) { visit = false; pickNext = 0f; }
-                officeNext = Time.time + 90f; urgentNext = Time.time + 20f;
+                officeNext = Time.time + 30f * OfficeSeconds; urgentNext = Time.time + 20f;
                 // Nothing left at the computer: wait at the service desk instead
                 if (figure && atDesk) { Begin(ToRest(), T("geht zum Tresen und wartet", "walks to the desk and waits")); return; }
             }
@@ -252,6 +262,8 @@ namespace Tikiz.BranchManager
         private static void AfterEmployees(StoreManagementApp __instance)
         {
             if (I == null || !I.enabled || !Ready) return;
+            // Game 1.6.0: the same page also shows the skills of one employee, our row does not belong there
+            if (SkillsOf != null && SkillsOf.GetValue(__instance) is int of && of >= 0) return;
             try { I.Page(__instance); } catch (Exception e) { L.LogWarning("Employees page: " + e.Message); }
         }
 
@@ -275,7 +287,16 @@ namespace Tikiz.BranchManager
                 long free = Free;
                 state = T("Heute: ", "Today: ") + jobs + T(jobs == 1 ? " Auftrag" : " Aufträge", jobs == 1 ? " job" : " jobs") + ", " + bought + T(bought == 1 ? " Ankauf" : " Ankäufe", bought == 1 ? " purchase" : " purchases") + ", " + orders + T(orders == 1 ? " Bestellung" : " Bestellungen", orders == 1 ? " order" : " orders") + T(", ausgegeben ", ", spent ") + Money(spent) + T(". Darf noch ausgeben: ", ". May still spend: ") + Money(Math.Max(0L, free)) + "." + TradeFull() + (doing.Length > 0 ? T(" Gerade: ", " Now: ") + doing + "." : "") + (last.Length > 0 ? "\n" + T("Zuletzt: ", "Last: ") + last : "");
             }
-            InfoRow.Invoke(app, new object[] { T("Filialleitung", "Branch manager"), what, action, click, can, state });
+            SkillsButton(app, Row(app, TitleNow, what, action, click, can, state));
+        }
+
+        // The game's own row. Later game versions add optional values at the end (1.6.0: a picture), those keep the game's default.
+        private static Button Row(StoreManagementApp app, params object[] own)
+        {
+            ParameterInfo[] all = InfoRow.GetParameters();
+            var a = new object[all.Length];
+            for (int i = 0; i < a.Length; i++) a[i] = i < own.Length ? own[i] : all[i].HasDefaultValue ? all[i].DefaultValue : null;
+            return InfoRow.Invoke(app, a) as Button;
         }
 
         private void Hire()
@@ -283,6 +304,7 @@ namespace Tikiz.BranchManager
             if (!Ready || hired || !Unlocked || !Shop.MasterDebit(fee.Value * 100L, "staff_hire")) return;
             Shop.MasterRecordPurchase(StoreExpense.Other, fee.Value * 100L);
             hired = shift = true; version++;
+            string name = given; ResetSkills(); given = name;
             L.LogInfo("Hired");
         }
     }
