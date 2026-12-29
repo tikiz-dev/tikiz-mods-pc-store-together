@@ -1119,6 +1119,23 @@ namespace Tikiz
             { "New hires start slow. Every piece of work done brings experience, and every level a skill point.", "Les débuts sont lents. Chaque travail accompli rapporte de l'expérience, et chaque niveau un point de compétence." },
             { "Fetches two or more cartons with the trolley, up to five at once depending on her skill.", "Rapporte deux cartons ou plus avec le chariot, jusqu'à cinq à la fois selon sa compétence." },
             { "No way to the workshop storage. Move the furniture that blocks the passage.", "Aucun accès au stock de l'atelier. Déplace le meuble qui bloque le passage." },
+            { "Plan the rack", "Planifier l'étagère" },
+            { "Look at a carton rack in the storage and press it.", "Regarde une étagère à cartons de la réserve et appuie dessus." },
+            { "Move cartons that stand in the wrong rack", "Déplacer les cartons rangés dans la mauvaise étagère" },
+            { "The helpers carry cartons from the wrong rack to the right one: on every fourth trip, and whenever there is nothing else to do.", "Les assistants portent les cartons de la mauvaise étagère à la bonne : un trajet sur quatre, et dès qu'il n'y a rien d'autre à faire." },
+            { "No other rack when the planned one is full", "Pas d'autre étagère quand celle prévue est pleine" },
+            { "Off: when the planned rack is full, the carton goes into a rack without a plan. On: it waits until there is room again.", "Désactivé : si l'étagère prévue est pleine, le carton va dans une étagère sans plan. Activé : il attend qu'il y ait de la place." },
+            { "Sign above planned racks", "Panneau au-dessus des étagères planifiées" },
+            { "Shows above the rack which product groups belong there.", "Affiche au-dessus de l'étagère les groupes de produits qui y vont." },
+            { "Change storage plan", "Modifier le plan de la réserve" },
+            { "Set product groups", "Choisir les groupes de produits" },
+            { "What belongs in this rack?", "Que range-t-on dans cette étagère ?" },
+            { "The stock helpers bring these product groups here and nothing else. Nothing chosen: everything is allowed.", "Les assistants de réserve apportent ici ces groupes de produits et rien d'autre. Aucun choix : tout est permis." },
+            { "Allow everything", "Tout autoriser" },
+            { "In the rack: empty", "Dans l'étagère : vide" },
+            { "In the rack: ", "Dans l'étagère : " },
+            { "Everything is allowed.", "Tout est permis." },
+            { "Only: ", "Seulement : " },
         };
     }
 }

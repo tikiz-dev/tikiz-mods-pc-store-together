@@ -38,6 +38,7 @@ jobs:
           - { mod: WorkshopJobs, name: Tikiz Workshop Jobs, file: 8536824, id: 47940424957997 }
           - { mod: MailInRepairs, name: Tikiz Mail-in Repairs, file: 8539899, id: 47940424957998 }
           - { mod: PriceTags, name: Tikiz Price Tags, file: 8571264, id: 47940424958006 }
+          - { mod: StoragePlan, name: Tikiz Storage Plan, file: 8742573, id: 47940424958015 }
     steps:
       - name: Get the ZIP from the release
         id: zip

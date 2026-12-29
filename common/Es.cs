@@ -1133,6 +1133,23 @@ namespace Tikiz
             { "New hires start slow. Every piece of work done brings experience, and every level a skill point.", "Quien empieza va despacio. Cada trabajo hecho da experiencia y cada nivel un punto de habilidad." },
             { "Fetches two or more cartons with the trolley, up to five at once depending on her skill.", "Trae dos o más cajas con el carrito, hasta cinco a la vez según su habilidad." },
             { "No way to the workshop storage. Move the furniture that blocks the passage.", "No hay paso al almacén del taller. Mueve el mueble que bloquea el paso." },
+            { "Plan the rack", "Planificar el estante" },
+            { "Look at a carton rack in the storage and press it.", "Mira un estante de cajas del almacén y púlsala." },
+            { "Move cartons that stand in the wrong rack", "Mover las cajas que están en el estante equivocado" },
+            { "The helpers carry cartons from the wrong rack to the right one: on every fourth trip, and whenever there is nothing else to do.", "Los ayudantes llevan las cajas del estante equivocado al correcto: en uno de cada cuatro viajes y siempre que no haya otra cosa que hacer." },
+            { "No other rack when the planned one is full", "Ningún otro estante si el previsto está lleno" },
+            { "Off: when the planned rack is full, the carton goes into a rack without a plan. On: it waits until there is room again.", "Desactivado: si el estante previsto está lleno, la caja va a un estante sin plan. Activado: espera hasta que haya sitio." },
+            { "Sign above planned racks", "Cartel sobre los estantes planificados" },
+            { "Shows above the rack which product groups belong there.", "Muestra sobre el estante qué grupos de productos van ahí." },
+            { "Change storage plan", "Cambiar el plan del almacén" },
+            { "Set product groups", "Elegir grupos de productos" },
+            { "What belongs in this rack?", "¿Qué va en este estante?" },
+            { "The stock helpers bring these product groups here and nothing else. Nothing chosen: everything is allowed.", "Los ayudantes de almacén traen aquí estos grupos de productos y nada más. Sin elección: todo está permitido." },
+            { "Allow everything", "Permitir todo" },
+            { "In the rack: empty", "En el estante: vacío" },
+            { "In the rack: ", "En el estante: " },
+            { "Everything is allowed.", "Todo está permitido." },
+            { "Only: ", "Solo: " },
         };
     }
 }

@@ -129,6 +129,32 @@ namespace Tikiz.Common
         }
     }
 
+    // Which product groups a carton rack is meant for. Chosen in the window of the storage plan, also followed by the smart helpers.
+    // One bit per product group of the game, a rack without an entry takes everything.
+    internal static class RackPlan
+    {
+        internal static Dictionary<int, long> All
+        {
+            get
+            {
+                var d = AppDomain.CurrentDomain.GetData("tikiz.storageplan") as Dictionary<int, long>;
+                if (d == null) { d = new Dictionary<int, long>(); AppDomain.CurrentDomain.SetData("tikiz.storageplan", d); }
+                return d;
+            }
+        }
+
+        internal static long Bit(PartCategory c) { return 1L << (int)c; }
+
+        internal static long Of(int rack) { return All.TryGetValue(rack, out long p) ? p : 0L; }
+
+        internal static bool Has(long plan, PartCategory c) { return (plan & Bit(c)) != 0; }
+
+        internal static bool AnyFor(PartCategory c) { foreach (long p in All.Values) if (Has(p, c)) return true; return false; }
+
+        // May a carton of this group go into this rack
+        internal static bool Allows(int rack, PartCategory c) { long p = Of(rack); return p == 0 || Has(p, c); }
+    }
+
     // What a PC storage shelf is meant for. Chosen in the window of the rack signs, followed by the branch manager.
     // A shelf can have several purposes: the value is a set of bits, 0 is no purpose (anything). "Only for me" stands alone.
     internal static class RackUse

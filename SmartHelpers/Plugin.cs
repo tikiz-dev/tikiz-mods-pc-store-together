@@ -17,7 +17,7 @@ namespace Tikiz.SmartHelpers
     // Rules for the stock helpers of the game (the assistants that refill shelves and put cartons away).
     // The game leaves opened cartons and cartons the player has touched on the floor. Here you choose what the helpers do with them,
     // whether they may start new bays, and whether an empty bay keeps its label.
-    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.6.0.0")]
+    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.6.0.1")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -177,10 +177,12 @@ namespace Tikiz.SmartHelpers
             StockBoxMobility like = Template(part);
             if (like == null) return false;
             Vector3 home = like.transform.position;
+            var kind = like.Box.Contents;
             int rank = 9; float near = float.MaxValue;
             foreach (ShelfUnit u in ShelfUnit.All())
             {
                 if (u == null || !u.IsDocumentReady || u.Definition == null || !u.Definition.cartonStorage || !u.HasStateAuthority) continue;
+                if (kind != null && !RackPlan.Allows(u.InstanceId, kind.Category)) continue;
                 for (int i = 0; i < u.Definition.SlotCount && i < 32; i++)
                 {
                     if (StockBoxMobility.OnStorageRack(u.InstanceId, i) != null || !StockBoxMobility.FitsStorageSlot(like.Box.Definition, u.Definition, i)) continue;
