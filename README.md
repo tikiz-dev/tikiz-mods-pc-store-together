@@ -24,6 +24,7 @@ Seventeen small, separate BepInEx mods for [PC Store Together](https://store.ste
 | **Tikiz Mail-in Repairs** | Repair jobs and bought PCs by post: two pallets beside the shop door, one where PCs arrive with the delivery van and one where finished PCs leave and are paid automatically | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/46) |
 | **Tikiz Price Tags** | Bigger, easier to read price tags on the sales shelves: size up to 200 % (never into the next slot), bold price, white, yellow or dark | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/54) |
 | **Tikiz Storage Plan** | Product groups for every storage rack, the stock helpers follow the plan and sort cartons over | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/63) |
+| **Tikiz PC X-Ray** | Look at a PC and see every part without opening it | [Nexus](https://www.nexusmods.com/pcstoretogether/mods/64) |
 
 Version numbers start with the game version they were made for: `1.3.0.x` was made for game version 1.3.0 (Steam build 27037810). Every mod has its own number and only gets a new one when it has changed, so the mods can be at different numbers.
 
@@ -147,6 +148,11 @@ Version numbers start with the game version they were made for: `1.3.0.x` was ma
 - The stock helpers put cartons only where they belong and carry cartons from the wrong rack over, on every fourth trip and whenever there is nothing else to do.
 - When the planned rack is full the carton goes into a rack without a plan, or waits (switch). A sign above the rack shows its groups. The plan of the host counts.
 
+## Tikiz PC X-Ray
+- Look at any PC in the shop and a small card shows the case, every part and the free slots, without taking it apart. Broken parts are not marked.
+- Your own PCs get one more line: ready for sale, or what is still left to do.
+- The card can appear all the time or only while a key is held, on the left or on the right, with or without the specifications.
+
 ## Settings
 All keys and options are in the game's own settings menu under **Tikiz-Mods**: the mods on the left, the options of one of them on the right, with a short explanation each. Every mod has its own on/off switch there.
 
@@ -196,6 +202,7 @@ Sechzehn kleine, getrennte BepInEx-Mods für PC Store Together. Installiere nur,
 - **Tikiz Mail-in Repairs:** Reparaturaufträge und gekaufte PCs per Post. Neben der Ladentür liegen zwei Paletten mit Schild: Auf ANLIEFERUNG kommen die PCs mit dem Lieferwagen an, von ABHOLUNG gehen fertige PCs wieder raus und werden automatisch bezahlt. Abstellen wie an der Werkbank (zielen, Taste drücken), unfertige PCs werden mit rotem Umriss abgelehnt. Alles einzeln schaltbar. Die Filialleitung holt die PCs von der Palette und bringt fertige selbst hin.
 - **Tikiz Price Tags:** größere Preisschilder an den Verkaufsregalen (bis 200 %, Standard 150 %, nie ins Nachbarfach), Preis fett, Farbe weiß, gelb oder dunkel.
 - **Tikiz Storage Plan:** Warengruppen je Lagerregal (**L**). Die Lagerhelfer räumen nur passend ein und tragen falsch stehende Kartons um, bei jedem vierten Weg und wenn sonst nichts zu tun ist.
+- **Tikiz PC X-Ray:** PC ansehen, und eine kleine Karte zeigt Gehäuse, Teile und freie Plätze, ohne ihn zu zerlegen. Bei eigenen PCs steht dabei, ob sie bereit zum Verkauf sind. Defekte Teile verrät sie nicht.
 - **Tikiz Skip Intro:** überspringt die 9 Sekunden Logos vor dem Hauptmenü, auf Wunsch nur per Tastendruck.
 
 **Einstellungen:** alle Tasten und Optionen im Einstellungsmenü des Spiels unter **Tikiz-Mods**, jede Mod mit eigenem Schalter.
