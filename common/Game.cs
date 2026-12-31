@@ -129,6 +129,29 @@ namespace Tikiz.Common
         }
     }
 
+    // Our files next to the save are named after the slot. The first line says which shop they belong to, so a new shop in a slot
+    // that was cleared does not take over the staff of the old one. Files from before that line are accepted.
+    internal static class SlotFile
+    {
+        internal static string Id { get { PcStore.Shop.StoreCareer c = PcStore.Shop.StoreCareer.Instance; return c != null ? c.AnalyticsCareerId ?? "" : ""; } }
+
+        internal static string Head { get { return Id.Length > 0 ? "career " + Id + "\n" : ""; } }
+
+        internal static string[] Read(string path, BepInEx.Logging.ManualLogSource log)
+        {
+            string[] all = System.IO.File.ReadAllLines(path);
+            string id = Id;
+            foreach (string l in all)
+                if (l.StartsWith("career ", StringComparison.Ordinal) && id.Length > 0 && l.Substring(7).Trim() != id)
+                {
+                    System.IO.File.Copy(path, path + ".old", true);
+                    log.LogInfo(System.IO.Path.GetFileName(path) + " belongs to another shop and is not used");
+                    return new string[0];
+                }
+            return all;
+        }
+    }
+
     // Which product groups a carton rack is meant for. Chosen in the window of the storage plan, also followed by the smart helpers.
     // One bit per product group of the game, a rack without an entry takes everything.
     internal static class RackPlan

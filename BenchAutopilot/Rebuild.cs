@@ -28,8 +28,9 @@ namespace Tikiz.BenchAutopilot
         private PcAssembly planFor;
         private float planNext;
         private string planBlock = "", planReason = "", planUsed = "";
+        private bool planWeak;
         // PCs that are built from a plan of their own, by machine. The others follow the plan in the settings.
-        private readonly Dictionary<int, string> planOf = new Dictionary<int, string>();
+        private Dictionary<int, string> planOf = new Dictionary<int, string>();
         private int planMissing, planOpen, planInside;
 
         private Rebuild Running(PcAssembly a) { foreach (Rebuild r in rebuilds) if (!r.Done && r.A == a) return r; return null; }
@@ -92,10 +93,40 @@ namespace Tikiz.BenchAutopilot
         private static int Times(List<int> l, int id) { int n = 0; foreach (int x in l) if (x == id) n++; return n; }
 
         // Was andere laufende Umbauten noch brauchen
-        private int Promised(int part, PcAssembly except)
+        private int Promised(int part, PcAssembly except, bool jobsOnly = false) { return OwnPromised(part, except, jobsOnly) + Crew.Promised(BookName, part, except, jobsOnly); }
+
+        // The workshop workers build at several benches at once, in a DLL of their own. Only there this is true.
+        internal bool Team { get; set; }
+        private string BookName { get; set; } = "";
+        // Workers only: parts for a new PC that does not exist yet, somebody is on the way to start it (part, only customer jobs)
+        internal Func<int, bool, int> Coming { get; set; }
+
+        internal void Book(string name)
+        {
+            BookName = name; Crew.Apart[name] = before;
+            Crew.Open(name, (part, pc, jobs) => OwnPromised(part, pc as PcAssembly, jobs), (part, pc, jobs) => OwnClaimed(part, pc as PcAssembly, jobs, true));
+        }
+
+        // Set aside for this job by the player in the mail app: the game has taken these off already
+        private static int Reserved(PcAssembly a, int part) { return a.RepairJobId > 0 && a.WorkshopLedger != null ? a.WorkshopLedger.JobReservation(a.RepairJobId, part).New : 0; }
+
+        // What open customer jobs still wait for is not for PCs without a customer. A PC that is being worked on keeps what it was promised.
+        // At the player's own bench the player decides.
+        private int JobsFirst(int part, PcAssembly a)
+        {
+            if (BookName == "bench" || a.RepairJobId != 0 || firm.Contains(a)) return 0;
+            // Only the parts it was promised: a PC that has just been looked into may need more, and there the customers come first
+            Rebuild r = Running(a);
+            if (r != null && Times(r.Want, part) > 0) return 0;
+            int n = Crew.JobNeed(part);
+            return n == 0 ? 0 : Math.Max(0, n - Promised(part, null, true) - Claimed(part, null, true));
+        }
+
+        private int OwnPromised(int part, PcAssembly except, bool jobsOnly)
         {
             int n = 0;
-            foreach (Rebuild r in rebuilds) if (!r.Done && r.A != except && Workable(r.A)) n += Math.Max(0, Times(r.Want, part) - Inside(r.A, part));
+            foreach (Rebuild r in rebuilds) if (!r.Done && r.A != except && Workable(r.A) && (!jobsOnly || r.A.RepairJobId != 0)) n += Math.Max(0, Times(r.Want, part) - Inside(r.A, part) - Reserved(r.A, part));
+            if (Coming != null) n += Coming(part, jobsOnly);
             return n;
         }
 
@@ -103,7 +134,7 @@ namespace Tikiz.BenchAutopilot
         {
             if (a == planFor && Time.unscaledTime < planNext) return;
             planFor = a; planNext = Time.unscaledTime + 0.4f;
-            planNames.Clear(); planBlock = ""; planReason = ""; planMissing = planOpen = planInside = 0; orderIds.Clear(); orderCounts.Clear(); orderUnits = comingUnits = 0; comingOnTheRoad = false; planParts = new List<int>();
+            planNames.Clear(); planWeak = false; planBlock = ""; planReason = ""; planMissing = planOpen = planInside = 0; orderIds.Clear(); orderCounts.Clear(); orderUnits = comingUnits = 0; comingOnTheRoad = JobsWait = false; planParts = new List<int>();
             string gaps = "";
             if (IsRepair(a)) { LookRepair(a); return; }
             if (IsRefurb(a)) { LookRefurb(a); return; }
@@ -125,7 +156,7 @@ namespace Tikiz.BenchAutopilot
                 if (id == shownId) continue;
                 shownId = id;
                 int need = Times(ids, id), inside = Math.Min(need, Inside(a, id)), open = need - inside;
-                int have = s.FreeBuildActive ? open : Math.Max(0, s.AvailablePartCount(id, PartCondition.New) - Promised(id, a) - Claimed(id, a));
+                int have = s.FreeBuildActive ? open : Math.Max(0, s.AvailablePartCount(id, PartCondition.New) - Promised(id, a) - Claimed(id, a) - JobsFirst(id, a));
                 int gap = Math.Max(0, open - have);
                 missing += gap; planOpen += open; planInside += inside;
                 LookOrder(a, s, id, open, gap);
@@ -143,6 +174,7 @@ namespace Tikiz.BenchAutopilot
             else if (a.RepairJobId != 0) planBlock = T("Kunden-PCs werden nicht umgebaut. Reparieren ist in den Einstellungen aus.", "Customer PCs are not rebuilt. Repairing is off in the settings.");
             else if (PcAssembly.OriginCondition(a.CaseOrigin) == PartCondition.Broken) planBlock = T("Das Gehäuse ist defekt, so wäre der PC unverkäuflich.", "The case is broken, so the PC could not be sold.");
             else if (!board || !cpu) planBlock = T("Der Vorlage fehlt Mainboard oder CPU.", "The plan has no motherboard or CPU.");
+            else { planBlock = Weak(a.Catalog, planParts); planWeak = planBlock.Length > 0; }
             planReason = planBlock; planMissing = missing;
             if (planBlock.Length == 0 && missing > 0) planBlock = T("Fehlt neu im Werkstattlager: ", "Missing new in workshop storage: ") + gaps;
         }

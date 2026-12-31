@@ -39,10 +39,17 @@ namespace Tikiz.BranchManager
                 h.Patch(AccessTools.Method(typeof(PcMobility), "Render"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRender)));
                 h.Patch(AccessTools.Method(typeof(StockBoxMobility), "Render"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRender)));
                 h.Patch(AccessTools.PropertyGetter(typeof(PcMobility), "RepairSavePosition"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterSavePosition)));
+                h.Patch(AccessTools.Method(typeof(PcAssembly), "CaptureRepairPc"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterCapturePc)));
                 h.Patch(AccessTools.Method(typeof(StockBox), "CaptureCarton"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterCarton)));
                 canCarry = true;
             }
             catch (Exception e) { L.LogWarning("Carrying not possible: " + e.Message); }
+        }
+
+        // A PC in her hands is saved lying straight where it was taken from, not turned the way she carries it
+        private static void AfterCapturePc(PcAssembly __instance, PcStore.Shop.SavedRepairPc __result)
+        {
+            if (I != null && __result != null && I.load is PcMobility pc && ReferenceEquals(pc.Assembly, __instance)) __result.rotation = pc.UncarriedRotation;
         }
 
         private bool canCarry;
@@ -134,8 +141,10 @@ namespace Tikiz.BranchManager
             if (look != null)
             {
                 WardrobeLook w = StaffCast.At(woman.Value ? 1 : 0);
-                w.Body = woman.Value ? 1 : 0; w.Face = woman.Value ? 0 : 1; w.Hair = woman.Value ? 11 : 4; w.HairColour = woman.Value ? 1 : 0; w.TopColour = 1; w.Glasses = 1; w.Beard = 0;
-                look.ApplyStaff(w);
+                w.Body = woman.Value ? 1 : 0; w.Face = woman.Value ? 0 : 1; w.Hair = woman.Value ? 11 : 4; w.HairColour = woman.Value ? 1 : 0; w.Glasses = 1; w.Beard = 0;
+                // White shirt, suit trousers, dress shoes. The game has suit trousers only for the male body, the woman wears the narrow black ones.
+                w.Top = 1; w.TopColour = 1; w.Trousers = woman.Value ? 0 : 1; w.Shoes = 0;
+                Outfit.Dress(look, w, new Color(0.97f, 0.97f, 0.96f), L);
             }
             anim = body.GetComponent<Animator>();
             if (anim != null) { anim.runtimeAnimatorController = people.BodyAnimator; anim.applyRootMotion = false; }
@@ -226,9 +235,12 @@ namespace Tikiz.BranchManager
         private void Turn(Vector3 to, float speed) { body.transform.rotation = Quaternion.RotateTowards(body.transform.rotation, Quaternion.LookRotation(to), speed * Time.deltaTime); }
 
         // ---------------------------------------------------------------- Carrying
+        // Still in her hands, and still there: a PC that left the game on the way counts as null, and so do empty hands
+        private bool Holds(CarriedObject o) { return o != null && o.Object != null && o.Object.IsValid && load == o; }
+
         private bool PickUp(CarriedObject o)
         {
-            if (!canCarry || o == null || o.Object == null || !o.Object.IsValid || !o.HasStateAuthority || o.IsCarried || o.IsFalling) return false;
+            if (!canCarry || o == null || o.Object == null || !o.Object.IsValid || !o.HasStateAuthority || o.IsCarried || o.IsFalling || o is StockBoxMobility held && held.IsStaffCarried || o is PcMobility pc && Crew.Owned(pc.Assembly)) return false;
             load = o;
             try { Colliders.Invoke(o, new object[] { false }); } catch (Exception) { }
             return true;

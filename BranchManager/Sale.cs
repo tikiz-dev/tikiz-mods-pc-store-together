@@ -43,7 +43,7 @@ namespace Tikiz.BranchManager
             try
             {
                 if (!System.IO.File.Exists(f)) return;
-                foreach (string line in System.IO.File.ReadAllLines(f))
+                foreach (string line in SlotFile.Read(f, L))
                 {
                     string[] x = line.Split(' ');
                     if (x.Length == 2 && int.TryParse(x[0], out int id) && int.TryParse(x[1], out int cents)) ownPrices[id] = cents;
@@ -61,6 +61,7 @@ namespace Tikiz.BranchManager
             foreach (PcMobility m in SceneSet<PcMobility>.Active) if (m != null && m.Assembly != null) here.Add(m.Assembly.MachineId);
             foreach (int id in new List<int>(ownPrices.Keys)) if (!here.Contains(id)) ownPrices.Remove(id);
             var b = new System.Text.StringBuilder();
+            b.Append(SlotFile.Head);
             foreach (KeyValuePair<int, int> q in ownPrices) b.Append(q.Key).Append(' ').Append(q.Value).Append('\n');
             try { System.IO.File.WriteAllText(PriceFile, b.ToString()); } catch (System.Exception e) { L.LogWarning("Prices: " + e.Message); }
         }
@@ -159,7 +160,7 @@ namespace Tikiz.BranchManager
             if (!PickUp(pc)) yield break;
             stepAt = 1;
             yield return WalkTo(shelf.transform.position, shelf.transform);
-            if (!arrived || load != pc || PcMobility.OnDisplay(shelf.InstanceId, slot) != null) yield break;
+            if (!arrived || !Holds(pc) || PcMobility.OnDisplay(shelf.InstanceId, slot) != null) yield break;
             stepAt = 2;
             string t = Title(pc);
             int price = SalePrice(pc);

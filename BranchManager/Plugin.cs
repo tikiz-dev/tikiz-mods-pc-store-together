@@ -18,7 +18,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.6.0.0")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.6.1.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -73,6 +73,7 @@ namespace Tikiz.BranchManager
             fee = Config.Bind("Pay", "HireCost", 5000, new ConfigDescription("Hiring fee in dollars.", null, "hidden"));
             wage = Config.Bind("Pay", "DailyWage", 100, new ConfigDescription("Wage per productive day in dollars.", null, "hidden"));
             var h = new Harmony("tikiz.branchmanager");
+            try { Edge.Attach(h); } catch (Exception e) { L.LogWarning("Line of the game above the plan: " + e.Message); }
             try
             {
                 h.Patch(AccessTools.Method(typeof(StoreCareer), "Capture"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterCapture)));
@@ -80,6 +81,7 @@ namespace Tikiz.BranchManager
                 h.Patch(AccessTools.Method(typeof(StoreManagementApp), "StaffSignature"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterSignature)));
             }
             catch (Exception e) { L.LogWarning("Employees page not possible: " + e.Message); }
+            try { SetupHelpers(h); } catch (Exception e) { L.LogWarning("Stock assistant: " + e.Message); }
             try { h.Patch(AccessTools.PropertyGetter(typeof(ShopProgress), "WorkshopCapacity"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterCapacity))); }
             catch (Exception e) { L.LogWarning("Number of jobs stays as in the game: " + e.Message); }
             InitFigure(h);
@@ -89,6 +91,7 @@ namespace Tikiz.BranchManager
             InitWatch(h);
             InitWork(h);
             InitTradeLimit(h);
+            InitRedraw(h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Branch Manager ready");
         }
@@ -111,12 +114,12 @@ namespace Tikiz.BranchManager
             if (p == path) return;
             path = p; hired = shift = false; paidDay = today = jobs = bought = orders = 0; spent = stockSpent = 0L; last = ""; since = 0f; version++;
             ResetSkills();
-            asked.Clear(); told.Clear(); since8.Clear(); refused.Clear(); held.Clear(); tryNext.Clear(); recent.Clear(); homes.Clear(); mine.Clear(); empties.Clear();
+            asked.Clear(); told.Clear(); since8.Clear(); refused.Clear(); held.Clear(); tryNext.Clear(); homes.Clear(); mine.Clear(); empties.Clear();
             if (!File.Exists(p)) return;
             try
             {
                 bool skilled = false;
-                foreach (string line in File.ReadAllLines(p))
+                foreach (string line in SlotFile.Read(p, L))
                 {
                     if (line.StartsWith("name ", StringComparison.Ordinal)) { given = Clean(line.Substring(5)); continue; }
                     string[] f = line.Split(' ');
@@ -139,14 +142,33 @@ namespace Tikiz.BranchManager
             if (__result == null || I == null || I.path == null || __instance != Career) return;
             try
             {
-                if (I.path != FileOf || (!I.hired && !File.Exists(I.path))) return;
-                string t = "hired " + (I.hired ? 1 : 0) + "\nshift " + (I.shift ? 1 : 0) + "\npaid " + I.paidDay + "\nday " + I.today + "\nstock " + I.stockSpent + "\n" + I.SkillLines();
-                if (!File.Exists(I.path) || File.ReadAllText(I.path) != t) File.WriteAllText(I.path, t);
+                I.WriteFile();
             }
             catch (Exception e) { L.LogWarning("File: " + e.Message); }
         }
 
-        private void OnSwitch(bool on) { since = 0f; version++; Unwatch(); Stop(); if (!on) { Dismiss(); if (sheet != null) { Destroy(sheet.gameObject); sheet = null; } } }
+        private void WriteFile()
+        {
+            if (path != FileOf || (!hired && !File.Exists(path))) return;
+            string t = SlotFile.Head + "hired " + (hired ? 1 : 0) + "\nshift " + (shift ? 1 : 0) + "\npaid " + paidDay + "\nday " + today + "\nstock " + stockSpent + "\n" + SkillLines();
+            if (!File.Exists(path) || File.ReadAllText(path) != t) File.WriteAllText(path, t);
+        }
+
+        private void OnSwitch(bool on)
+        {
+            since = 0f; version++; Unwatch(); Stop();
+            if (on) return;
+            Dismiss();
+            if (sheet != null) { Destroy(sheet.gameObject); sheet = null; }
+            // From here on the saves no longer write our file: note it now, together with a save, and read it again when switched on
+            try { if (Ready && path == FileOf) { WriteFile(); Career.Save(); } } catch (Exception e) { L.LogWarning("Switch: " + e.Message); }
+            // The workshop crew goes on with the same notes about PCs, so only her own are dropped
+            path = null; ownOf = null; pricesOf = null; Crew.Withdraw(); if (engine != null) engine.ForgetOwn();
+            Crew.LastOne();
+        }
+
+        // Leaving a save: machine numbers start again in every save, so nothing may be carried over
+        private void Closed() { ownOf = null; pricesOf = null; ownBuilt.Clear(); Crew.Built.Clear(); Crew.Withdraw(); if (engine != null) engine.Forget(); }
 
         // ---------------------------------------------------------------- Money
         // What may be spent right now
@@ -156,7 +178,11 @@ namespace Tikiz.BranchManager
             {
                 long n = Shop.AvailableCashCents - Cents(buffer.Value);
                 if (!bills.Value) return n;
+                n -= BankShare.WeekDue;   // the flexible credit of Tikiz Bank
                 int day = Career.Clock.Day;
+                // The game does not know the wages of the people from these mods: the branch manager and the workshop crew
+                if (hired && shift) n -= wage.Value * 100L * (paidDay == day ? 6 : 7);
+                n -= Crew.WageWeek;
                 for (int d = day; d < day + 7; d++)
                 {
                     if (!Career.CalendarAmounts(d, out long rent, out long wages, out long loan, out long overdue)) continue;
@@ -169,13 +195,15 @@ namespace Tikiz.BranchManager
         private void Worked()
         {
             int day = Career.Clock.Day;
-            if (paidDay == day) return;
+            // Never below zero: without the money it is paid with the next piece of work
+            if (paidDay == day || Shop.AvailableCashCents < wage.Value * 100L) return;
             paidDay = day;
             Shop.MasterAccrueCashierWages(wage.Value * 100L);
             Shop.MasterPayCashierWages(wage.Value * 100L);
         }
 
         private float notifyLate;
+        private bool wasReady;
 
         // Finished repairs whose customer does not know yet get the "ready" mail, wherever the PC stands
         private void Unnotified()
@@ -193,7 +221,6 @@ namespace Tikiz.BranchManager
             Worked();
             Learned(xp);
             last = text; version++;
-            Remember(text);
             L.LogInfo("Day " + Career.Clock.Day + ": " + text);
             if (!notices.Value) return;
             try { if (StoreCareerHud.Instance != null && HudAnnounce != null) HudAnnounce.Invoke(StoreCareerHud.Instance, new object[] { T("Filialleitung", "Branch manager"), text, new Color(0.55f, 0.85f, 0.6f) }); }
@@ -211,10 +238,14 @@ namespace Tikiz.BranchManager
             try { Note(); } catch (Exception e) { noteNext = Time.unscaledTime + 10f; L.LogWarning("Price note: " + e.Message); }
             try
             {
-                if (!Ready) { since = 0f; if (Career == null || !Career.Initialized) path = null; if (body != null) { Stop(); Dismiss(); } return; }
-                Load();
+                if (!Ready) { since = 0f; wasReady = false; if (body != null) { Stop(); Dismiss(); } if ((Career == null || !Career.Initialized) && path != null) { path = null; Closed(); } return; }
+                if (!wasReady) { wasReady = true; if (Crew.Here) pickNext = Mathf.Max(pickNext, Time.time + 2f); }
+                if (engine != null) { if (!engine.Same(Shop)) { path = null; ownOf = null; } engine.JobsSelf = !orderParts.Value; }
+                Load(); LoadOwn();
                 int day = Career.Clock.Day;
                 if (day != today) { today = day; jobs = bought = orders = 0; spent = stockSpent = 0L; version++; }
+                bool work = hired && shift && Unlocked && Career.Clock.Phase != ShopPhase.DailyReport && !(onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open);
+                try { ForCrew(work); } catch (Exception e) { crewNext = Time.unscaledTime + 30f; L.LogWarning("Workshop crew: " + e); }
                 if (!hired || !shift || !Unlocked) { if (body != null) { Stop(); Dismiss(); } return; }
                 ShopPhase ph = Career.Clock.Phase;
                 if (ph == ShopPhase.DailyReport) { since = 0f; if (task.Count > 0) Stop(); return; }
@@ -245,8 +276,9 @@ namespace Tikiz.BranchManager
                 if (since < OfficeSeconds) return;
                 since = 0f;
                 if (DoJob() || DoBusinessMail() || DoMoney() || DoJunk() || ReadMail() || DoComplaints()) { visit = true; return; }
-                if (visit) { visit = false; pickNext = 0f; }
                 officeNext = Time.time + 30f * OfficeSeconds; urgentNext = Time.time + 20f;
+                // First a look at what else there is to do, only then the way to the service desk
+                if (visit) { visit = false; pickNext = 0f; if (figure && atDesk) return; }
                 // Nothing left at the computer: wait at the service desk instead
                 if (figure && atDesk) { Begin(ToRest(), T("geht zum Tresen und wartet", "walks to the desk and waits")); return; }
             }

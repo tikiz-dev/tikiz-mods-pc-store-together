@@ -63,7 +63,7 @@ namespace Tikiz.BranchManager
         {
             buyPcs = Config.Entry("Trade", "BuyPcs", true, "PCs aus dem Tradeyard", "PCs from the Tradeyard", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft PCs aus den Tradeyard-Anzeigen, wenn genug Gewinn drin ist.|Buys PCs from the Tradeyard listings if there is enough profit.");
             walkIns = Config.Entry("Trade", "WalkIns", true, "PCs von Verkäufern im Laden", "PCs from sellers in the shop", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft Leuten PCs ab, die damit zum Technikservice kommen.|Buys PCs from people who bring them to the service desk.");
-            minProfit = Choice("Trade", "MinProfit", "$100", "Mindestgewinn je PC", "Least profit per PC", List("$0", "$50", "$100", "$150", "$200", "$300", "$500", "$750", "$1000"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Darunter wird nicht gekauft. Nach Abzug von Kaufpreis und Reparatur.|Nothing is bought below this, after price and repair.");
+            minProfit = Choice("Trade", "MinProfit", "$100", "Mindestgewinn je PC", "Least profit per PC", List("$0", "$50", "$100", "$150", "$200", "$300", "$500", "$750", "$1000", "any"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Darunter wird nicht gekauft. Nach Abzug von Kaufpreis und Reparatur. Mit \"Egal, jeden kaufen\" zählt der Gewinn nicht: gut, wenn du jeden PC nach deiner Vorlage umbauen lässt, denn die Schätzung kennt den Umbau nicht.|Nothing is bought below this, after price and repair. With \"Any, buy every PC\" the profit does not count: good if every PC is rebuilt from your build plan, because the estimate does not know about that.", names: "any=Egal, jeden kaufen/Any, buy every PC");
             careful = Config.Entry("Trade", "Careful", true, "Unbekannte Fehler", "Unknown faults", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Ist der Fehler unbekannt, zählt der teuerste mögliche oder der durchschnittliche.|If the fault is unknown, the most expensive one counts, or the average.", names: "True=Vorsichtig rechnen/Calculate carefully;False=Mutig rechnen/Calculate boldly");
             maxOpen = Choice("Trade", "MostOpen", "12", "Angekaufte PCs auf Vorrat", "Bought PCs in reserve", List("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "∞"), group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Kauft nicht weiter, solange so viele angekaufte PCs noch nicht im Verkauf stehen, umgebaut oder nicht. PCs im Verkaufsregal zählen nicht mit. Über 12 geht es nur mit \"Bis zu 24 angekaufte PCs\".|Stops buying while this many bought PCs are not on sale yet, rebuilt or not. PCs on a sales display do not count. More than 12 needs \"Up to 24 bought PCs\".", names: "∞=Ohne eigene Grenze/No limit of her own");
             moreOpen = Config.Entry("Trade", "UpTo24", false, "Bis zu 24 angekaufte PCs", "Up to 24 bought PCs", group: "5|PCs und Teile ankaufen|Buying PCs and parts", help: "Das Spiel nimmt höchstens 12 angekaufte PCs an, die noch nicht verkauft sind. Danach kauft niemand mehr an, auch du nicht, und keine Verkäufer kommen in den Laden. Mit diesem Schalter sind es 24, mehr fasst der Spielstand nicht. Gilt auch, wenn du selbst ankaufst und der Ankauf der Filialleitung aus ist.|The game takes at most 12 bought PCs that are not sold yet. After that nobody can buy, you neither, and no sellers come into the shop. With this switch it is 24, the save holds no more. It also counts when you buy yourself and the branch manager's buying is off.");
@@ -118,6 +118,9 @@ namespace Tikiz.BranchManager
         // Why the last deal was "no", with the numbers behind it
         private string noWhy = "";
 
+        // The least profit that is wanted. "any": every PC is bought, whatever the estimate says.
+        private long Least(bool pc) { return pc && minProfit.Value == "any" ? long.MinValue / 4 : Cents(pc ? minProfit.Value : minPart.Value); }
+
         // done: bought or haggled, poor: not worth it, no: not possible right now (noWhy says why)
         private string Deal(MachineSpawner book, TradeOffer o, long free)
         {
@@ -133,7 +136,7 @@ namespace Tikiz.BranchManager
             TradeSheet sheet = book.TradeSheetOf(in offer);
             if (sheet == null || !sheet.Valid) { noWhy = T("Der PC lässt sich nicht bewerten.", "The PC cannot be valued."); return "no"; }
             long worth = pc ? (careful.Value ? sheet.NetWorst : ((long)sheet.NetBest + sheet.NetWorst) / 2) : sheet.StockCents;
-            long least = Cents(pc ? minProfit.Value : minPart.Value);
+            long least = Least(pc);
             string title = TradeInText.Title(in offer, sheet);
             int step = Number(haggle.Value) / 10;
             int want = step > 0 ? TradeInRules.CounterCents(in offer, step) : 0;

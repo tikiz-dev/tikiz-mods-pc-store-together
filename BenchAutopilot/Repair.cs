@@ -19,7 +19,7 @@ namespace Tikiz.BenchAutopilot
     public sealed partial class Plugin
     {
         // Hardware faults whose cause the autopilot has already looked for. Only then are the missing parts known.
-        private readonly HashSet<int> found = new HashSet<int>();
+        private HashSet<int> found = new HashSet<int>();
 
         private bool IsRepair(PcAssembly a) { return repair.Value && a != null && a.RepairJobId > 0; }
 
@@ -133,7 +133,7 @@ namespace Tikiz.BenchAutopilot
         }
 
         // In which condition a part is at hand for this PC: the customer's own first, then the workshop
-        private static bool AtHand(PcAssembly a, RepairJob job, int part, bool ownToo, out PartCondition c)
+        private bool AtHand(PcAssembly a, RepairJob job, int part, bool ownToo, out PartCondition c)
         {
             foreach (PartCondition k in new[] { PartCondition.New, PartCondition.Used })
             {
@@ -143,10 +143,18 @@ namespace Tikiz.BenchAutopilot
             foreach (PartCondition k in new[] { PartCondition.New, PartCondition.Used })
             {
                 c = k;
-                if (a.WorkshopLedger.JobAllowsPartCondition(job.Id, part, k) && a.WorkshopLedger.AvailablePartCount(part, k, job.Id) > 0) return true;
+                if (a.WorkshopLedger.JobAllowsPartCondition(job.Id, part, k) && Left(a, job.Id, part, k) > 0) return true;
             }
             c = PartCondition.New;
             return false;
+        }
+
+        // How many this customer PC may take from the workshop: less what is promised to PCs others are working on
+        private int Left(PcAssembly a, int job, int part, PartCondition k)
+        {
+            int n = a.WorkshopLedger.AvailablePartCount(part, k, job);
+            if (k == PartCondition.Used) return n - KeptApart(part, a) - (Team ? OwnPromised(part, a, false) : 0);
+            return Team ? FreeForJob(part, job, a) : n - Promised(part, a) - Crew.Claimed(BookName, part, a, false);
         }
 
         // What the job needs from the workshop, as far as it may already be known
@@ -180,7 +188,7 @@ namespace Tikiz.BenchAutopilot
             foreach (int id in new HashSet<int>(planParts))
             {
                 int need = Times(planParts, id), inside = job.Kind == RepairKind.ExactPartsCommission ? Math.Min(need, Inside(a, id)) : 0, open = need - inside;
-                int have = s.AvailablePartCount(id, PartCondition.New, job.Id) + (job.Kind == RepairKind.HardwareFault ? s.AvailablePartCount(id, PartCondition.Used, job.Id) : 0);
+                int have = Math.Max(0, Left(a, job.Id, id, PartCondition.New)) + (job.Kind == RepairKind.HardwareFault ? Math.Max(0, Left(a, job.Id, id, PartCondition.Used)) : 0);
                 if (s.FreeBuildActive) have = open;
                 int gap = Math.Max(0, open - have);
                 planOpen += open; planInside += inside; planMissing += gap;
@@ -188,7 +196,9 @@ namespace Tikiz.BenchAutopilot
                 {
                     var d = s.GetComponent<DeliveryService>();
                     int road = d != null ? d.IncomingUnits(id) : 0, box = s.PhysicalUnitsForJob(id);
-                    int buy = Math.Max(0, gap - Math.Max(0, road + box - Promised(id, a) - Claimed(id, a)));
+                    // What others were promised is taken from the storage first, only the rest of it from what is coming
+                    int spare = s.AvailablePartCount(id, PartCondition.New, job.Id) - Promised(id, a) - Claimed(id, a);
+                    int buy = Math.Max(0, gap - Math.Max(0, road + box + Math.Min(0, spare)));
                     if (buy > 0) { orderIds.Add(id); orderCounts.Add(buy); orderUnits += buy; }
                     comingUnits += gap - buy;
                     if (gap - buy > 0 && box < gap - buy) comingOnTheRoad = true;
@@ -388,10 +398,13 @@ namespace Tikiz.BenchAutopilot
                 if (built.Count == 0) throw new Halt(T("Die Teileliste dieses PCs fehlt.", "The parts list of this PC is missing."));
                 if (job.Kind == RepairKind.HardwareFault && !job.Diagnosed && !p.found.Contains(jobId)) yield return Diagnose(job);
 
+                // The parts are promised to this PC from now on, also those the look inside has shown
+                Want.Clear(); Want.AddRange(p.Needs(A, job));
+
                 // Nothing is taken apart before the new part is here
                 string gaps = "";
                 foreach (int id in p.Needs(A, job))
-                    if (!A.WorkshopLedger.FreeBuildActive && !AtHand(A, job, id, false, out _)) gaps += (gaps.Length > 0 ? ", " : "") + A.Catalog.GetOrNull(id).displayName;
+                    if (!A.WorkshopLedger.FreeBuildActive && !p.AtHand(A, job, id, false, out _)) gaps += (gaps.Length > 0 ? ", " : "") + A.Catalog.GetOrNull(id).displayName;
                 if (gaps.Length > 0) Shared.Needs[jobId] = p.Needs(A, job).ToArray(); else Shared.Needs.Remove(jobId);
                 if (gaps.Length > 0) throw new Halt(T("Fehlt im Werkstattlager: ", "Missing in workshop storage: ") + gaps + "." + (p.KeyName.Length > 0 ? T(" Bestellen mit ", " Order with ") + p.KeyName + "." : ""));
 
@@ -430,7 +443,7 @@ namespace Tikiz.BenchAutopilot
                     // Already ours from an earlier run of this job (repair stopped and continued): it stays
                     if (PcAssembly.ShopOrigin(A.InstalledOrigin(s.Id)) && built.TryGetValue(s.Id, out int was) && was != id) { built[s.Id] = id; coolerSlot = s.Id; return false; }
                     if (!change) return false;
-                    PartDefinition d = BetterCooler(A, s, id, p.CoolerBudgetCents, part => AtHand(A, job, part, false, out _));
+                    PartDefinition d = BetterCooler(A, s, id, p.CoolerBudgetCents, part => p.AtHand(A, job, part, false, out _));
                     if (d == null && p.CoolerOrder)
                     {
                         // Not in the storage: the strongest one the supplier has, then the tile orders it like any other missing part
@@ -494,8 +507,11 @@ namespace Tikiz.BenchAutopilot
                     if (part == 0) break;
                     if (round == 59) throw new Halt(T("Einbau hängt fest.", "Fitting is stuck."));
                     PartCondition c;
-                    if (!AtHand(A, job, part, !isNew, out c) && !A.WorkshopLedger.FreeBuildActive) throw new Halt(A.Catalog.GetOrNull(part).displayName + T(" fehlt im Werkstattlager.", " is missing in workshop storage."));
+                    if (!p.AtHand(A, job, part, !isNew, out c) && !A.WorkshopLedger.FreeBuildActive) throw new Halt(A.Catalog.GetOrNull(part).displayName + T(" fehlt im Werkstattlager.", " is missing in workshop storage."));
+                    bool theirs = !isNew && A.CustomerPartStock(part).Count(c) > 0;
                     yield return InstallAt(next, part, c);
+                    // A used one from the storage did it: the new one that was promised is free for others. The customer's own part going back in changes nothing.
+                    if (c == PartCondition.Used && !theirs) Want.Remove(part);
                 }
                 yield return Settle();
                 yield return CloseUp();

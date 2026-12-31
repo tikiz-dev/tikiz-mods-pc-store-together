@@ -48,6 +48,7 @@ namespace Tikiz.BenchAutopilot
             notifyHand = Config.Hidden("Bench", "NotifyAfterHand", false, "Notify the customer for PCs repaired by hand too");
             h.Patch(AccessTools.Method(typeof(CarriedObject), "CarriedByPlayer"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeCarried)));
             InitViruses(h);
+            Book("manager"); Lend();
         }
 
         private void Tell(string t) { L.LogInfo(t); }

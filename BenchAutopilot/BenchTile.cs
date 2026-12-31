@@ -158,6 +158,7 @@ namespace Tikiz.BenchAutopilot
                 return;
             }
             planNext = 0f; Look(a);
+            if (Crew.Owned(a)) { Tell(T("Daran arbeitet gerade die Werkstatt.", "The workshop crew is working on this PC.")); return; }
             if (Shared.Busy.Contains(a)) { Tell(T("Daran arbeitet gerade die Filialleitung.", "The branch manager is working on this PC.")); return; }
             if (IsRepair(a)) { PressRepair(a); return; }
             if (IsRefurb(a)) { PressRefurb(a); return; }

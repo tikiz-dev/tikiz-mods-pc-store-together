@@ -18,7 +18,8 @@ namespace Tikiz.BranchManager
     public sealed partial class Plugin
     {
         private ConfigEntry<string> complaints;
-        private readonly List<ShopGoals.PriceComplaint> complaintList = new List<ShopGoals.PriceComplaint>();
+        // two lists: the mails of one product are cleared while she still goes through all of them
+        private readonly List<ShopGoals.PriceComplaint> complaintList = new List<ShopGoals.PriceComplaint>(), clearing = new List<ShopGoals.PriceComplaint>();
         // Products waiting for your decision, in the order she found them
         private readonly List<int> askParts = new List<int>();
         // "Leave it": the price at that time. A new complaint at the same price is cleared without asking again.
@@ -71,8 +72,8 @@ namespace Tikiz.BranchManager
         {
             ShopGoals g = Goals;
             if (g == null) return;
-            g.CopyComplaints(complaintList);
-            foreach (ShopGoals.PriceComplaint c in complaintList)
+            g.CopyComplaints(clearing);
+            foreach (ShopGoals.PriceComplaint c in clearing)
                 if (c.PartId == part && !c.Deleted) { g.RequestComplaintRead(c.Day, c.PartId); g.RequestComplaintDelete(c.Day, c.PartId); }
         }
 

@@ -33,7 +33,7 @@ namespace Tikiz.BranchManager
 
         private void InitBusiness()
         {
-            business = Config.Entry("Business", "Orders", true, "Firmenbestellungen erledigen", "Handle business orders", group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Nimmt Firmenbestellungen aus den E-Mails an, bestellt fehlende Kartons und stellt sie auf die Abholpalette vor dem Laden. Firmen schreiben ab Ladenstufe 8.|Accepts business orders from the mail, orders missing boxes and puts them on the collections pallet outside. Businesses write from store level 8.");
+            business = Config.Entry("Business", "Orders", true, "Firmenbestellungen erledigen", "Handle business orders", group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Nimmt Firmenbestellungen aus den E-Mails an, bestellt fehlende Kartons und stellt sie auf die Abholpalette vor dem Laden. Arbeitet ein Lagerhelfer, überlässt sie ihm das Tragen und springt nur ein, wenn zwei Minuten nichts passiert. Firmen schreiben ab Ladenstufe 8.|Accepts business orders from the mail, orders missing boxes and puts them on the collections pallet outside. While a stock helper is at work she leaves the carrying to them and only steps in when nothing happens for two minutes. Businesses write from store level 8.");
             businessLeast = Choice("Business", "LeastProfit", "0", "Firmenbestellungen: Gewinn mindestens", "Business orders: least profit", List("0", "10", "15", "20", "25", "30"), group: "4|Teile und Ware bestellen|Ordering parts and stock", help: "Bestellungen mit weniger Gewinn bleiben in den E-Mails liegen, du entscheidest selbst.|Orders with less profit stay in the mail for you to decide.", needs: "Orders", names: "0=Jede annehmen/Accept every one;*=# %/# %");
         }
 
@@ -47,7 +47,73 @@ namespace Tikiz.BranchManager
         private static void AfterMayHandle(StockBoxMobility carton, ref bool __result)
         {
             if (!__result || I == null || carton == null) return;
-            if (I.load == carton || (carton.Box != null && I.BizKeeps(carton.Box.ContentsPartId))) __result = false;
+            if (I.load == carton || I.bizGoing == carton || (carton.Box != null && I.BizKeeps(carton.Box.ContentsPartId) && (OpenOnFloor(carton) || !I.HisBoxes(carton.Box.ContentsPartId)))) __result = false;
+        }
+
+        // The game never takes an opened box from the floor for an order. Those stay hers, or they would be unpacked onto the shelves.
+        private static bool OpenOnFloor(StockBoxMobility m) { return m.Box != null && m.Box.Open && !m.IsOnStorageRack; }
+
+        // Since game 1.6.1 the stock helpers carry the boxes of a business order to the pallet themselves. She leaves them to a helper at work
+        // and only steps in when nothing has moved for a while.
+        private static readonly FieldInfo HelperJob = AccessTools.Field(typeof(StoreCashier), "assistantJob"), HelperCarton = AccessTools.Field(typeof(StoreCashier), "assistantCarton"), HelperTour = AccessTools.Field(typeof(StoreCashier), "runKind");
+        private const int OutToPallet = 7, OntoTrolley = 6;
+        private StockBoxMobility bizGoing;
+        private float bizSince = -1f, helperSeenAt = -10f;
+        private int bizSinceReady = -1, bizSinceOrder;
+        private bool helperSeen;
+
+        private bool HelperOnDuty()
+        {
+            if (HelperWorks == null || HelperJob == null) return false;
+            if (Time.unscaledTime - helperSeenAt < 1f) return helperSeen;
+            helperSeenAt = Time.unscaledTime; helperSeen = false;
+            if (staff == null || Time.time - staffAt > 5f) { staffAt = Time.time; staff = FindObjectsByType<StoreCashier>(FindObjectsInactive.Exclude); }
+            foreach (StoreCashier c in staff) if (c != null && c.IsReady && (bool)HelperWorks.Invoke(c, null)) helperSeen = true;
+            return helperSeen;
+        }
+
+        // The game only keeps boxes for the order while the pallet has room for them. Without room they would be unpacked onto the shelves.
+        private bool HisBoxes(int part) { return HelperOnDuty() && Biz != null && Biz.HasPlaceFor(part, out _); }
+
+        // Units of this product a helper is taking to the pallet right now: in his hands, on the way to his trolley or riding on it
+        private int UnderWay(int part)
+        {
+            int n = 0;
+            if (staff == null || HelperJob == null || HelperCarton == null || !HelperOnDuty()) return 0;
+            foreach (StoreCashier c in staff)
+            {
+                if (c == null || !c.IsReady || !(HelperCarton.GetValue(c) is StockBoxMobility m) || m == null || !m.IsStaffCarried || m.Box == null || m.Box.ContentsPartId != part) continue;
+                int job = (int)HelperJob.GetValue(c);
+                if (job == OutToPallet || (job == OntoTrolley && HelperTour != null && (int)HelperTour.GetValue(c) == OutToPallet)) n += m.Box.Count;
+            }
+            foreach (StockBoxMobility m in SceneBoxes()) if (m != null && m.Box != null && m.Box.IsDocumentReady && m.Box.ContentsPartId == part && !m.Box.IsPackage && !m.Box.IsComponentParcel && OnHelperTrolley(m)) n += m.Box.Count;
+            return n;
+        }
+
+        private static bool OnHelperTrolley(StockBoxMobility m) { if (!m.IsRiding) return false; BoxTrolley t = m.RiddenTrolley; return t != null && t.IsStaffBox(m); }
+
+        // Something is on its way out. A trolley left standing with its load counts for five minutes only.
+        private float bizTourAt = -1f, bizTourSeen = -1f;
+        private int bizTourReady = -1;
+
+        private bool Moving(BusinessOrderRow r)
+        {
+            bool any = false;
+            for (int i = 0; i < r.LineCount && !any; i++) any = UnderWay(r.PartAt(i)) > 0;
+            int ready = Biz.UnitsReady(r);
+            if (!any || ready != bizTourReady || bizTourAt < 0f || Time.time - bizTourSeen > 30f) { bizTourAt = Time.time; bizTourReady = ready; }   // after a gap (she was busy) it starts over
+            bizTourSeen = Time.time;
+            return any && Time.time - bizTourAt < 300f;
+        }
+
+        // Boxes are waiting: is it still his turn?
+        private bool HisTurn(BusinessOrderRow r)
+        {
+            if (!HelperOnDuty()) { bizSince = -1f; return false; }
+            int ready = Biz.UnitsReady(r);
+            bool moving = Moving(r);
+            if (bizSince < 0f || moving || ready != bizSinceReady || r.Id != bizSinceOrder) { bizSince = Time.time; bizSinceReady = ready; bizSinceOrder = r.Id; }
+            return Time.time - bizSince < (r.DueDay <= Career.Clock.Day ? 45f : HelperPatience);
         }
 
         // The last boxes that fit an accepted order are not unpacked onto the shelves. If there are more of them than she needs, the helpers may take them.
@@ -127,6 +193,27 @@ namespace Tikiz.BranchManager
 
         private bool BizCarton(StockBoxMobility m, int part) { return StockCarton(m, part) && !m.IsPackedInRack && !(bizNoWay.TryGetValue(Key(m), out float t) && Time.time < t); }
 
+        // Goods nobody will take to the pallet: loose items, and boxes on a trolley the player has loaded. The player may just be unloading, and a helper
+        // may just be packing the item, so they only stop counting when nothing has changed for a while.
+        private readonly Dictionary<int, float> bizIdle = new Dictionary<int, float>();
+        private readonly HashSet<int> bizIdleNow = new HashSet<int>();
+
+        private int Stranded(int part, bool today)
+        {
+            int n = 0;
+            foreach (StockBoxMobility m in SceneBoxes())
+            {
+                if (m == null || m.Object == null || !m.Object.IsValid || m.Box == null) continue;
+                StockBox b = m.Box;
+                if (!b.IsDocumentReady || b.IsFlatPack || b.IsComponentParcel || b.StockCondition != PartCondition.New || b.ContentsPartId != part || b.Count <= 0 || (!b.IsPackage && !m.IsRiding) || Stock.ForCollection(m)) continue;
+                int k = Key(m);
+                bizIdleNow.Add(k);
+                if (!bizIdle.TryGetValue(k, out float since)) bizIdle[k] = since = Time.time;
+                if (Time.time - since > (m.IsRiding && OnHelperTrolley(m) ? 400f : today ? 45f : 150f)) n += b.Count;
+            }
+            return n;
+        }
+
         // Cartons to order for the accepted order: what neither stands on the pallet nor lies in a carton nor is on its way
         private int BizMissing(BusinessOrderRow r, StoreCart cart)
         {
@@ -134,17 +221,27 @@ namespace Tikiz.BranchManager
             if (b == null) return 0;
             RetailStockPlanner.Count(Shop, Delivery, bizCensus);
             int n = 0;
+            bool today = r.DueDay <= Career.Clock.Day, helper = HelperOnDuty();
+            bizIdleNow.Clear();
             for (int i = 0; i < r.LineCount; i++)
             {
                 int part = r.PartAt(i), per = Shop.UnitsPerBox(Shop.Parts.GetOrNull(part)), have = bizCensus.BoxedOf(part) + bizCensus.OrderedOf(part);
                 // the game counts every box, on the pallet and in the hands of a helper too, but not all of them can be fetched
-                foreach (StockBoxMobility m in SceneBoxes()) if (StockCarton(m, part) && !BizCarton(m, part)) have -= m.Box.Count;
+                foreach (StockBoxMobility m in SceneBoxes())
+                {
+                    if (!StockCarton(m, part) || BizCarton(m, part)) continue;
+                    // a helper may still get to a box she found no way to: two and a half minutes for him before another one is ordered
+                    if (helper && !today && !m.IsPackedInRack && bizNoWay.TryGetValue(Key(m), out float until) && until - Time.time > 150f) continue;
+                    have -= m.Box.Count;
+                }
+                have -= Stranded(part, today);
                 int units = r.UnitsAt(i) - have;
                 if (units <= 0 || per <= 0) continue;
                 int boxes = (units + per - 1) / per;
                 n += boxes;
                 if (cart != null) cart.Adjust(part, boxes, Shop.DeliveryCartonCap);
             }
+            if (bizIdle.Count > bizIdleNow.Count) foreach (int k in new List<int>(bizIdle.Keys)) if (!bizIdleNow.Contains(k)) bizIdle.Remove(k);
             return n;
         }
 
@@ -183,10 +280,11 @@ namespace Tikiz.BranchManager
             if (!Accepted(out BusinessOrderRow r)) return false;
             BusinessOrders b = Biz;
             float near = float.MaxValue;
+            bool moving = Moving(r);
             for (int i = 0; i < r.LineCount; i++)
             {
                 int id = r.PartAt(i);
-                if (b.UnitsOnPallet(id) >= r.UnitsAt(i)) continue;
+                if (b.UnitsOnPallet(id) + (moving ? UnderWay(id) : 0) >= r.UnitsAt(i)) continue;
                 int per = Shop.UnitsPerBox(Shop.Parts.GetOrNull(id));
                 foreach (StockBoxMobility m in SceneBoxes())
                 {
@@ -202,7 +300,8 @@ namespace Tikiz.BranchManager
         {
             if (!canCarry || Time.time < bizNext) return false;
             bizNext = Time.time + 2f;
-            if (BizBay() == null || !BizNext(out StockBoxMobility m, out int part)) return false;
+            if (BizBay() == null || !BizNext(out StockBoxMobility m, out int part)) { bizSince = -1f; return false; }
+            if (!OpenOnFloor(m) && Accepted(out BusinessOrderRow r) && HisTurn(r)) return false;
             Begin(CarryOut(m, part), T("bringt Ware zur Abholpalette", "takes stock to the collections pallet"));
             return true;
         }
@@ -223,11 +322,22 @@ namespace Tikiz.BranchManager
             return best < float.MaxValue;
         }
 
+        private bool RackStand(StockBoxMobility m, out Vector3 stand)
+        {
+            stand = Vector3.zero;
+            foreach (ShelfUnit u in SceneSet<ShelfUnit>.Active) if (u != null && u.IsDocumentReady && u.InstanceId == m.StorageRackId) return u.StaffReach(m.StorageSlot, out stand);
+            return false;
+        }
+
         private IEnumerator CarryOut(StockBoxMobility m, int part)
         {
             NotNow(Key(m), 45f);
             Steps(T("geht zum Karton", "walks to the carton"), T("trägt ihn nach draußen", "carries it outside"), T("stellt ihn auf die Abholpalette", "puts it on the collections pallet"));
+            bizGoing = m;
             yield return WalkTo(m.transform.position, m.transform);
+            // No free spot around it: a box in a rack can be reached from where the helpers stand
+            if (!arrived && m != null && m.IsOnStorageRack && Figure() && RackStand(m, out Vector3 before)) yield return Walk(before, m.transform.position);
+            bizGoing = null;
             if (!arrived) { if (m != null) bizNoWay[Key(m)] = Time.time + 300f; yield break; }
             if (!BizCarton(m, part) || !PickUp(m)) yield break;
             stepAt = 1;
@@ -269,7 +379,9 @@ namespace Tikiz.BranchManager
                 if ((bool)b.TruckCalled) { hold.Insert(0, name + T("der Lieferwagen holt sie ab", "the van picks it up")); return; }
                 if (Time.unscaledTime - bizShortAt > 3f) { bizShortAt = Time.unscaledTime; bizShort = BizMissing(r, null); }
                 string state = b.UnitsReady(r) + T(" von ", " of ") + r.TotalUnits + T(" auf der Palette", " on the pallet");
-                if (canCarry && BizNext(out _, out _)) todo.Insert(0, name + T("bringt Kartons nach draußen, ", "takes boxes outside, ") + state);
+                StockBoxMobility nextBox = null; bool waiting = canCarry && BizNext(out nextBox, out _), hers = waiting && OpenOnFloor(nextBox);
+                if (waiting && !hers && HisTurn(r)) hold.Insert(0, name + T("ein Lagerhelfer bringt die Kartons raus, ", "a stock helper takes the boxes out, ") + state);
+                else if (waiting) todo.Insert(0, name + T("bringt Kartons nach draußen, ", "takes boxes outside, ") + state);
                 else if (Kept("business") > 0L) hold.Insert(0, name + Saving);
                 else hold.Insert(0, name + state + (bizShort > 0 && full ? ", " + Busy : Delivery != null && Delivery.WaitingForRoom ? T(", die Lieferpalette ist voll", ", the delivery pallet is full") : ""));
                 return;

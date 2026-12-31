@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
@@ -199,6 +199,10 @@ namespace Tikiz.Common
                 case "tikiz.skipintro": return T("Überspringt die Logos beim Start.", "Skips the logos at the start.");
                 case "tikiz.stockmanager": return T("Neue App am Laden-PC für Bestand und Preise.", "A new app on the shop computer for stock and prices.");
                 case "tikiz.trolleybay": return T("Zwei Parkbuchten für die Rollwagen.", "Two parking slots for the box trolleys.");
+                case "tikiz.bank": return T("Ein Kreditrahmen, der mit deinem Laden wächst, zurückgezahlt in deinem Tempo.", "A credit line that grows with your shop, paid back at your own pace.");
+                case "tikiz.buildplans": return T("Vorlagen neu anlegen und ändern, mit Bildern wie im Teile-Shop.", "Create and change build plans, with pictures like in the parts shop.");
+                case "tikiz.pcxray": return T("Zeigt, was in einem PC steckt, ohne ihn zu öffnen.", "Shows what is inside a PC without opening it.");
+                case "tikiz.workshopcrew": return T("Bis zu drei Werkstatt-Mitarbeiter bauen und reparieren PCs.", "Up to three workshop workers build and repair PCs.");
                 case "tikiz.workshopjobs": return T("Mehr Reparaturaufträge und Abholen nach Ladenschluss.", "More repair jobs and collection after closing time.");
                 default: return "";
             }

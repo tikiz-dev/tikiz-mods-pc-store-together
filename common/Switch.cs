@@ -68,7 +68,9 @@ namespace Tikiz.Common
             foreach (object[] r in l)
             {
                 var m = new HarmonyMethod((MethodInfo)r[1]) { priority = (int)r[3] };
-                if ((bool)r[2]) h.Patch((MethodBase)r[0], prefix: m); else h.Patch((MethodBase)r[0], postfix: m);
+                // One that no longer fits the game must not keep the others from coming back
+                try { if ((bool)r[2]) h.Patch((MethodBase)r[0], prefix: m); else h.Patch((MethodBase)r[0], postfix: m); }
+                catch (Exception e) { UnityEngine.Debug.LogWarning(id + ": " + ((MethodBase)r[0]).Name + " could not be switched on again: " + e.Message); }
             }
         }
     }

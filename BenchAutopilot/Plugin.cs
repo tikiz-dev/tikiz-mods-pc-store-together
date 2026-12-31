@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -11,7 +11,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.BenchAutopilot
 {
-    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.6.0.0")]
+    [BepInPlugin("tikiz.benchautopilot", "Tikiz Bench Autopilot", "1.6.1.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -50,6 +50,7 @@ namespace Tikiz.BenchAutopilot
             catch (Exception e) { L.LogWarning("Power log not possible: " + e.Message); }
             InitTile(h);
             InitViruses(h);
+            Book("bench");
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Bench Autopilot ready");
         }
@@ -68,11 +69,21 @@ namespace Tikiz.BenchAutopilot
         {
             if (tile != null) tile.gameObject.SetActive(on);
             tileNext = 0f;
-            if (!on) foreach (Rebuild r in rebuilds) r.Stop = true;
+            if (on) return;
+            foreach (Rebuild r in rebuilds) r.Stop = true;
+            Crew.LastOne();
         }
+
+        private bool wasOpen;
 
         private void Update()
         {
+            // Back in the menu: what is known about PCs belongs to the save that was open
+            var c = PcStore.Shop.StoreCareer.Instance;
+            bool open = c != null && c.Initialized;
+            if (wasOpen && !open) Forget();
+            wasOpen = open;
+            if (open) Same(c.Shop);
             PcAssembly a = CurrentWorkable();
             UpdateTile(a);
             LookNotify();

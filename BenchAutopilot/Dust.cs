@@ -56,7 +56,7 @@ namespace Tikiz.BenchAutopilot
                 try
                 {
                     Camera eye = Viewer();
-                    Transform cam = p.hand != null ? p.hand : eye != null ? eye.transform : null;
+                    Transform own = p.HandOf != null ? p.HandOf(A) : p.hand, cam = own != null ? own : eye != null ? eye.transform : null;
                     if (cam == null || view == null || !view.TryGetAimVolume(key, out Matrix4x4 f, out Bounds b)) return;
                     if (tool == null)
                     {

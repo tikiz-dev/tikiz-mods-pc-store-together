@@ -53,7 +53,7 @@ namespace Tikiz.BranchManager
         // Used parts stay while a bought PC still waits to be refurbished with them. With no such PC around they are sold like before.
         private bool UsedKept()
         {
-            if (engine == null || !ownPcs.Value || !engine.WantsUsed) return false;
+            if (engine == null || !(ownPcs.Value || Crew.Refurbishes) || !engine.WantsUsed) return false;
             foreach (PcStore.Bench.PcMobility pc in PcStore.SceneSet<PcStore.Bench.PcMobility>.Active)
                 if (pc != null && pc.Assembly != null && pc.Assembly.IsDocumentReady && pc.Assembly.TradeInId != 0 && pc.Assembly.RepairJobId == 0 && !pc.Assembly.ReadyForSale) return true;
             return false;

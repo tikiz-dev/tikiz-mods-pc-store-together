@@ -21,11 +21,11 @@ namespace Tikiz.BenchAutopilot
         private ConfigEntry<string> swap;
         private static string[] SwapModes() { return new[] { "same", "equal", "cheapest" }; }
         // Bought PCs that have been looked into. Only then is known what they need.
-        private readonly HashSet<int> looked = new HashSet<int>();
+        private HashSet<int> looked = new HashSet<int>();
         // What was in a PC and worked before it was taken apart, by machine: slot, part, condition. So everything that has to come out on the way goes back in.
-        private readonly Dictionary<int, List<int[]>> before = new Dictionary<int, List<int[]>>();
+        private Dictionary<int, List<int[]>> before = new Dictionary<int, List<int[]>>();
         // Refurbished as far as the autopilot can, but the game still refuses the sale: why
-        private readonly Dictionary<int, string> stuck = new Dictionary<int, string>();
+        private Dictionary<int, string> stuck = new Dictionary<int, string>();
         private float keptNext;
 
         // One part that has to go into a bought PC
@@ -43,7 +43,7 @@ namespace Tikiz.BenchAutopilot
         {
             long code = Seller.Code(part, c);
             int n = s.AvailablePartCount(part, c) - Shared.KeptCount(code, a.MachineId);
-            if (c == PartCondition.New) n -= Promised(part, a) + Claimed(part, a);
+            if (c == PartCondition.New) n -= Promised(part, a) + Claimed(part, a) + JobsFirst(part, a);
             taken.TryGetValue(code, out int t);
             return n - t;
         }
@@ -176,6 +176,22 @@ namespace Tikiz.BenchAutopilot
             if (k.Count > 0) Shared.Kept[a.MachineId] = k; else Shared.Kept.Remove(a.MachineId);
         }
 
+        // Used parts that were taken out of another bought PC and go back into it. What is only planned for one that waits does not count: customers come first.
+        private int KeptApart(int part, PcAssembly a)
+        {
+            int n = 0;
+            long code = Seller.Code(part, PartCondition.Used);
+            foreach (KeyValuePair<int, Dictionary<long, int>> k in Shared.Kept)
+            {
+                if ((a != null && k.Key == a.MachineId) || !k.Value.TryGetValue(code, out int m)) continue;
+                bool apart = false;
+                foreach (Dictionary<int, List<int[]>> b in Crew.Apart.Values) if (b.ContainsKey(k.Key)) apart = true;
+                if (!apart) foreach (object o in Shared.Busy) if (o is PcAssembly w && w != null && w.IsDocumentReady && w.MachineId == k.Key) apart = true;
+                if (apart) n += m;
+            }
+            return n;
+        }
+
         private static void Count(Dictionary<long, int> k, long code) { k.TryGetValue(code, out int n); k[code] = n + 1; }
 
         // PCs that are gone or finished keep nothing back
@@ -225,6 +241,7 @@ namespace Tikiz.BenchAutopilot
             startedAt = Time.unscaledTime;
             rebuilds.RemoveAll(x => x.Done && x.A == a);
             var n = new Refurbish(this, a);
+            n.Want.AddRange(planParts);   // promised from the first moment, a colleague may start the next PC while this one is being cleaned
             claims.Remove(a);
             rebuilds.Add(n); StartCoroutine(n.Run());
         }

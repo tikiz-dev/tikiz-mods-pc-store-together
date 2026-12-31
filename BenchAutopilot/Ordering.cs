@@ -21,20 +21,37 @@ namespace Tikiz.BenchAutopilot
 
         // Was andere PCs brauchen, fuer die schon bestellt wurde und deren Umbau noch nicht laeuft
         // Wer zuerst reserviert hat, bekommt zuerst: eine spaetere Reservierung nimmt einer frueheren nichts weg
-        private int Claimed(int part, PcAssembly except)
+        private int Claimed(int part, PcAssembly except, bool jobsOnly = false)
+        {
+            int n = OwnClaimed(part, except, jobsOnly);
+            // What a worker has set aside for his PC stays his, later wishes of others do not count against it
+            if (except == null || !firm.Contains(except)) n += Crew.Claimed(BookName, part, except, jobsOnly);
+            return n;
+        }
+
+        // Workers only: PCs that belong to one of them, with their parts set aside until the work ends
+        private readonly HashSet<PcAssembly> firm = new HashSet<PcAssembly>();
+
+        internal void Firm(PcAssembly a) { Hold(a); if (claims.ContainsKey(a)) firm.Add(a); }
+
+        internal void Drop(PcAssembly a) { if ((object)a == null) return; firm.Remove(a); Unhold(a); claims.Remove(a); rank.Remove(a); planNext = 0f; }
+
+        private int OwnClaimed(int part, PcAssembly except, bool jobsOnly, bool asked = false)
         {
             int n = 0;
-            int mine = except != null && claims.ContainsKey(except) && rank.TryGetValue(except, out int r) ? r : int.MaxValue;
+            int mine = except != null && (claims.ContainsKey(except) || firm.Contains(except)) && rank.TryGetValue(except, out int r) ? r : int.MaxValue;
             foreach (KeyValuePair<PcAssembly, List<int>> c in claims)
             {
-                if (c.Key == except || !Host(c.Key) || Running(c.Key) != null) continue;
+                if (c.Key == except || !Host(c.Key) || Running(c.Key) != null || (jobsOnly && c.Key.RepairJobId == 0)) continue;
+                if (!Team && Crew.Owned(c.Key)) continue;   // a worker has it now and counts its parts himself
+                if (asked && BookName == "bench" && Crew.Held.Contains(c.Key)) continue;   // the branch manager has noted the same PC
                 if (!held.Contains(c.Key))
                 {
                     PcMobility m = c.Key.GetComponent<PcMobility>();
                     if (m == null || !m.IsBenched) continue;
                 }
                 if ((rank.TryGetValue(c.Key, out int other) ? other : 0) > mine) continue;
-                n += Math.Max(0, Times(c.Value, part) - Inside(c.Key, part));
+                n += Math.Max(0, Times(c.Value, part) - Inside(c.Key, part) - Reserved(c.Key, part));
             }
             return n;
         }
@@ -50,6 +67,9 @@ namespace Tikiz.BenchAutopilot
             claims[a] = new List<int>(parts);
         }
 
+        // How many of this part are set aside for this PC and not built in yet
+        internal int Aside(PcAssembly a, int part) { return a != null && claims.TryGetValue(a, out List<int> l) ? Math.Max(0, Times(l, part) - Inside(a, part) - Reserved(a, part)) : 0; }
+
         // The branch manager sets the parts of the plan aside for this PC, wherever it stands
         internal void Hold(PcAssembly a)
         {
@@ -57,8 +77,56 @@ namespace Tikiz.BenchAutopilot
             if (planReason.Length > 0 || planParts.Count == 0) return;
             Reserve(a, planParts);
             held.Add(a);
+            if (BookName == "manager") Crew.Held.Add(a);
             planNext = 0f;
         }
+
+        private void Unhold(PcAssembly a) { held.Remove(a); if (BookName == "manager" && (object)a != null) Crew.Held.Remove(a); }
+
+        // The save is closed. The numbers of machines and jobs start again in every save, so nothing may be carried over.
+        internal void Forget()
+        {
+            ForgetOwn();
+            looked.Clear(); before.Clear(); stuck.Clear(); found.Clear(); planOf.Clear();
+            Shared.Kept.Clear(); Shared.Needs.Clear();
+        }
+
+        // Switched off while playing: only what is noted here. What the workshop crew uses as well stays.
+        internal void ForgetOwn()
+        {
+            StopWork(null);
+            claims.Clear(); rank.Clear(); held.Clear(); firm.Clear(); coolerWant.Clear();
+            if (BookName == "manager") Crew.Held.Clear();
+            planNext = 0f;
+        }
+
+        private object of;
+
+        // Another save than the last time, for example because it was changed while the mod was switched off
+        internal bool Same(object shop)
+        {
+            if (shop == null || ReferenceEquals(of, shop)) return true;
+            if (of != null) { ForgetOwn(); if (Crew.Known == null || !ReferenceEquals(Crew.Known[1], before)) { looked.Clear(); before.Clear(); stuck.Clear(); found.Clear(); planOf.Clear(); } }
+            of = shop;
+            Crew.NewSave(shop);
+            return false;
+        }
+
+        // The player orders the parts for customer jobs himself. As long as some of them are missing, nothing of the same part is ordered for others:
+        // it would go to the customers when it arrives, and then be ordered again.
+        internal bool JobsSelf { get; set; }
+
+        // Customers need more of this part than there is in the storage, in boxes and on the way together. need: what open jobs still need.
+        internal bool JobsShort(int part, int need)
+        {
+            ShopProgress s = PcStore.SceneLookup.First<ShopProgress>();
+            if (s == null) return false;
+            var d = s.GetComponent<DeliveryService>();
+            return s.AvailablePartCount(part, PartCondition.New) + s.PhysicalUnitsForJob(part) + (d != null ? d.IncomingUnits(part) : 0) < Math.Max(need, Promised(part, null, true) + Claimed(part, null, true));
+        }
+
+        // This PC waits for that
+        internal bool JobsWait { get; private set; }
 
         // Only these PCs keep what the branch manager has set aside
         internal void Release(HashSet<PcAssembly> keep)
@@ -66,7 +134,7 @@ namespace Tikiz.BenchAutopilot
             foreach (PcAssembly a in new List<PcAssembly>(held))
             {
                 if (a != null && keep.Contains(a) && claims.ContainsKey(a)) continue;
-                held.Remove(a);
+                Unhold(a);
                 if (a != null) { claims.Remove(a); rank.Remove(a); }
             }
             planNext = 0f;
@@ -76,9 +144,10 @@ namespace Tikiz.BenchAutopilot
         {
             if (open <= 0) return;
             var d = s.GetComponent<DeliveryService>();
-            int road = d != null ? d.IncomingUnits(id) : 0, box = s.PhysicalUnitsForJob(id);
-            int pool = s.AvailablePartCount(id, PartCondition.New) + road + box - Promised(id, a) - Claimed(id, a);
+            int road = d != null ? d.IncomingUnits(id) : 0, box = s.PhysicalUnitsForJob(id), stock = s.AvailablePartCount(id, PartCondition.New), jobs = JobsFirst(id, a);
+            int pool = stock + road + box - Promised(id, a) - Claimed(id, a) - jobs;
             int buy = Math.Max(0, open - Math.Max(0, pool));
+            if (buy > 0 && JobsSelf && a.RepairJobId == 0 && JobsShort(id, Crew.JobNeed(id))) { JobsWait = true; return; }
             if (buy > 0) { orderIds.Add(id); orderCounts.Add(buy); orderUnits += buy; }
             int coming = Math.Max(0, gap - buy);
             comingUnits += coming;

@@ -147,7 +147,7 @@ namespace Tikiz.BranchManager
         private bool Bulky(StockBoxMobility m, ShopProgress s)
         {
             StockBox box = m != null ? m.GetComponent<StockBox>() : null;
-            return box != null && !Small(box) && !m.IsCarried && !m.IsFalling && !m.IsRiding && !m.IsOnStorageRack && !m.IsPackedInRack && !m.IsStaffCarried && !Later(Key(m)) && ForWorkshop(box, s);
+            return box != null && !Small(box) && !m.IsCarried && !m.IsFalling && !m.IsRiding && !m.IsOnStorageRack && !m.IsPackedInRack && !m.IsStaffCarried && !Later(Key(m)) && ForWorkshop(box, s) && !Helped(m, box);
         }
 
         private static bool Emptied(StockBoxMobility m)

@@ -54,7 +54,8 @@ namespace Tikiz.BranchManager
             if (Time.unscaledTime - stockSeenAt > 2f) { stockSeen.Clear(); stockSeenAt = Time.unscaledTime; }
             if (stockSeen.TryGetValue(part, out int seen)) return seen;
             int n = 0;
-            foreach (StockBoxMobility m in SceneBoxes()) if (StockCarton(m, part)) n += m.Box.Count;
+            // cartons an accepted business order needs are not taken for the workshop
+            if (!BizKeeps(part)) foreach (StockBoxMobility m in SceneBoxes()) if (StockCarton(m, part)) n += m.Box.Count;
             foreach (ShelfUnit shelf in SceneSet<ShelfUnit>.Active)
             {
                 if (!SalesShelf(shelf)) continue;
@@ -125,6 +126,7 @@ namespace Tikiz.BranchManager
             float near = float.MaxValue;
             foreach (StockBoxMobility m in SceneBoxes())
             {
+                if (BizKeeps(part)) break;
                 if (!StockCarton(m, part)) continue;
                 float d = (m.transform.position - body.transform.position).sqrMagnitude;
                 if (d < near && Spot(m.transform.position, m.transform, out _)) { near = d; carton = m; }

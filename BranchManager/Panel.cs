@@ -20,7 +20,7 @@ namespace Tikiz.BranchManager
     public sealed partial class Plugin
     {
         private ConfigEntry<string> showPlan;
-        private readonly List<string> recent = new List<string>(), office = new List<string>(), todo = new List<string>(), hold = new List<string>();
+        private readonly List<string> office = new List<string>(), todo = new List<string>(), hold = new List<string>();
         private readonly List<RepairJob> seen = new List<RepairJob>();
         private Canvas sheet;
         private TMP_Text sheetText;
@@ -56,21 +56,33 @@ namespace Tikiz.BranchManager
                 "==== " + DateTime.Now.ToString("dd.MM. HH:mm:ss") + " | Slot " + Career.ActiveSlot + " | " + T("Tag ", "day ") + Career.Clock.Day + " " + (m / 60).ToString("00") + ":" + (m % 60).ToString("00") + " " + Career.Clock.Phase + " | " + where + " | " + load1 + "\n" + now + "\n\n");
         }
 
-        private void Remember(string text) { recent.Insert(0, text); if (recent.Count > 5) recent.RemoveAt(5); }
-
         private void Sheet()
         {
             Journal();
             bool on = showPlan.Value != "off" && Ready && hired;
             if (!on) { if (sheet != null) { Destroy(sheet.gameObject); sheet = null; } return; }
+            if (sheet != null && sheetHigh > 0f) Place();
             if (Time.unscaledTime < sheetNext) return;
             sheetNext = Time.unscaledTime + 0.7f;
             if (sheet != null && sheetSide != showPlan.Value) { Destroy(sheet.gameObject); sheet = null; }
             if (sheet == null) Make();
             sheetText.text = Write();
-            sheetBack.sizeDelta = new Vector2(440f, Mathf.Min(760f, sheetText.GetPreferredValues(sheetText.text, 408f, 0f).y + 28f));
+            Crew.Seen = true;
+            sheetHigh = sheetText.GetPreferredValues(sheetText.text, 408f, 0f).y + 28f;
+            Place();
         }
 
+        private float sheetHigh;
+
+        // Hangs below whatever the game shows at that edge, see Edge
+        private void Place()
+        {
+            float top = Edge.Top(sheetSide == "right");
+            bool room = 1064f - top >= 120f && !Edge.Bench;
+            if (sheetBack.gameObject.activeSelf != room) sheetBack.gameObject.SetActive(room);
+            sheetBack.anchoredPosition = new Vector2(sheetBack.anchoredPosition.x, -top);
+            sheetBack.sizeDelta = new Vector2(440f, Mathf.Min(760f, 1064f - top, sheetHigh));
+        }
         private void Make()
         {
             sheetSide = showPlan.Value;
@@ -138,12 +150,13 @@ namespace Tikiz.BranchManager
                 b.Append("\n   ").Append(Plain(engine.Doing(attending)));
                 if (p.Length > 0) b.Append(T(" (Teile ", " (parts ")).Append(p).Append(')');
             }
+            // Also when none of them works, for example without money for the wages: the reason stands there
+            if (Crew.Lines.Length > 0) Section(b, T("Werkstatt", "Workshop crew"), "#E8A66B", new List<string>(Crew.Lines), false, 5);
             Section(b, T("Als Nächstes", "Next"), "#F2B88F", todo, true, 9);
             Section(b, T("Im Büro, in dieser Reihenfolge", "In the office, in this order"), "#E6C76A", office, true, 6);
             Section(b, T("Muss warten", "Has to wait"), "#C6BDDE", hold, false, 10);
             b.Append("\n\n<b><color=#9FC5E8>").Append(T("Geld", "Money")).Append("</color></b>\n").Append(T("Darf ausgeben: ", "May spend: ")).Append(Money(Math.Max(0L, Free)));
             if (KeptAll > 0L) b.Append(T(", zurückgehalten: ", ", kept back: ")).Append(Money(KeptAll));
-            Section(b, T("Zuletzt", "Last"), "#A9B2BD", recent, false, 5);
             return b.ToString();
         }
 
@@ -186,6 +199,8 @@ namespace Tikiz.BranchManager
                 }
             }
             if (!atDesk && Urgent2(out string due)) todo.Add(T("Büro: ", "Office: ") + due);
+            // What the workers build stands in their own part of the window
+            bool crew = Crew.On;
             // 2. What is on the benches
             Area("Werkbank", "Bench");
             int open = 0, count = 0;
@@ -202,9 +217,12 @@ namespace Tikiz.BranchManager
             {
                 if (!Mine(pc) || !pc.IsBenched || engine == null || engine.Works(pc.Assembly)) continue;
                 string state = Bench(pc.Assembly, false);
-                if (state == "start") { if (pc.Assembly.RepairJobId == 0) own.Add(pc); else Next(T("repariert: ", "repairs: ") + Title(pc), Key(pc)); }
-                else if (state == "parts") Hold(T("Teile fehlen: ", "parts missing: ") + Title(pc) + Lacks(pc));
+                if (CrewLeaves(pc.Assembly) && (state == "start" || state == "parts")) { Hold(T("in der Werkstatt ausgeschaltet", "switched off for the workshop crew") + ": " + Title(pc)); continue; }
+                if (state == "start") { if (crew) continue; if (pc.Assembly.RepairJobId == 0) own.Add(pc); else Next(T("repariert: ", "repairs: ") + Title(pc), Key(pc)); }
+                else if (state == "parts") Hold(T("Teile fehlen: ", "parts missing: ") + Title(pc) + Lacks(pc) + Self(pc));
+                else if (state == "done" && canCarry && PostJob(pc) && PostRoom(PostPallet())) Next(T("bringt zur Abholpalette: ", "takes to the collection pallet: ") + Title(pc), Key(pc));
                 else if (state == "done") Hold(T("fertig: ", "finished: ") + Title(pc));
+                    else if (state == "no" && pc.Assembly.RepairJobId == 0 && engine.Blocked(pc.Assembly).Length > 0) Hold(Title(pc) + ": " + engine.Blocked(pc.Assembly));
             }
             // 4. PCs for the bench, customers first
             var carry = new List<PcMobility>();
@@ -215,9 +233,17 @@ namespace Tikiz.BranchManager
                 {
                     if (pc == null || load == pc || !Mine(pc) || pc.IsBenched || (pc.Assembly.RepairJobId == 0) != (round == 1)) continue;
                     string state = Bench(pc.Assembly, false);
+                    if (crew && state == "start")
+                    {
+                        if (pc.IsInPcStorage) { if (CrewLeaves(pc.Assembly)) Hold(T("in der Werkstatt ausgeschaltet", "switched off for the workshop crew") + ": " + Title(pc)); continue; }
+                        if ((tidy.Value && StoreNew(pc, state, out _, out _)) || (!CrewLeaves(pc.Assembly) && FreeBench() != null)) Next(T("stellt bereit: ", "puts in place: ") + Title(pc), Key(pc));
+                        else Hold(T("kein Platz im PC-Regal", "no room on the PC storage shelf") + ": " + Title(pc));
+                        continue;
+                    }
                     if (state == "start" && round == 1 && room) { carry.Add(pc); continue; }
                     if (state == "start") { if (room) Next(T("bringt zur Werkbank: ", "carries to the bench: ") + Title(pc), Key(pc)); else Hold(T("keine Werkbank frei: ", "no bench free: ") + Title(pc)); }
-                    else if (state == "parts") Hold(T("Teile fehlen: ", "parts missing: ") + Title(pc) + Lacks(pc));
+                    else if (state == "parts") Hold(T("Teile fehlen: ", "parts missing: ") + Title(pc) + Lacks(pc) + Self(pc));
+                    else if (state == "no" && round == 1 && engine != null && engine.Blocked(pc.Assembly).Length > 0) Hold(Title(pc) + ": " + engine.Blocked(pc.Assembly));
                 }
             }
             // 5. New PCs
@@ -227,8 +253,9 @@ namespace Tikiz.BranchManager
                 if (j.Kind != RepairKind.ExactPartsCommission || j.Status != RepairStatus.InWorkshop || s.RepairMachine(j.Id) != null) continue;
                 if (j.IsPerformanceContract && custom.Value != "build") { Hold(T("baust du selbst: ", "you build it: ") + Who(j)); continue; }
                 int missing = 0;
-                foreach (KeyValuePair<int, int> q in s.RequiredJobParts(j)) missing += Math.Max(0, q.Value - s.AvailablePartCount(q.Key, PartCondition.New, j.Id) + (engine != null ? engine.Taken(q.Key) : 0));
+                foreach (KeyValuePair<int, int> q in s.RequiredJobParts(j)) missing += Math.Max(0, q.Value - s.AvailablePartCount(q.Key, PartCondition.New, j.Id) + (engine != null ? engine.TakenForJobs(q.Key) : 0));
                 if (missing > 0) Hold(missing + T(" Teile fehlen: ", " parts missing: ") + Who(j));
+                else if (crew) continue;
                 else if (!room) Hold(T("keine Werkbank frei: ", "no bench free: ") + Who(j));
                 else Next(T("beginnt neuen PC: ", "starts a new PC: ") + Who(j), j.Id);
             }
@@ -256,7 +283,7 @@ namespace Tikiz.BranchManager
                 foreach (StockBoxMobility m in SceneBoxes())
                 {
                     StockBox box = m.GetComponent<StockBox>();
-                    if (box != null && !m.IsCarried && !m.IsFalling && !m.IsRiding && !m.IsOnStorageRack && !m.IsPackedInRack && !m.IsStaffCarried && load != m && ForWorkshop(box, s)) boxes++;
+                    if (box != null && !m.IsCarried && !m.IsFalling && !m.IsRiding && !m.IsOnStorageRack && !m.IsPackedInRack && !m.IsStaffCarried && load != m && ForWorkshop(box, s) && !Helped(m, box)) boxes++;
                 }
                 if (boxes > 0) todo.Add(T("Lager: ", "Storage: ") + T("holt Pakete: ", "fetches parcels: ") + boxes);
             }
@@ -271,6 +298,9 @@ namespace Tikiz.BranchManager
 
         // Urgent() works on the list of Pick(), here it may be older
         private bool Urgent2(out string why) { why = ""; return Time.time >= urgentNext && jobsNow.Count > 0 && Urgent(out why); }
+
+        // Nobody orders for this bought PC
+        private string Self(PcMobility pc) { return pc.Assembly.RepairJobId == 0 && pc.Assembly.TradeInId != 0 && !(ownPcs.Value && orderPlan.Value) ? T(", bestellst du selbst", ", you order them") : ""; }
 
         // What is missing in the storage for this PC
         private string Lacks(PcMobility pc)
@@ -377,11 +407,13 @@ namespace Tikiz.BranchManager
         {
             if (!ownPcs.Value || !orderPlan.Value || engine == null) return;
             List<Dictionary<int, int>> sets = Wanted();
+            if (customersFirst > 0) hold.Add(T("Teile für Angekaufte: ", "Parts for bought PCs: ") + CustomersFirst);
             if (sets.Count == 0) return;
             int n = 0;
             foreach (int q in sets[sets.Count - 1].Values) n += q;
             string parts = T("Teile für Angekaufte: ", "Parts for bought PCs: "), many = n + T(" für ", " for ") + sets.Count + (sets.Count == 1 ? " PC" : " PCs");
             if (full) hold.Add(parts + Busy);
+            else if (LastKept(true)) hold.Add(parts + Reserved);
             else if (Kept("bought") > 0L) hold.Add(parts + Saving);
             else
             {
@@ -409,7 +441,7 @@ namespace Tikiz.BranchManager
                 TradeSheet sheet = book.TradeSheetOf(in offer);
                 if (sheet == null || !sheet.Valid) continue;
                 long worth = pc ? (careful.Value ? sheet.NetWorst : ((long)sheet.NetBest + sheet.NetWorst) / 2) : sheet.StockCents;
-                if (worth - offer.PriceCents < Cents(pc ? minProfit.Value : minPart.Value) || deal != null) continue;
+                if (worth - offer.PriceCents < Least(pc) || deal != null) continue;
                 // The same money as when buying: what is kept back for what comes first is not spent on PCs
                 dealId = offer.Id; can = offer.PriceCents <= Free - ahead;
                 deal = can ? T("kauft ", "buys ") + TradeInText.Title(in offer, sheet) + T(", Gewinn ", ", profit ") + Money(worth - offer.PriceCents) : T("Geld reicht nicht für ", "not enough money for ") + TradeInText.Title(in offer, sheet) + " (" + Money(offer.PriceCents) + (ahead > 0L ? T(", gespart wird für das, was vorher dran ist", ", saving for what comes first") : "") + ")";

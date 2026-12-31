@@ -65,13 +65,22 @@ namespace Tikiz.BranchManager
         // What has to be ordered: without what she can take from the shop's own stock
         private Dictionary<int, int> Missing() { return NotInStock(MissingRaw()); }
 
-        private Dictionary<int, int> MissingRaw()
+        // What the open jobs still need and what is not set aside for them, wherever it lies
+        private Dictionary<int, int> jobNeed;
+        private float jobNeedAt = -100f;
+
+        private int JobNeed(int part)
+        {
+            if (jobNeed == null || Time.unscaledTime - jobNeedAt > 0.5f) { jobNeedAt = Time.unscaledTime; jobNeed = JobNeeds(); }
+            return jobNeed.TryGetValue(part, out int n) ? n : 0;
+        }
+
+        private Dictionary<int, int> JobNeeds()
         {
             ShopProgress s = Shop;
-            DeliveryService d = Delivery;
             var need = new Dictionary<int, int>();
-            s.CopyRepairs(all);
-            foreach (RepairJob j in all)
+            var open = new List<RepairJob>(); s.CopyRepairs(open);
+            foreach (RepairJob j in open)
             {
                 if (!j.InHand || (j.IsPerformanceContract && !ForList(s, j))) continue;
                 if (Shared.Needs.TryGetValue(j.Id, out int[] told) && j.Status == RepairStatus.InWorkshop && !j.Diagnosed)
@@ -87,6 +96,14 @@ namespace Tikiz.BranchManager
                     if (n > 0) Add(need, q.Key, n);
                 }
             }
+            return need;
+        }
+
+        private Dictionary<int, int> MissingRaw()
+        {
+            ShopProgress s = Shop;
+            DeliveryService d = Delivery;
+            Dictionary<int, int> need = JobNeeds();
             var missing = new Dictionary<int, int>();
             foreach (KeyValuePair<int, int> q in need)
             {
@@ -128,10 +145,12 @@ namespace Tikiz.BranchManager
             if (engine == null || !orderPlan.Value || !(ownPcs.Value || buildOwn.Value)) { held.Remove("bought"); return false; }
             if (Throttled("bought")) return false;
             held.Remove("bought");
+            if (LastKept()) return false;
             List<Dictionary<int, int>> sets = Wanted(true);
             long free = Free - Ahead("bought");
             for (int k = sets.Count - 1; k >= 0; k--)
             {
+                if (!Affordable("bought", sets[k], free, k == 0)) continue;
                 string text = k == 0 ? T("Teile für einen angekauften PC bestellt, ", "Parts for a bought PC ordered, ") : T("Teile für ", "Parts for ") + (k + 1) + T(" angekaufte PCs bestellt, ", " bought PCs ordered, ");
                 if (!Order("bought", sets[k], text, free)) continue;
                 held.Remove("bought");
@@ -146,8 +165,19 @@ namespace Tikiz.BranchManager
             if (engine == null || !buildOwn.Value) { held.Remove("own"); return false; }
             if (Throttled("own")) return false;
             held.Remove("own");
-            Dictionary<int, int> own = OwnNeeds();
-            return own.Count > 0 && Order("own", own, T("Teile für einen neuen PC bestellt, ", "Parts for a new PC ordered, "), Free - Ahead("own"));
+            if (LastKept()) return false;
+            // All missing PCs in one order. If the money is not enough for all, for as many as it is enough.
+            long free = Free - Ahead("own");
+            for (int k = OwnSets(); k > 0; k--)
+            {
+                Dictionary<int, int> own = OwnNeeds(k);
+                if (own.Count == 0) return false;
+                if (!Affordable("own", NotInStock(own), free, k == 1)) continue;
+                if (!Order("own", own, k == 1 ? T("Teile für einen neuen PC bestellt, ", "Parts for a new PC ordered, ") : T("Teile für ", "Parts for ") + k + T(" neue PCs bestellt, ", " new PCs ordered, "), free)) continue;
+                held.Remove("own");
+                return true;
+            }
+            return false;
         }
 
         // What the bought PCs that wait still need: entry k is for the first k + 1 of them together.
@@ -166,6 +196,7 @@ namespace Tikiz.BranchManager
             return wantedLast;
         }
 
+        private int customersFirst;   // bought PCs that wait because customers lack the same part
         private List<Dictionary<int, int>> wantedRaw = new List<Dictionary<int, int>>();
 
         private List<Dictionary<int, int>> WantedNow()
@@ -173,22 +204,49 @@ namespace Tikiz.BranchManager
             var sets = new List<Dictionary<int, int>>();
             var keep = new HashSet<PcStore.Bench.PcAssembly>();
             var sum = new Dictionary<int, int>();
+            customersFirst = 0;
             for (int round = 0; round < 2; round++)
                 foreach (PcStore.Bench.PcMobility pc in PcStore.SceneSet<PcStore.Bench.PcMobility>.Active)
                 {
                     if (!Mine(pc) || pc.Assembly.RepairJobId != 0 || pc.IsBenched != (round == 0)) continue;
+                    if (pc.Assembly.TradeInId != 0 && !ownPcs.Value) continue;   // switched off: she carries them for the crew, but buys nothing for them
+                    if (CrewLeaves(pc.Assembly)) continue;   // nobody works on this kind while the crew is on duty
                     string state = Bench(pc.Assembly, false);
                     if (state != "parts" && state != "start") continue;
                     keep.Add(pc.Assembly);
                     engine.Hold(pc.Assembly);
                     if (state != "parts") continue;
                     Dictionary<int, int> gaps = engine.Gaps(pc.Assembly);
+                    if (engine.JobsWait) customersFirst++;
                     if (gaps.Count == 0) continue;
                     foreach (KeyValuePair<int, int> q in gaps) Add(sum, q.Key, q.Value);
                     sets.Add(new Dictionary<int, int>(sum));
                 }
             engine.Release(keep);
             return sets;
+        }
+
+        // A large order goes out in several deliveries. It is only begun if the money is there for all of it, otherwise half a PC would lie around.
+        // last: there is no smaller one, so the money is kept back for this one.
+        private bool Affordable(string post, Dictionary<int, int> what, long free, bool last)
+        {
+            DeliveryService d = Delivery;
+            ShopProgress s = Shop;
+            if (d == null || what.Count == 0) return true;
+            long sum = 0L;
+            int cartons = 0;
+            foreach (KeyValuePair<int, int> q in what)
+            {
+                PartDefinition p = s.Parts.GetOrNull(q.Key);
+                if (p == null || !s.WorkshopPartUnlocked(p)) continue;
+                sum += (long)s.WholesaleCents(p) * q.Value;
+                cartons += d.CartonsForLine(OrderRules.PackUnitLine(q.Key, q.Value));
+            }
+            int cap = Math.Max(1, s.DeliveryCartonCap);
+            for (int c = cartons; c > 0; c -= cap) sum += d.FeeForCartons(Math.Min(c, cap));
+            if (sum <= free) return true;
+            if (last) { held[post] = sum; tryNext[post] = Time.time + 20f; Tight(sum); }
+            return false;
         }
 
         private bool Order(string post, Dictionary<int, int> what, string text, long free)
@@ -204,12 +262,14 @@ namespace Tikiz.BranchManager
             string list = "";
             foreach (KeyValuePair<int, int> q in what)
             {
-                int line = OrderRules.PackUnitLine(q.Key, q.Value), c = d.CartonsForLine(line);
+                // What does not fit into this delivery comes with the next one
+                int n = q.Value, line = OrderRules.PackUnitLine(q.Key, n), c = d.CartonsForLine(line);
+                while (n > 1 && cartons + c > s.DeliveryCartonCap) { line = OrderRules.PackUnitLine(q.Key, --n); c = d.CartonsForLine(line); }
                 if (lines.Count >= OrderRules.MaxLinesPerOrder || cartons + c > s.DeliveryCartonCap) break;
                 PartDefinition p = s.Parts.GetOrNull(q.Key);
                 if (p == null || !s.WorkshopPartUnlocked(p)) continue;
-                lines.Add(line); cartons += c; units += q.Value;
-                list += (list.Length > 0 ? ", " : "") + (q.Value > 1 ? q.Value + "x " : "") + p.displayName;
+                lines.Add(line); cartons += c; units += n;
+                list += (list.Length > 0 ? ", " : "") + (n > 1 ? n + "x " : "") + p.displayName;
             }
             if (lines.Count == 0) return false;
             if (!Place(d, lines.ToArray(), free, out long total))
@@ -223,6 +283,28 @@ namespace Tikiz.BranchManager
             return true;
         }
 
+        // The last free delivery is kept for customers: for parts of their jobs and for the goods of a business order.
+        // Otherwise shelf stock takes it, and what has a deadline waits until one of the vans has been there.
+        private bool lastKept;
+        private float lastKeptAt = -100f;
+
+        private bool LastKept(bool shown = false)
+        {
+            if (shown && Time.unscaledTime - lastKeptAt < 3f) return lastKept;
+            lastKeptAt = Time.unscaledTime; lastKept = false;
+            DeliveryService d = Delivery;
+            if (d == null || !d.IsReady || d.MaxOrdersInFlight < 2 || d.OrdersInFlight != d.MaxOrdersInFlight - 1) return false;
+            if (orderParts.Value)
+                foreach (int part in (shown ? MissingShown() : Missing()).Keys)
+                {
+                    PartDefinition p = Shop.Parts.GetOrNull(part);
+                    if (p != null && Shop.WorkshopPartUnlocked(p)) return lastKept = true;
+                }
+            return lastKept = Accepted(out BusinessOrderRow r) && BizMissing(r, null) > 0;
+        }
+
+        private static string Reserved { get { return T("der letzte Lieferplatz bleibt für Kundenware frei", "the last delivery is kept for customer goods"); } }
+
         // Why nothing was ordered last time
         private string stockWhy = "";
 
@@ -233,6 +315,7 @@ namespace Tikiz.BranchManager
             stockWhy = T("nichts fehlt", "nothing is missing");
             DeliveryService d = Delivery;
             if (d == null || !d.IsReady || d.OrdersInFlight >= d.MaxOrdersInFlight) { stockWhy = T("alle Lieferplätze belegt", "all deliveries are taken"); return false; }
+            if (LastKept()) { stockWhy = Reserved; return false; }
             ReadReserve();
             var cart = new StoreCart();
             if (!Stock.Collect(d, cart)) return false;

@@ -82,7 +82,7 @@ namespace Tikiz.Common
                 if (m == null || m.Object == null || !m.Object.IsValid) continue;
                 StockBox b = m.Box;
                 if (m.IsOnStorageRack) used.Add(((long)m.StorageRackId << 8) | (uint)m.StorageSlot);
-                else if (b != null && b.IsDocumentReady && !b.IsEmpty && !b.IsFlatPack && !b.IsComponentParcel && !b.IsPackage && b.StockCondition == PartCondition.New) Waiting++;
+                else if (b != null && b.IsDocumentReady && !b.IsEmpty && !b.IsFlatPack && !b.IsComponentParcel && !b.IsPackage && b.StockCondition == PartCondition.New && !ForCollection(m)) Waiting++;
             }
             foreach (ShelfUnit u in ShelfUnit.All())
             {
@@ -149,7 +149,8 @@ namespace Tikiz.Common
         internal static int Market(PartDefinition p, int percent) { return (int)Math.Max(1L, (long)p.basePrice * (100 + percent) / 100L); }
 
         // Most urgent first. Takes only what the delivery and the free storage bays can hold, shelves that swallow a whole carton need no bay.
-        internal static int ToCart(StoreCart cart, out int open, out bool full, long budget = long.MaxValue)
+        // cap: how many cartons the cart may hold in all. The player's cart fills several vans since game 1.6.1, one order of the mods is one van.
+        internal static int ToCart(StoreCart cart, out int open, out bool full, long budget = long.MaxValue, int cap = 0, DeliveryService vans = null)
         {
             open = 0; full = false;
             var list = new List<Row>();
@@ -162,7 +163,16 @@ namespace Tikiz.Common
                 return c != 0 ? c : a.P.partId.CompareTo(b.P.partId);
             });
             int bays = FreeBays - Waiting - Coming, added = 0;
-            foreach (Row r in list) bays -= r.InCart;
+            // Everything in the cart needs its bay too, also what is covered by it already and what has no place in the shop at all.
+            // Without that a second press on the button would spend the same free bays once more.
+            int placed = 0;
+            foreach (Row r in Rows.Values)
+            {
+                if (r.InCart <= 0) continue;
+                placed += r.InCart;
+                bays -= Math.Max(0, r.InCart - (r.PerBox > 0 ? Math.Max(0, (r.Cap - r.Shelf - r.Units - r.Incoming) / r.PerBox) : 0));
+            }
+            bays -= Math.Max(0, cart.TotalCartons - placed);
             foreach (Row r in list)
             {
                 int direct = Math.Max(0, (r.Cap - r.Shelf - r.Units - r.Incoming - r.InCart * r.PerBox) / r.PerBox);
@@ -170,8 +180,11 @@ namespace Tikiz.Common
                 if (want < r.Order) full = true;
                 long each = budget == long.MaxValue ? 0L : Shop.SupplierBoxCostCents(r.P);
                 if (each > 0) want = (int)Math.Min(want, Math.Max(0L, budget / each));
-                int got = want > 0 ? cart.Adjust(r.P.partId, want, Shop.DeliveryCartonCap) : 0;
-                if (each > 0) budget -= got * each;
+                // Every further van has a delivery fee of its own
+                int inCart = cart.TotalCartons, before = vans != null ? vans.FeeForCartons(inCart) : 0;
+                if (each > 0 && vans != null) while (want > 0 && each * want + vans.FeeForCartons(inCart + want) - before > budget) want--;
+                int got = want > 0 ? cart.Adjust(r.P.partId, want, cap > 0 ? cap : Shop.DeliveryCartonCap) : 0;
+                if (each > 0) budget -= got * each + (vans != null ? vans.FeeForCartons(inCart + got) - before : 0);
                 bays -= Math.Max(0, got - direct);
                 added += got; open += r.Order - got;
             }

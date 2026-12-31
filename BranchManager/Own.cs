@@ -29,7 +29,7 @@ namespace Tikiz.BranchManager
             const string g = "9|PCs selbst bauen|Building PCs";
             buildOwn = Config.Entry("Own", "Build", false, "Neue PCs bauen", "Build new PCs", group: g, help: "Baut PCs von null auf: bestellt Gehäuse und Teile einer Vorlage, baut den PC an einer freien Werkbank und stellt ihn in den Verkauf. Kommt nach allem anderen dran. Das Spiel rechnet selbst gebaute PCs anders als angekaufte, im Protokoll steht bei jedem Bau, was er kostet und was er bringt.|Builds PCs from scratch: orders the case and the parts of a build plan, builds the PC on a free bench and puts it on sale. Comes after everything else. The game values PCs you build yourself differently from bought ones, the log says for every build what it costs and what it brings.");
             buildPlan = Config.Entry("Own", "Plan", "", "Vorlage", "Build plan", null, (Func<string[]>)BenchAutopilot.Plugin.AllPlans, group: g, help: "Nach dieser Vorlage wird gebaut, samt ihrem Gehäuse. Vorlagen speicherst du im Spiel an der Werkbank.|The PCs are built from this plan, with its case. You save build plans in the game at the workbench.", needs: "Build");
-            buildCount = Choice("Own", "Count", "1", "So viele gleichzeitig", "This many at a time", List("1", "2", "3", "4", "5", "6", "8", "10"), group: g, help: "So viele ihrer selbst gebauten PCs sollen da sein, in Arbeit oder im Verkauf. Ist einer verkauft, baut sie den nächsten.|This many of the PCs she has built should be there, in work or on sale. When one is sold she builds the next.", needs: "Build");
+            buildCount = Choice("Own", "Count", "1", "So viele gleichzeitig", "This many at a time", List("1", "2", "3", "4", "5", "6", "8", "10", "full"), group: g, help: "So viele ihrer selbst gebauten PCs sollen da sein, in Arbeit oder im Verkauf. Ist einer verkauft, baut sie den nächsten. Mit \"Bis der Verkauf voll ist\" baut sie, solange Verkaufsplätze frei sind. Angekaufte PCs, die schon im Laden sind, haben ihren Platz sicher. Solange der Laden offen ist, gilt das auch für die, die noch gebracht werden. Alle fehlenden PCs bestellt sie zusammen.|This many of the PCs she has built should be there, in work or on sale. When one is sold she builds the next. With \"Until the displays are full\" she builds as long as there are free places on the sales displays. Bought PCs that are in the shop already have their place. While the shop is open this also counts for those still to be brought. She orders all missing PCs together.", needs: "Build", names: "full=Bis der Verkauf voll ist/Until the displays are full");
         }
 
         private string OwnFile { get { return System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "tikiz.branchmanager.own.slot" + Career.ActiveSlot + ".txt"); } }
@@ -43,14 +43,14 @@ namespace Tikiz.BranchManager
             try
             {
                 if (!System.IO.File.Exists(f)) return;
-                foreach (string line in System.IO.File.ReadAllLines(f)) if (int.TryParse(line.Trim(), out int id)) ownBuilt.Add(id);
+                foreach (string line in SlotFile.Read(f, L)) if (int.TryParse(line.Trim(), out int id)) ownBuilt.Add(id);
             }
             catch (Exception e) { L.LogWarning("Own builds: " + e.Message); }
         }
 
         private void SaveOwn()
         {
-            var b = new System.Text.StringBuilder();
+            var b = new System.Text.StringBuilder(SlotFile.Head);
             foreach (int id in ownBuilt) b.Append(id).Append('\n');
             try { System.IO.File.WriteAllText(OwnFile, b.ToString()); } catch (Exception e) { L.LogWarning("Own builds: " + e.Message); }
         }
@@ -76,6 +76,66 @@ namespace Tikiz.BranchManager
             return n;
         }
 
+        // How many more PCs she should build
+        private int OwnMissing()
+        {
+            int have = OwnCount();
+            if (CrewLeavesNew) return 0;
+            int miss = buildCount.Value == "full" ? SaleRoom() : Number(buildCount.Value) - have;
+            // One that a worker is about to start is on its way, it is not ordered and offered again
+            return Math.Max(0, miss - (Crew.Building ? 1 : 0));
+        }
+
+        // The workshop crew is on duty and has been told not to build new PCs, so nobody does
+        private static bool CrewLeavesNew { get { return Crew.On && (Crew.Leaves & 2) != 0; } }
+
+        // The crew is on duty and this kind of PC is not for it
+        private static bool CrewLeaves(PcAssembly a) { return Crew.On && (Crew.Leaves & (a.RepairJobId != 0 ? 4 : a.TradeInId != 0 ? 1 : 2)) != 0; }
+
+        // The crew is on duty and this kind of PC is for it: carrying those stays her job, also with her own work at the bench switched off
+        private static bool CrewTakes(PcAssembly a) { return Crew.On && !CrewLeaves(a); }
+
+        private static readonly HashSet<PcAssembly> nobody = new HashSet<PcAssembly>();
+
+        // Bought PCs that stand in the shop and still take work
+        private int BoughtHere()
+        {
+            int n = 0;
+            foreach (PcMobility pc in SceneSet<PcMobility>.Active)
+                if (pc != null && pc.Assembly != null && pc.Assembly.IsDocumentReady && pc.Assembly.TradeInId != 0 && !OnSale(pc)) n++;
+            return n;
+        }
+
+        // Free places on the sales displays that nobody is on the way to: her own PCs in work and the bought ones that are not on sale yet are taken off.
+        // While the shop is closed nobody brings a bought PC, so only those that are here already count. They come after the opening and then
+        // wait on a rack for the next free place, before one more new PC is built.
+        private int placesOpen, placesKept;
+
+        private int SaleRoom()
+        {
+            int bought = 0, any = 0, built = 0, work = 0;
+            foreach (ShelfUnit u in ShelfUnit.All())
+            {
+                if (u == null || !u.IsDocumentReady || u.Definition == null || !u.Definition.customPcDisplay || u.Definition.pcStorage) continue;
+                int use = RackUse.Of(u.InstanceId);
+                bool free = RackUse.Fits(use, RackUse.Any), own = RackUse.Fits(use, RackUse.Built), theirs = RackUse.Fits(use, RackUse.Bought);
+                if (!free && !own && !theirs) continue;
+                for (int i = 0; i < 32; i++)
+                {
+                    if (!u.Definition.TryGetSlot(i, out _) || PcMobility.OnDisplay(u.InstanceId, i) != null) continue;
+                    if (free || (own && theirs)) any++; else if (own) built++; else bought++;
+                }
+            }
+            foreach (PcMobility pc in SceneSet<PcMobility>.Active)
+                if (pc != null && pc.Assembly != null && pc.Assembly.IsDocumentReady && Hers(pc.Assembly) && !OnSale(pc)) work++;
+            MachineSpawner book = SceneLookup.First<MachineSpawner>();
+            int wait = 0;
+            if (book != null && (ownPcs.Value || Crew.Refurbishes)) wait = Career.Clock != null && Career.Clock.Phase == ShopPhase.Open ? Backlog(book) : BoughtHere();
+            placesKept = Math.Min(any, Math.Max(0, wait - bought));
+            placesOpen = built + any;
+            return placesOpen - placesKept - work;
+        }
+
         private bool OwnPlan(out string name, out int caseId, out List<int> parts)
         {
             name = ""; caseId = 0; parts = null;
@@ -87,26 +147,36 @@ namespace Tikiz.BranchManager
 
         private bool OwnOpen { get { return buildOwn.Value && canStart && Spawn != null && engine != null && canCarry && Shop.CustomBuildingUnlocked; } }
 
-        // What one more PC of the plan still needs from the supplier, with everything in the storage, in boxes and on the way taken off
-        private Dictionary<int, int> OwnNeeds()
+        // New ones in the storage for a PC of her own: customer jobs come first
+        private int OwnFree(int part) { return engine.FreeNew(part, JobNeed(part)); }
+
+        // How many new PCs are ordered together: all that are missing, but only one at a time while a bought PC still waits for its place
+        private int OwnSets() { int n = OwnMissing(); return n > 1 && BoughtHere() > 0 ? 1 : n; }
+
+        // What the next PCs of the plan still need from the supplier, with everything in the storage, in boxes and on the way taken off
+        private Dictionary<int, int> OwnNeeds(int sets = 0)
         {
             var need = new Dictionary<int, int>();
             ownWhy = "";
             if (!OwnOpen) return need;
-            if (OwnCount() >= Number(buildCount.Value)) { ownWhy = T("genug da", "enough of them"); return need; }
+            if (OwnMissing() == 0) { ownWhy = T("genug da", "enough of them"); return need; }
             if (!OwnPlan(out _, out int caseId, out List<int> parts)) { ownWhy = T("keine Vorlage mit Gehäuse gespeichert", "no build plan with a case saved"); return need; }
-            ShopProgress s = Shop;
+            if ((ownWhy = BenchAutopilot.Plugin.Weak(Shop.Parts, parts)).Length > 0) return need;
+            if (sets <= 0) sets = OwnSets();
             DeliveryService d = Delivery;
             var all = new Dictionary<int, int>();
-            Add(all, caseId, 1);
-            foreach (int id in parts) Add(all, id, 1);
+            Add(all, caseId, sets);
+            foreach (int id in parts) Add(all, id, sets);
             foreach (KeyValuePair<int, int> q in all)
             {
-                int n = q.Value - Math.Max(0, engine.FreeNew(q.Key)) - OwnBoxes(q.Key) - (d != null ? d.IncomingUnits(q.Key) : 0);
-                if (n > 0) need[q.Key] = n;
+                int n = q.Value - OwnFree(q.Key) - OwnBoxes(q.Key) - (d != null ? d.IncomingUnits(q.Key) : 0);
+                if (!orderParts.Value && n > 0 && engine.JobsShort(q.Key, JobNeed(q.Key))) { ownWhy = CustomersFirst; return new Dictionary<int, int>(); }
+                if (n > 0) need[q.Key] = Math.Min(n, q.Value);
             }
             return need;
         }
+
+        private static string CustomersFirst { get { return T("Kunden warten noch auf solche Teile, die bestellst du selbst", "customers still wait for such parts, you order those yourself"); } }
 
         // New units in parcels and loose cartons, which she carries to the workshop storage. Cartons kept on a storage rack are shop stock and stay there.
         private int OwnBoxes(int id)
@@ -125,26 +195,55 @@ namespace Tikiz.BranchManager
         // What the next PC still lacks in the storage: cartons with it are carried to the workshop like those for a customer
         private void OwnShort(HashSet<int> into)
         {
-            if (!OwnOpen || OwnCount() >= Number(buildCount.Value) || !OwnPlan(out _, out int caseId, out List<int> parts)) return;
+            if (!OwnOpen || OwnMissing() == 0 || !OwnPlan(out _, out int caseId, out List<int> parts) || BenchAutopilot.Plugin.Weak(Shop.Parts, parts).Length > 0) return;
             var all = new Dictionary<int, int>();
-            Add(all, caseId, 1);
-            foreach (int id in parts) Add(all, id, 1);
-            foreach (KeyValuePair<int, int> q in all) if (engine.FreeNew(q.Key) < q.Value) into.Add(q.Key);
+            int sets = Math.Max(1, OwnSets());
+            Add(all, caseId, sets);
+            foreach (int id in parts) Add(all, id, sets);
+            foreach (KeyValuePair<int, int> q in all) if (OwnFree(q.Key) < q.Value) into.Add(q.Key);
         }
 
         // Everything for one more PC lies in the storage and a bench is free
-        private bool OwnDue(ShopProgress s, BenchStation free, int open, int keep, out int caseId)
+        private bool OwnDue(ShopProgress s, BenchStation free, int open, int keep, out int caseId, bool crew = false)
         {
             caseId = 0;
             if (!OwnOpen || Later(-7)) return false;
-            if (OwnCount() >= Number(buildCount.Value)) return OwnWait("");
+            if (OwnMissing() == 0) return OwnWait("");
             if (!OwnPlan(out _, out caseId, out List<int> parts)) return OwnWait(T("keine Vorlage mit Gehäuse gespeichert", "no build plan with a case saved"));
+            string weak = BenchAutopilot.Plugin.Weak(Shop.Parts, parts);
+            if (weak.Length > 0) return OwnWait(weak);
             var all = new Dictionary<int, int>();
             foreach (int id in parts) Add(all, id, 1);
-            if (!s.CanConsumePart(caseId, PartCondition.New, 0)) return OwnWait(T("das Gehäuse ist noch nicht im Lager", "the case is not in the storage yet"), "case " + caseId);
-            foreach (KeyValuePair<int, int> q in all) if (engine.FreeNew(q.Key) < q.Value) return OwnWait(T("die Teile sind noch nicht alle im Lager", "not all parts are in the storage yet"), "part " + q.Key + ": " + engine.FreeNew(q.Key) + " of " + q.Value + " free, in storage " + s.AvailablePartCount(q.Key, PartCondition.New) + ", in boxes " + OwnBoxes(q.Key) + " of " + s.PhysicalUnitsForJob(q.Key) + ", on the way " + (Delivery != null ? Delivery.IncomingUnits(q.Key) : 0));
+            if (!s.CanConsumePart(caseId, PartCondition.New, 0) || OwnFree(caseId) < 1) return OwnWait(T("das Gehäuse ist noch nicht im Lager", "the case is not in the storage yet"), "case " + caseId);
+            foreach (KeyValuePair<int, int> q in all) if (OwnFree(q.Key) < q.Value) return OwnWait(T("die Teile sind noch nicht alle im Lager", "not all parts are in the storage yet"), "part " + q.Key + ": " + OwnFree(q.Key) + " of " + q.Value + " free, in storage " + s.AvailablePartCount(q.Key, PartCondition.New) + ", in boxes " + OwnBoxes(q.Key) + " of " + s.PhysicalUnitsForJob(q.Key) + ", on the way " + (Delivery != null ? Delivery.IncomingUnits(q.Key) : 0));
+            // The workers look for a bench themselves
+            if (crew) { OwnWait(T("wartet auf die Werkstatt", "waits for the workshop crew")); return true; }
             if (free == null || open <= keep) return OwnWait(T("keine Werkbank frei", "no bench free"), "open " + open + ", keep " + keep);
             OwnWait(""); return true;
+        }
+
+        // With workers on duty she does not build: she tells them which PC may be built next and writes down the ones they have started
+        private float crewNext;
+
+        private void ForCrew(bool work)
+        {
+            while (Crew.Built.Count > 0)
+            {
+                KeyValuePair<int, string> b = Crew.Built.Dequeue();
+                LoadOwn();
+                ownBuilt.Add(b.Key);
+                SaveOwn();
+                L.LogInfo("New PC for sale started by the workshop crew: machine " + b.Key + ", " + b.Value);
+            }
+            if (Time.unscaledTime < crewNext) return;
+            crewNext = Time.unscaledTime + 2f;
+            Crew.Needs("manager", JobNeeds());
+            // Both switched off: what was set aside for these PCs is free again
+            if (engine != null && !(orderPlan.Value && (ownPcs.Value || buildOwn.Value))) engine.Release(nobody);
+            if (!Crew.On) { Crew.Withdraw(); return; }
+            OwnCount();   // so the workers know the plan of every PC that has been started, also right after loading
+            if (!work || Crew.Building || !OwnDue(Shop, null, 0, 0, out int caseId, true) || !OwnPlan(out string plan, out int now, out List<int> parts) || now != caseId) { Crew.Withdraw(); return; }
+            Crew.Offer(plan, caseId, parts.ToArray());
         }
 
         // Why the next PC is not started yet, for the plan at the edge and once in the log
@@ -183,7 +282,7 @@ namespace Tikiz.BranchManager
             if (rack != null) { yield return WalkTo(rack.transform.position, rack.transform); if (arrived) yield return 1.2f; }
             stepAt = 1;
             yield return ToFront(b);
-            if (!arrived || !b.Available || PcMobility.OnBench(b.benchId) != null) yield break;
+            if (!arrived || !b.Available || PcMobility.OnBench(b.benchId) != null || Crew.Benches.ContainsKey(b.benchId)) yield break;
             yield return 0.8f;
             if (!OwnPlan(out string plan, out int now, out List<int> parts) || now != caseId) yield break;
             MachineSpawner book = SceneLookup.First<MachineSpawner>();
@@ -210,17 +309,23 @@ namespace Tikiz.BranchManager
         {
             if (!buildOwn.Value) return;
             Area("Eigenbau", "Own builds");
-            int have = OwnCount(), want = Number(buildCount.Value);
             if (!OwnOpen) { hold.Add(area + T("geht hier noch nicht", "not possible here yet")); return; }
-            if (have >= want) return;
+            if (CrewLeavesNew) { hold.Add(area + T("in der Werkstatt ausgeschaltet", "switched off for the workshop crew")); return; }
+            int more = OwnMissing();
+            if (more == 0)
+            {
+                if (buildCount.Value == "full" && placesOpen > 0 && placesKept > 0) hold.Add(area + placesKept + (placesKept == 1 ? T(" freier Verkaufsplatz ist für einen angekauften PC reserviert", " free sales place is kept for a bought PC") : T(" freie Verkaufsplätze sind für angekaufte PCs reserviert", " free sales places are kept for bought PCs")));
+                return;
+            }
             Dictionary<int, int> need = OwnNeeds();
             int n = 0;
             foreach (int q in need.Values) n += q;
             if (ownWhy.Length > 0 && n == 0) { hold.Add(area + T("neuer PC: ", "new PC: ") + ownWhy); return; }
-            if (n > 0 && Kept("own") > 0L) hold.Add(area + T("neuer PC: ", "new PC: ") + Saving);
+            if (n > 0 && LastKept(true)) hold.Add(area + T("neuer PC: ", "new PC: ") + Reserved);
+            else if (n > 0 && Kept("own") > 0L) hold.Add(area + T("neuer PC: ", "new PC: ") + Saving);
             else if (n > 0) hold.Add(area + T("neuer PC: bestellt noch ", "new PC: still orders ") + n + (n == 1 ? T(" Teil", " part") : T(" Teile", " parts")));
             else if (ownHold.Length > 0) hold.Add(area + T("neuer PC: ", "new PC: ") + ownHold);
-            else todo.Add(area + T("baut einen neuen PC (", "builds a new PC (") + (have + 1) + T(" von ", " of ") + want + ")");
+            else todo.Add(area + T("baut einen neuen PC, es fehlen noch ", "builds a new PC, still missing: ") + more);
         }
     }
 }
