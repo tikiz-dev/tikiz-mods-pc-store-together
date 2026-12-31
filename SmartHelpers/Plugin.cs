@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -17,7 +17,7 @@ namespace Tikiz.SmartHelpers
     // Rules for the stock helpers of the game (the assistants that refill shelves and put cartons away).
     // The game leaves opened cartons and cartons the player has touched on the floor. Here you choose what the helpers do with them,
     // whether they may start new bays, and whether an empty bay keeps its label.
-    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.6.0.1")]
+    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.6.1.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -49,8 +49,12 @@ namespace Tikiz.SmartHelpers
             Swap(h, "AssistantPlanUncover", nameof(Rules));
             Swap(h, "AssistantLook", nameof(RulesLook));
             // Our own trolley tours are gone: since game 1.6.0 the helpers learn to use the box trolley themselves. Their run follows the rules here too.
-            Swap(h, "AssistantGatherRun", nameof(Rules));
-            try { h.Patch(AccessTools.Method(typeof(StoreCashier), "AddRunPick"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRunPick))); }
+            Swap(h, "RunLoose", nameof(RulesLook));
+            try
+            {
+                h.Patch(AccessTools.Method(typeof(StoreCashier), "RunLoose"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRunLoose)));
+                h.Patch(AccessTools.Method(typeof(StoreCashier), "RunBay"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRunBay)));
+            }
             catch (Exception e) { L.LogWarning("Trolley runs of the helpers: " + e.Message); }
             try { h.Patch(AccessTools.Method(typeof(StoreCashier), "AssistantChooseBay"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterChooseBay))); }
             catch (Exception e) { L.LogWarning("Only labelled bays not possible: " + e.Message); }
@@ -64,6 +68,8 @@ namespace Tikiz.SmartHelpers
             }
             catch (Exception e) { L.LogWarning("Collecting single items not possible: " + e.Message); }
             InitCartons(h);
+            InitStuck(h);
+            InitHands(h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Smart Helpers ready");
         }
@@ -104,10 +110,14 @@ namespace Tikiz.SmartHelpers
         private static bool AsDelivered(StockBoxMobility carton) { return carton.IsAsDelivered || (On && moved.Value); }
 
         // Single items and opened cartons are carried by hand, the trolley only takes closed cartons and parcels
-        private static bool BeforeRunPick(StockBoxMobility carton, int kind, ref bool __result)
+        private static bool BeforeRunLoose(StockBoxMobility carton) { return !On || carton == null || carton.Box == null || (!carton.Box.IsPackage && !carton.Box.Open); }
+
+        // "Only into labelled bays": on a trolley run too, a carton is only taken along when a bay with its label is free
+        private static readonly FieldInfo BaysKept = AccessTools.Field(typeof(StoreCashier), "runBaysKept");
+        private static bool BeforeRunBay(StoreCashier __instance, int part, ref bool __result)
         {
-            if (kind == 5 || carton == null || carton.Box == null || carton.IsOnStorageRack || (!carton.Box.IsPackage && !carton.Box.Open)) return true;
-            __result = false;
+            if (!On || !labelled.Value || BaysKept == null || !(BaysKept.GetValue(__instance) is HashSet<int> kept)) return true;
+            __result = kept.Remove(part);
             return false;
         }
 
@@ -132,7 +142,7 @@ namespace Tikiz.SmartHelpers
                         return;
                     }
                     // Every carton of this product is full: a new carton is started in a free bay
-                    __result = FreeBay(part, out best, out bestBay);
+                    __result = FreeBay(part, box, out best, out bestBay);
                     return;
                 }
                 if (__result && labelled.Value && best != null && best.RememberedPartId(bestBay) != part) { __result = false; best = null; bestBay = -1; }
@@ -171,13 +181,15 @@ namespace Tikiz.SmartHelpers
 
         // A free bay for a new carton of this product: one with its label first, then one without a label, as near to its other cartons as possible.
         // Bays that carry the label of another product are left alone.
-        private static bool FreeBay(int part, out ShelfUnit best, out int bestBay)
+        private static bool FreeBay(int part, StockBox single, out ShelfUnit best, out int bestBay)
         {
             best = null; bestBay = -1;
             StockBoxMobility like = Template(part);
-            if (like == null) return false;
-            Vector3 home = like.transform.position;
-            var kind = like.Box.Contents;
+            // No carton of this product left in the shop: the single item itself says which kind of carton it belongs in
+            var shape = like != null ? like.Box.Definition : single != null ? single.Definition : null;
+            if (shape == null) return false;
+            Vector3 home = like != null ? like.transform.position : single.transform.position;
+            var kind = like != null ? like.Box.Contents : single.Contents;
             int rank = 9; float near = float.MaxValue;
             foreach (ShelfUnit u in ShelfUnit.All())
             {
@@ -185,7 +197,7 @@ namespace Tikiz.SmartHelpers
                 if (kind != null && !RackPlan.Allows(u.InstanceId, kind.Category)) continue;
                 for (int i = 0; i < u.Definition.SlotCount && i < 32; i++)
                 {
-                    if (StockBoxMobility.OnStorageRack(u.InstanceId, i) != null || !StockBoxMobility.FitsStorageSlot(like.Box.Definition, u.Definition, i)) continue;
+                    if (StockBoxMobility.OnStorageRack(u.InstanceId, i) != null || !StockBoxMobility.FitsStorageSlot(shape, u.Definition, i)) continue;
                     int label = u.RememberedPartId(i);
                     int r = label == part ? 0 : label == 0 && !labelled.Value ? 1 : 9;
                     if (r == 9) continue;
@@ -199,15 +211,16 @@ namespace Tikiz.SmartHelpers
         private static readonly PropertyInfo NextBox = AccessTools.Property(typeof(StockBoxSpawner), "NextBoxId");
 
         // A new carton of the same kind in this bay, with one piece in it
-        private static bool NewCarton(int part, int rackId, int bay, out StockBoxMobility carton)
+        private static bool NewCarton(int part, StockBox single, int rackId, int bay, out StockBoxMobility carton)
         {
             carton = null;
             StockBoxMobility like = Template(part);
             ShelfUnit rack = ShelfUnit.Find(rackId);
             StockBoxSpawner spawner = SceneLookup.First<StockBoxSpawner>();
-            if (like == null || rack == null || rack.Definition == null || spawner == null || NextBox == null || bay < 0 || bay >= rack.Definition.SlotCount) return false;
+            var shape = like != null ? like.Box.Definition : single != null ? single.Definition : null;
+            if (shape == null || rack == null || rack.Definition == null || spawner == null || NextBox == null || bay < 0 || bay >= rack.Definition.SlotCount) return false;
             Vector3 at = rack.transform.TransformPoint(rack.Definition.slots[bay].localPosition + Vector3.up * 0.1f);
-            if (!spawner.MasterSpawnDelivered(like.Box.Definition.stockBoxId, part, 1, at, rack.transform.rotation)) return false;
+            if (!spawner.MasterSpawnDelivered(shape.stockBoxId, part, 1, at, rack.transform.rotation)) return false;
             int id = Convert.ToInt32(NextBox.GetValue(spawner, null));
             foreach (StockBoxMobility m in UnityEngine.Object.FindObjectsByType<StockBoxMobility>(FindObjectsSortMode.None))
                 if (m != null && m.Box != null && m.Box.BoxId == id) { carton = m; break; }
@@ -236,12 +249,19 @@ namespace Tikiz.SmartHelpers
                     if (shop != null && shop.IsReady)
                     {
                         shop.CopyRepairs(jobsNow);
+                        // All jobs together: with one in the storage and three jobs that need it, two more are still missing
+                        var sum = new Dictionary<int, int>();
                         foreach (RepairJob j in jobsNow)
                         {
                             if (!j.InHand) continue;
                             foreach (KeyValuePair<int, int> q in shop.RequiredJobParts(j))
-                                if (shop.NeededWorkshopPart(j, q.Key) > shop.AvailablePartCount(q.Key, PartCondition.New, j.Id)) reserved.Add(q.Key);
+                            {
+                                int free = shop.AvailablePartCount(q.Key, PartCondition.New), own = shop.AvailablePartCount(q.Key, PartCondition.New, j.Id);
+                                sum.TryGetValue(q.Key, out int before);
+                                sum[q.Key] = before + Math.Max(0, shop.NeededWorkshopPart(j, q.Key) - Math.Max(0, own - free));
+                            }
                         }
+                        foreach (KeyValuePair<int, int> q in sum) if (q.Value > shop.AvailablePartCount(q.Key, PartCondition.New)) reserved.Add(q.Key);
                     }
                 }
                 catch (Exception e) { if (trace.Value) L.LogInfo("workshop parts: " + e.Message); }
@@ -287,7 +307,7 @@ namespace Tikiz.SmartHelpers
                 StockBoxMobility into = StockBoxMobility.OnStorageRack(rackId, bay);
                 int part = box.ContentsPartId, moved = 0;
                 bool started = false;
-                if (into == null && box.Count > 0 && NewCarton(part, rackId, bay, out into)) { box.MasterTakeOne(); moved++; started = true; }
+                if (into == null && box.Count > 0 && NewCarton(part, box, rackId, bay, out into)) { box.MasterTakeOne(); moved++; started = true; }
                 while (into != null && into.Box != null && box.Count > 0 && into.Box.MasterPutOne(part) && box.MasterTakeOne()) moved++;
                 if (trace.Value) L.LogInfo("single item " + part + ": " + moved + (started ? " into a new carton in rack " : " into the carton in rack ") + rackId + " bay " + bay + (started && into == null ? " (carton not placed)" : ""));
                 return false;
@@ -393,7 +413,7 @@ namespace Tikiz.SmartHelpers
             {
                 carried.Clear();
                 foreach (CarriedObject o in CarriedObject.All())
-                    if (o is StockBoxMobility m && m.IsStaffCarried && m.Box != null && m.Box.IsDocumentReady) carried.Add(m.Box.ContentsPartId);
+                    if (o is StockBoxMobility m && m.Box != null && m.Box.IsDocumentReady && (m.IsStaffCarried || (m.IsRiding && m.RiddenTrolley != null && m.RiddenTrolley.IsStaffBox(m)))) carried.Add(m.Box.ContentsPartId);
                 foreach (ShelfUnit u in ShelfUnit.All())
                 {
                     if (u == null || !u.IsDocumentReady || u.Definition == null || !u.Definition.cartonStorage || !u.HasStateAuthority) continue;
