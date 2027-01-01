@@ -20,7 +20,7 @@ namespace Tikiz.PcXray
 {
     // Look at a PC and a card shows what is inside, without opening it. The card lists what is fitted and what is missing, never what is
     // broken: finding the fault stays the job of the player. Reads only, so it works for every player of a room.
-    [BepInPlugin("tikiz.pcxray", "Tikiz PC X-Ray", "1.6.0.0")]
+    [BepInPlugin("tikiz.pcxray", "Tikiz PC X-Ray", "1.6.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private const float Reach = 3.2f, Width = 430f, Pad = 18f, RowH = 44f;
@@ -159,7 +159,9 @@ namespace Tikiz.PcXray
             saleReady = a.ReadyForSale;
             if (saleReady) return saleText = T("Verkauf: bereit", "Sale: ready");
             string why = a.SaleReadinessIssue ?? "";
-            if (why.StartsWith("Test this PC", StringComparison.Ordinal) || why.StartsWith("Replace the faulty", StringComparison.Ordinal))
+            if (why.StartsWith("Replace the faulty", StringComparison.Ordinal))   // the game names the part. Its own line without the name, so other languages have it too
+                why = T("Ersetze das defekte Teil und starte den PC.", BuildSheetText.T("sheet.swapCheck"));
+            else if (why.StartsWith("Test this PC", StringComparison.Ordinal))
                 why = T("Auf der Werkbank mit geschlossenem Gehäuse einschalten und warten, bis der Desktop da ist.", "Switch it on at a workbench with the case closed and wait for the desktop.");
             else why = StoreText.Resolve(why);
             return saleText = T("Verkauf: ", "Sale: ") + why;
