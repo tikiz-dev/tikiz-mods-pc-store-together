@@ -19,7 +19,7 @@ using static Tikiz.Common.Game;
 
 namespace Tikiz.ScrewHelper
 {
-    [BepInPlugin("tikiz.screwhelper", "Tikiz Screw Helper", "1.4.0.2")]
+    [BepInPlugin("tikiz.screwhelper", "Tikiz Screw Helper", "1.6.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -28,7 +28,7 @@ namespace Tikiz.ScrewHelper
         private ConfigEntry<float> screwTime, partTime;
         private ConfigEntry<Key> key;
         private bool open, own;
-        private Rect win = new Rect(450, 40, 460, 820);
+        private Rect win = new Rect(450, 40, 540, 820);
         private ConfigEntry<float> posX, posY;
         private GUIStyle sWin, sText, sRow, sRowOn, sBtn, sNote;
         private Texture2D tBack, tRow, tOn, tBtn, tHover;
@@ -47,7 +47,7 @@ namespace Tikiz.ScrewHelper
             I = this; L = Logger;
             var pace = new AcceptableValueRange<float>(0.05f, 2f);
             key = Config.Entry("General", "WindowKey", Key.F7, "Ausbau-Fenster öffnen", "Open the removal window", help: "Öffnet an der Werkbank die Liste der Teile, die raus sollen.|Opens the list of parts to remove at the workbench.");
-            auto = Config.Entry("General", "AutoScrews", true, "Restliche Schrauben automatisch", "Finish remaining screws automatically", help: "Du drehst die erste Schraube, den Rest macht die Mod.|You turn the first screw, the mod does the rest.");
+            auto = Config.Entry("General", "AutoScrews", true, "Restliche Schrauben automatisch", "Finish remaining screws automatically", help: "Du drehst die erste Schraube, den Rest macht die Mod. Sobald du den Elektroschrauber des Spiels hast, übernimmt der.|You turn the first screw, the mod does the rest. Once you own the electric screwdriver of the game, it takes over.");
             keep = Config.Entry("General", "RememberSelection", true, "Auswahl merken", "Remember selection", help: "Die Häkchen im Fenster bleiben für den nächsten PC.|The ticks in the window stay for the next PC.");
             sellBroken = Config.Entry("Selling", "SellBroken", false, "Defekte Teile verkaufen", "Sell broken parts", help: "Verkauft ausgebaute defekte Teile gleich.|Sells broken parts right after taking them out.");
             sellUsed = Config.Entry("Selling", "SellUsed", false, "Gebrauchte Teile verkaufen", "Sell used parts", help: "Verkauft ausgebaute gebrauchte Teile gleich.|Sells used parts right after taking them out.");
@@ -74,11 +74,14 @@ namespace Tikiz.ScrewHelper
             __state = false;
             try
             {
-                if (I == null || I.own || !I.auto.Value || !Host(__instance) || Shared.Busy.Contains(__instance)) return;
+                if (I == null || I.own || !I.auto.Value || Driver(__instance) || !Host(__instance) || Shared.Busy.Contains(__instance)) return;
                 __state = __instance.ValidateFastener(slotId, index, phase, fitted, __instance.Runner.LocalPlayer, out _);
             }
             catch (Exception e) { L.LogWarning(e.Message); }
         }
+
+        // The electric screwdriver of the game turns all screws itself. Once the shop owns it, this mod keeps out.
+        private static bool Driver(PcAssembly a) { return a != null && CareerBalance.PowerDriverOwned(a.WorkshopLedger); }
 
         private static void AfterScrew(PcAssembly __instance, int slotId, int index, FastenerPhase phase, bool fitted, bool __state)
         {
@@ -143,7 +146,7 @@ namespace Tikiz.ScrewHelper
             sWin = new GUIStyle { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperCenter, padding = new RectOffset(16, 16, 42, 14), contentOffset = new Vector2(0, -32) };
             Fill(sWin, tBack, tBack);
             sText = new GUIStyle { fontSize = 17, wordWrap = true, margin = new RectOffset(0, 0, 2, 8) };
-            sRow = new GUIStyle { fontSize = 18, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(10, 8, 6, 6), margin = new RectOffset(0, 0, 0, 4), clipping = TextClipping.Clip };
+            sRow = new GUIStyle { fontSize = 18, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(10, 8, 6, 6), margin = new RectOffset(0, 0, 0, 4), clipping = TextClipping.Clip, wordWrap = true };
             Fill(sRow, tRow, tHover);
             sRowOn = new GUIStyle(sRow) { fontStyle = FontStyle.Bold }; Fill(sRowOn, tOn, tOn);
             sBtn = new GUIStyle { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, padding = new RectOffset(8, 8, 8, 8), margin = new RectOffset(2, 2, 2, 4) };
@@ -175,7 +178,7 @@ namespace Tikiz.ScrewHelper
             bool busy = Shared.Busy.Contains(a);
             if (busy) { GUILayout.Label(T("Dieser PC wird gerade umgebaut.", "This PC is being rebuilt right now."), sText); GUI.DragWindow(new Rect(0, 0, 10000, 40)); return; }
             GUILayout.Label(T("Anklicken, was raus soll. Was im Weg ist, wird mit ausgebaut.", "Click what should come out. Anything in the way is removed too."), sText);
-            scroll = GUILayout.BeginScrollView(scroll);
+            scroll = GUILayout.BeginScrollView(scroll, GUIStyle.none, GUI.skin.verticalScrollbar);
             rows.Clear(); int count = 0;
             IReadOnlyList<SlotInfo> slots = a.Slots;
             for (int i = 0; i < slots.Count; i++) if (a.GetInstalledPartId(slots[i].Id) != 0) rows.Add(i);
@@ -210,7 +213,7 @@ namespace Tikiz.ScrewHelper
                 if (GUILayout.Button(T("Alle Schrauben festziehen", "Tighten all screws"), sBtn)) job = StartCoroutine(Guard(TightenAll(a)));
             }
             else if (GUILayout.Button(T("Stopp", "Stop"), sRowOn, GUILayout.Height(44))) cancel = true;
-            if (GUILayout.Button((auto.Value ? "[X]  " : "[  ]  ") + T("Restliche Schrauben automatisch", "Finish remaining screws automatically"), sRow)) auto.Value = !auto.Value;
+            if (!Driver(a) && GUILayout.Button((auto.Value ? "[X]  " : "[  ]  ") + T("Restliche Schrauben automatisch", "Finish remaining screws automatically"), sRow)) auto.Value = !auto.Value;
             if (GUILayout.Button((keep.Value ? "[X]  " : "[  ]  ") + T("Auswahl für alle PCs merken", "Remember selection for all PCs"), sRow)) { keep.Value = !keep.Value; Remember(); }
             if (GUILayout.Button((sellBroken.Value ? "[X]  " : "[  ]  ") + T("Defekte nach Ausbau verkaufen (40 %)", "Sell broken parts after removal (40 %)"), sRow)) sellBroken.Value = !sellBroken.Value;
             if (GUILayout.Button((sellUsed.Value ? "[X]  " : "[  ]  ") + T("Gebrauchte nach Ausbau verkaufen (60 %)", "Sell used parts after removal (60 %)"), sRow)) sellUsed.Value = !sellUsed.Value;
