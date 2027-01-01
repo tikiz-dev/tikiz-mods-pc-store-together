@@ -9,6 +9,7 @@ using PcStore.Parts;
 using PcStore.Player;
 using PcStore.World;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Tikiz.Common;
 
 namespace Tikiz.RackFix
@@ -16,12 +17,13 @@ namespace Tikiz.RackFix
     // Fixes for the storage racks that hold cartons, and one for the shop since game 1.4.0.
     // 1. (gone) A full rack could not be picked up. Since game 1.6.0 the game does it itself: aim at a label and hold E.
     // 2. Aiming at the board of a bay ended up in the bay below: the game follows the line of sight past the board to the middle of the rack. Now the board that is hit counts.
-    [BepInPlugin("tikiz.rackfix", "Tikiz Rack Fix", "1.6.0.0")]
+    [BepInPlugin("tikiz.rackfix", "Tikiz Rack Fix", "1.6.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
         private static Plugin I;
-        private static ConfigEntry<bool> aim, trace, street;
+        private static ConfigEntry<bool> aim, trace, street, move;
+        private static ConfigEntry<Key> moveKey;
         private static readonly List<GameObject> hidden = new List<GameObject>();
 
 
@@ -37,15 +39,17 @@ namespace Tikiz.RackFix
         {
             L = Logger; I = this;
             aim = Config.Entry("Racks", "AimAtBay", true, "Fach genau treffen", "Hit the bay you aim at", help: "Zielst du auf den Boden eines Fachs, zählt dieses Fach und nicht das darunter.|When you aim at the board of a bay, that bay counts and not the one below.");
+            move = Config.Entry("Racks", "MoveKeyOn", true, "Regal statt Karton nehmen", "Take the rack, not the carton", help: "Solange du die Taste hältst, meint E immer das Lagerregal, auch wenn du auf einen Karton zielst.|While you hold the key, E always means the storage rack, even when you aim at a carton.");
+            moveKey = Config.Entry("Racks", "MoveKey", Key.LeftAlt, "Taste dafür", "Key for it", needs: "MoveKeyOn");
             trace = Config.Hidden("Debug", "Trace", false, "Writes to the log what the crosshair hits on a storage rack.");
             var h = new Harmony("tikiz.rackfix");
             try
             {
                 h.Patch(AccessTools.Method(typeof(FirstPersonInteractor), "ResolveAimedRack"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeAimed)), finalizer: new HarmonyMethod(typeof(Plugin), nameof(AfterAimed)));
-                h.Patch(AccessTools.Method(typeof(FirstPersonInteractor), "ResolveStockRackHover"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRack)));
+                h.Patch(AccessTools.Method(typeof(FirstPersonInteractor), "ResolveStockRackHover"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRack)), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterRack)));
             }
             catch (Exception e) { L.LogWarning("Aiming at racks stays as in the game: " + e.Message); }
-            street = Config.Entry("Shop", "HideStreetInside", true, "Straßenreste im Laden ausblenden", "Hide street leftovers inside", help: "Seit dem Spiel-Update 1.4.0 bleiben beim Vergrößern des Ladens Kanaldeckel und Parkplatz-Markierungen im Laden liegen. Die werden ausgeblendet.|Since game update 1.4.0, manhole covers and parking lot markings stay inside when the shop grows. They are hidden.");
+            street = Config.Entry("Shop", "HideStreetInside", true, "Straßenreste im Laden ausblenden", "Hide street leftovers inside", help: "Beim Vergrößern des Ladens bleiben Kanaldeckel und Parkplatz-Markierungen im Laden liegen. Die werden ausgeblendet.|When the shop grows, manhole covers and parking lot markings stay inside. They are hidden.");
             try { h.Patch(AccessTools.Method(typeof(PcStore.Shop.PremisesExpansion), "Apply", new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool) }), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterExpansion))); }
             catch (Exception e) { L.LogWarning("Street leftovers stay as in the game: " + e.Message); }
             street.SettingChanged += delegate { OnSwitch(true); };
@@ -69,6 +73,7 @@ namespace Tikiz.RackFix
                     if (t == null) continue;
                     string n = t.name;
                     if (!n.StartsWith("AS_Manhole_Covers", StringComparison.Ordinal) && !n.StartsWith("AS_Line_", StringComparison.Ordinal)) continue;
+                    if (t.root.name.StartsWith("Tikiz", StringComparison.Ordinal)) continue;   // the parking bay of Trolley Bay is drawn with the same lines
                     if (!__instance.ContainsIndoor(t.position)) continue;
                     t.gameObject.SetActive(false);
                     hidden.Add(t.gameObject);
@@ -127,6 +132,21 @@ namespace Tikiz.RackFix
                 if (trace.Value) Say("rack " + view.Shelf.InstanceId + " bay " + slot + (give > 0f ? " board top" : give < 0f ? " board underside" : own ? " rack" : " through") + " at " + aimDistance.ToString("0.00") + " far " + far.ToString("0.00") + " local " + p.ToString("0.00"));
             }
             catch (Exception e) { if (trace.Value) Say("aim: " + e.Message); }
+        }
+
+        // 4. A rack could only be packed up at an empty bay, or at a label when every bay is full. Everywhere else E took a carton. With the key held
+        // the game gets the rack as its target, its own rules decide whether it may be packed.
+        private static void AfterRack(bool __result, CarriedObject ___carried, ShelfView ___stockRackHover, ref CarriedObject ___pickTarget, ref bool ___pickValid,
+            ref StockBoxMobility ___stockRackBox, ref ShelfUnit ___shelfPickTarget, ref bool ___shelfPickValid, ref bool ___hoverValid, PlayerController ___player)
+        {
+            if (!__result || !On || !move.Value || ___stockRackHover == null || ___stockRackHover.Shelf == null || ___player == null) return;
+            Keyboard k = Keyboard.current;
+            if (k == null || !k[moveKey.Value].isPressed || ___carried != null) return;
+            ShelfSpawner s = ShelfSpawner.ForRunner(___player.Runner);
+            if (s == null) return;
+            ___pickTarget = null; ___pickValid = false; ___stockRackBox = null; ___hoverValid = false;
+            ___shelfPickTarget = ___stockRackHover.Shelf;
+            ___shelfPickValid = s.ValidateRevert(___stockRackHover.Shelf, ___player.Runner.LocalPlayer, out string _);
         }
 
         // The column nearest to the point, and in it the highest bay whose board lies at or below the point
