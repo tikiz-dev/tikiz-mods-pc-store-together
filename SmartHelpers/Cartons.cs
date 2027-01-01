@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using BepInEx.Configuration;
 using HarmonyLib;
 using PcStore;
@@ -35,27 +36,51 @@ namespace Tikiz.SmartHelpers
                 h.Patch(AccessTools.Method(typeof(StoreCashier), "AddAssistantPlan"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeAddPlan)));
             }
             catch (Exception e) { L.LogWarning("Part-full cartons first not possible: " + e.Message); }
+            try { h.Patch(AccessTools.Method(typeof(StoreCashier), "AddRunPick"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeAddRunPick))); }
+            catch (Exception e) { L.LogWarning("Part-full cartons first on trolley runs not possible: " + e.Message); }
         }
 
         // A refill out of a carton on the floor: if a carton of the same product on a storage rack holds less, that one is taken
         private static void BeforeAddPlan(StoreCashier __instance, ref StockBoxMobility carton, int job)
         {
-            if (job != 1 || !On || !merge.Value || carton == null || carton.IsOnStorageRack) return;
+            if (job == 1) PartFullFirst(__instance, ref carton);
+        }
+
+        // The same on a trolley run: the part-full carton comes along for the refill, as the game does it when none stands on the floor.
+        // A carton that already belongs to the run stays with it.
+        private static readonly MethodInfo InRun = AccessTools.Method(typeof(StoreCashier), "RunOwns"), FreeForRun = AccessTools.Method(typeof(StoreCashier), "RunFree");
+        private static void BeforeAddRunPick(StoreCashier __instance, ref StockBoxMobility carton, int kind, ref bool covered)
+        {
+            if (kind != 1 || InRun == null || FreeForRun == null || carton == null || carton.IsOnStorageRack) return;
+            try
+            {
+                if ((bool)InRun.Invoke(__instance, new object[] { carton })) return;
+                StockBoxMobility small = carton;
+                if (!PartFullFirst(__instance, ref small) || !(bool)FreeForRun.Invoke(__instance, new object[] { small, Time.timeAsDouble })) return;
+                carton = small; covered = false;
+            }
+            catch (Exception e) { if (trace.Value) L.LogInfo("trolley run: " + (e.InnerException ?? e).Message); }
+        }
+
+        private static bool PartFullFirst(StoreCashier __instance, ref StockBoxMobility carton)
+        {
+            if (!On || !merge.Value || carton == null || carton.IsOnStorageRack) return false;
             try
             {
                 StockBox box = carton.Box;
-                if (box == null || box.IsPackage || box.ContentsPartId == 0) return;
+                if (box == null || box.IsPackage || box.ContentsPartId == 0) return false;
                 Dictionary<int, StockBoxMobility> racks = RackByPart(__instance);
-                if (racks == null || !racks.TryGetValue(box.ContentsPartId, out StockBoxMobility small) || small == null || small == carton || small.Box == null) return;
+                if (racks == null || !racks.TryGetValue(box.ContentsPartId, out StockBoxMobility small) || small == null || small == carton || small.Box == null) return false;
                 // An untouched delivery carton waits as long as a carton on the rack is part-full, even if that one holds more
                 // (delivery cartons are often smaller). Otherwise the one with less in it comes first.
                 bool untouched = carton.IsAsDelivered && !box.Open;
                 bool partFull = small.Box.Definition != null && small.Box.Contents != null && small.Box.Count < small.Box.Definition.CapacityFor(small.Box.Contents);
-                if (untouched ? !partFull : small.Box.Count >= box.Count) return;
+                if (untouched ? !partFull : small.Box.Count >= box.Count) return false;
                 if (trace.Value) L.LogInfo("refill out of the rack carton with " + small.Box.Count + " instead of the floor carton with " + box.Count + (untouched ? " (untouched delivery)" : "") + " (" + box.ContentsPartId + ")");
                 carton = small;
+                return true;
             }
-            catch (Exception e) { if (trace.Value) L.LogInfo("part-full first: " + e.Message); }
+            catch (Exception e) { if (trace.Value) L.LogInfo("part-full first: " + e.Message); return false; }
         }
 
         // Every second: part-full cartons of one product on the racks are put together, the oldest (lowest box number) is filled first

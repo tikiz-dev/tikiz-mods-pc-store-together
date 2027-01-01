@@ -17,7 +17,7 @@ namespace Tikiz.SmartHelpers
     // Rules for the stock helpers of the game (the assistants that refill shelves and put cartons away).
     // The game leaves opened cartons and cartons the player has touched on the floor. Here you choose what the helpers do with them,
     // whether they may start new bays, and whether an empty bay keeps its label.
-    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.6.1.0")]
+    [BepInPlugin("tikiz.smarthelpers", "Tikiz Smart Helpers", "1.6.1.1")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -36,7 +36,7 @@ namespace Tikiz.SmartHelpers
             opened = Config.Entry("Helpers", "OpenedCartons", true, "Offene Kartons mitnehmen", "Take opened cartons", help: "Auch geöffnete Kartons, die auf dem Boden liegen, werden zum Auffüllen genommen oder eingelagert. Aus: Sie bleiben liegen, wie im Spiel.|Opened cartons lying on the floor are used for refilling or put away as well. Off: they stay where they are, as in the game.");
             moved = Config.Entry("Helpers", "MovedCartons", true, "Angefasste Kartons einlagern", "Put away cartons you have moved", help: "Das Spiel lässt Kartons liegen, die du einmal in der Hand hattest. Mit diesem Schalter räumen die Helfer auch sie ins Lagerregal.|The game leaves cartons on the floor once you have carried them. With this switch the helpers put those on a storage rack too.");
             loose = Config.Entry("Helpers", "LooseItems", true, "Einzelne Artikel aufsammeln", "Collect single items", help: "Einzelne Artikel, die auf dem Boden liegen, kommen ins Verkaufsregal, wenn dort Platz fehlt, sonst in einen Karton desselben Produkts im Lagerregal. Sind alle Kartons davon voll, fängt der Helfer in einem freien Fach einen neuen an.|Single items lying on the floor go onto the sales shelf if it needs them, otherwise into a carton of the same product on a storage rack. If all of its cartons are full, the helper starts a new one in a free bay.");
-            pack = Config.Entry("Helpers", "PackLoose", true, "Einzelteile in Karton packen", "Pack single items into a carton", help: "Der Helfer nimmt keine einzelnen Artikel mehr in die Hand. Er packt alle gleichen Einzelteile im Umkreis von 3 m in einen neuen Karton und räumt den danach wie eine Lieferung ein. Jeder neue Karton kostet den normalen Preis eines leeren Kartons. Reicht das Geld nicht, bleiben die Teile liegen.|The helper no longer carries single items by hand. He packs all single items of the same product within 3 m into a new carton and then puts it away like a delivery. Every new carton costs the normal price of an empty carton. If the money is not there, the items stay where they are.", needs: "LooseItems");
+            pack = Config.Entry("Helpers", "PackLoose", true, "Einzelteile in Karton packen", "Pack single items into a carton", help: "Der Helfer packt alle gleichen Einzelteile im Umkreis von 3 m in einen neuen Karton und räumt den danach wie eine Lieferung ein. Jeder neue Karton kostet den normalen Preis eines leeren Kartons. Reicht das Geld nicht, bleiben die Teile liegen. Ist kein Fach frei, legt er sie von Hand in einen angebrochenen Karton im Regal. Teile für die Werkstatt bringt er dorthin, wenn er das gelernt hat.|The helper packs all single items of the same product within 3 m into a new carton and then puts it away like a delivery. Every new carton costs the normal price of an empty carton. If the money is not there, the items stay where they are. If no bay is free, he puts them by hand into a carton on a rack that still has room. Parts for the workshop he takes there, once he has learnt that.", needs: "LooseItems");
             trace = Config.Hidden("Debug", "Trace", false, "Writes to the log what the helpers do because of these rules.");
             always = Config.Hidden("Debug", "NewCartonAlways", false, "For testing: a single item always starts a new carton, as if every carton of its product were full.");
             labelled = Config.Entry("Helpers", "LabelledOnly", false, "Nur in beschriftete Fächer", "Only into labelled bays", help: "Ein Karton kommt nur in ein Fach, das schon das Etikett dieses Produkts trägt. Die Helfer legen keine neuen Fächer an.|A carton only goes into a bay that already carries the label of its product. The helpers do not start new bays.");
@@ -53,7 +53,7 @@ namespace Tikiz.SmartHelpers
             try
             {
                 h.Patch(AccessTools.Method(typeof(StoreCashier), "RunLoose"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRunLoose)));
-                h.Patch(AccessTools.Method(typeof(StoreCashier), "RunBay"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRunBay)));
+                h.Patch(AccessTools.Method(typeof(StoreCashier), "RunBay"), prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeRunBay)), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterRunBay)));
             }
             catch (Exception e) { L.LogWarning("Trolley runs of the helpers: " + e.Message); }
             try { h.Patch(AccessTools.Method(typeof(StoreCashier), "AssistantChooseBay"), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterChooseBay))); }
@@ -68,7 +68,6 @@ namespace Tikiz.SmartHelpers
             }
             catch (Exception e) { L.LogWarning("Collecting single items not possible: " + e.Message); }
             InitCartons(h);
-            InitStuck(h);
             InitHands(h);
             SettingsTab.Install(this, L);
             L.LogInfo("Tikiz Smart Helpers ready");
@@ -114,12 +113,13 @@ namespace Tikiz.SmartHelpers
 
         // "Only into labelled bays": on a trolley run too, a carton is only taken along when a bay with its label is free
         private static readonly FieldInfo BaysKept = AccessTools.Field(typeof(StoreCashier), "runBaysKept");
-        private static bool BeforeRunBay(StoreCashier __instance, int part, ref bool __result)
+        // Only looked at before the game (or the storage plan) takes the bay out of its list, and refused afterwards: two mods that both take it would use up the same bay twice
+        private static void BeforeRunBay(StoreCashier __instance, int part, out bool __state)
         {
-            if (!On || !labelled.Value || BaysKept == null || !(BaysKept.GetValue(__instance) is HashSet<int> kept)) return true;
-            __result = kept.Remove(part);
-            return false;
+            __state = !On || !labelled.Value || BaysKept == null || !(BaysKept.GetValue(__instance) is HashSet<int> kept) || kept.Contains(part);
         }
+
+        private static void AfterRunBay(bool __state, ref bool __result) { if (!__state) __result = false; }
 
         private static bool HasPlace(HashSet<int> set, int part) { return set.Contains(part) || (On && fresh.Value && !labelled.Value); }
 
@@ -190,11 +190,13 @@ namespace Tikiz.SmartHelpers
             if (shape == null) return false;
             Vector3 home = like != null ? like.transform.position : single.transform.position;
             var kind = like != null ? like.Box.Contents : single.Contents;
+            // "No other rack when the planned one is full" of the storage plan: the finished carton would not be put into a rack without a plan
+            bool planned = kind != null && AppDomain.CurrentDomain.GetData("tikiz.storageplan.strict") is bool strict && strict && RackPlan.AnyFor(kind.Category);
             int rank = 9; float near = float.MaxValue;
             foreach (ShelfUnit u in ShelfUnit.All())
             {
                 if (u == null || !u.IsDocumentReady || u.Definition == null || !u.Definition.cartonStorage || !u.HasStateAuthority) continue;
-                if (kind != null && !RackPlan.Allows(u.InstanceId, kind.Category)) continue;
+                if (kind != null && !(planned ? RackPlan.Has(RackPlan.Of(u.InstanceId), kind.Category) : RackPlan.Allows(u.InstanceId, kind.Category))) continue;
                 for (int i = 0; i < u.Definition.SlotCount && i < 32; i++)
                 {
                     if (StockBoxMobility.OnStorageRack(u.InstanceId, i) != null || !StockBoxMobility.FitsStorageSlot(shape, u.Definition, i)) continue;
@@ -269,11 +271,48 @@ namespace Tikiz.SmartHelpers
             return reserved.Contains(part);
         }
 
+        // A helper who has learned to carry parts brings a single part, as it was delivered, to the workshop storage himself (since game 1.6.0).
+        // The same questions as in StoreCashier.AssistantMayFetchParts. Such a part is no stock for the shelves.
+        private static readonly MethodInfo RunsParts = AccessTools.PropertyGetter(typeof(StoreCashier), "RunsParts"), HelperWorks = AccessTools.PropertyGetter(typeof(StoreCashier), "AssistantWorking");
+        private static bool runner;
+        private static float runnerAt = -100f;
+
+        private static IEnumerable<StoreCashier> Staff()
+        {
+            StoreCareer c = StoreCareer.Instance;
+            if (c == null) yield break;
+            if (c.Cashier != null) yield return c.Cashier;
+            if (c.SecondStaff != null) yield return c.SecondStaff;
+        }
+
+        private static bool Runner()
+        {
+            if (Time.unscaledTime - runnerAt > 1f)
+            {
+                runnerAt = Time.unscaledTime;
+                runner = false;
+                try
+                {
+                    if (RunsParts != null && HelperWorks != null)
+                        foreach (StoreCashier s in Staff()) if (s.IsReady && (bool)HelperWorks.Invoke(s, null) && (bool)RunsParts.Invoke(s, null)) { runner = true; break; }
+                }
+                catch (Exception e) { if (trace.Value) L.LogInfo("parts runner: " + (e.InnerException ?? e).Message); }
+            }
+            return runner;
+        }
+
+        private static bool ForRunner(StockBoxMobility m, StockBox box)
+        {
+            if (m == null || box.Count != 1 || !m.IsAsDelivered || !Runner()) return false;
+            ShopProgress shop = SceneLookup.First<ShopProgress>();
+            return shop != null && shop.CanDepositNewParts(box.ContentsPartId, 1, out _);
+        }
+
         // Single items count as stock the helpers may handle
         private static void AfterShopStock(StockBox box, ref bool __result)
         {
             if (__result || !On || !loose.Value || box == null) return;
-            try { __result = box.IsPackage && !box.IsFlatPack && !box.IsComponentParcel && box.StockCondition == PcStore.Shop.PartCondition.New && !ForWorkshop(box.ContentsPartId) && !Shared.IsTaken(box.BoxId); }
+            try { __result = box.IsPackage && !box.IsFlatPack && !box.IsComponentParcel && box.StockCondition == PcStore.Shop.PartCondition.New && !ForWorkshop(box.ContentsPartId) && !Shared.IsTaken(box.BoxId) && !ForRunner(box.GetComponent<StockBoxMobility>(), box); }
             catch (Exception) { }
         }
 
@@ -328,7 +367,11 @@ namespace Tikiz.SmartHelpers
                 if (!On || !loose.Value || !pack.Value) return true;
                 StockBox b = __instance.Box;
                 if (b == null || !b.IsDocumentReady || !b.IsPackage || b.IsFlatPack || b.IsComponentParcel || b.StockCondition != PcStore.Shop.PartCondition.New) return true;
-                if (ForWorkshop(b.ContentsPartId) || Shared.IsTaken(b.BoxId)) { __result = false; return false; }   // a spare part the workshop waits for stays where it is, and so does one the branch manager has just taken out of the stock
+                if (Shared.IsTaken(b.BoxId)) { __result = false; return false; }   // the branch manager has just taken it out of the stock or is walking to it
+                if (ForRunner(__instance, b)) return true;   // he carries it to the workshop storage
+                if (ForWorkshop(b.ContentsPartId)) { __result = false; return false; }   // a spare part the workshop waits for stays where it is
+                // No free bay for a new carton, but room in one of its cartons on a rack: he carries it there, or onto the shelf, by hand
+                if (!always.Value && Room(b.ContentsPartId) != null && !FreeBay(b.ContentsPartId, b, out _, out _)) return true;
                 if (!packQueue.Contains(b)) packQueue.Add(b);
                 __result = false;
                 return false;
@@ -363,7 +406,7 @@ namespace Tikiz.SmartHelpers
             if (m0 == null || m0.IsCarried || m0.IsStaffCarried || m0.IsOnStorageRack) return;
             int part = first.ContentsPartId;
             var kind = first.Definition; var what = first.Contents;
-            if (part == 0 || kind == null || what == null || ForWorkshop(part) || Shared.IsTaken(first.BoxId)) return;
+            if (part == 0 || kind == null || what == null || ForWorkshop(part) || Shared.IsTaken(first.BoxId) || ForRunner(m0, first)) return;
             int cap = kind.CapacityFor(what);
             if (cap <= 0) return;
             Vector3 at = m0.transform.position;
@@ -376,7 +419,7 @@ namespace Tikiz.SmartHelpers
                 StockBox b = m.Box;
                 if (!b.IsPackage || b.IsFlatPack || b.IsComponentParcel || b.ContentsPartId != part || b.StockCondition != PcStore.Shop.PartCondition.New || b.Count <= 0) continue;
                 if (StoreCareer.Instance != null && StoreCareer.Instance.Business != null && StoreCareer.Instance.Business.KeepsForCollection(m)) continue;
-                if ((m.transform.position - at).sqrMagnitude > 9f || count + b.Count > cap || Shared.IsTaken(b.BoxId)) continue;
+                if ((m.transform.position - at).sqrMagnitude > 9f || count + b.Count > cap || Shared.IsTaken(b.BoxId) || ForRunner(m, b)) continue;
                 take.Add(m); count += b.Count;
             }
             ShopProgress shop = SceneLookup.First<ShopProgress>();
