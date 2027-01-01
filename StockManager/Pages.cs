@@ -74,6 +74,8 @@ namespace Tikiz.StockManager
         private TMP_Text hintText;
         private Button hintFix;
         private bool marked, hinted;
+        // Extra width the columns of a page would like. Only headers that would not be readable want it (Spanish, French).
+        private readonly float[][] extra = new float[6][];
 
         internal static Pages For(StockManagerApp a)
         {
@@ -106,6 +108,7 @@ namespace Tikiz.StockManager
             space = Space(app);
             dark = ShopPage.Dark; code = Loc.CurrentCode;
             lines.Clear(); first = -1;
+            Array.Clear(extra, 0, extra.Length);
             for (int i = 0; i < tabs.Length; i++)
             {
                 int n = i;
@@ -237,38 +240,72 @@ namespace Tikiz.StockManager
             Show(true);
         }
 
+        private static string GroupName(int g) { return g < 0 ? T("Alle Warengruppen", "All product groups") : Loc.CategoryPlural((PartCategory)g); }
+
+        // Width of a text at the full size of its label. The label shows it afterwards, so the caller puts the right text in.
+        private static float Wide(TMP_Text label, string text) { label.text = text; return label.GetPreferredValues(text).x; }
+
+        // One line as long as the text fits at the smallest size of its label, otherwise two lines in the same field
+        private static void Fit(TMP_Text label, string text, float field)
+        {
+            bool two = Wide(label, text) * label.fontSizeMin / label.fontSizeMax > field - 2f;
+            label.textWrappingMode = two ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+        }
+
+        // A header that had to go below size 14, with the arrow of the sorting, gets a wider column for size 16
+        private float[] Extra(float[] w)
+        {
+            if (extra[page] != null) return extra[page];
+            var more = new float[Cols];
+            float all = 0f;
+            for (int c = 0; c < Cols; c++)
+            {
+                if (w[c] <= 0f || titles[c].Length == 0) continue;
+                float full = Wide(head, titles[c] + " ↓");
+                all += full;
+                if (full * 14f / 18f > w[c] - 12f) more[c] = Mathf.Clamp(Mathf.Ceil(full * 16f / 18f) + 14f - w[c], 0f, 80f);
+            }
+            if (all > 0f) extra[page] = more;
+            return more;
+        }
+
         private void Bar()
         {
             bool step = page == 1 || page == 2, choose = page == 2;
-            foreach (Component c in new Component[] { lessAll, moreAll, allValue, allLabel }) c.gameObject.SetActive(step);
+            // In the docked window "Set prices" and "Undo" would lie over the minus and plus, so everything on the prices page moves closer
+            bool tight = page == 2 && width < 1076f;
+            foreach (Component c in new Component[] { lessAll, moreAll, allValue }) c.gameObject.SetActive(step);
+            allLabel.gameObject.SetActive(step && !tight);
             foreach (Component c in new Component[] { groupLess, groupMore, groupValue }) c.gameObject.SetActive(choose);
             main.gameObject.SetActive(step);
             second.gameObject.SetActive(page == 2 && undo != null);
+            float groupW = tight ? 160f : 190f, mainW = tight ? 180f : 260f, undoW = tight ? 118f : 160f, gap = tight ? 6f : 12f;
             float x = 20f;
             if (choose)
             {
                 ShopPage.Place((RectTransform)groupLess.transform, x, 18f, 44f, 48f);
-                ShopPage.Place(groupValue.rectTransform, x + 48f, 18f, 190f, 48f); groupValue.alignment = TextAlignmentOptions.Center;
-                ShopPage.Place((RectTransform)groupMore.transform, x + 242f, 18f, 44f, 48f);
-                x += 306f;
+                ShopPage.Place(groupValue.rectTransform, x + 48f, 18f, groupW, 48f); groupValue.alignment = TextAlignmentOptions.Center;
+                ShopPage.Place((RectTransform)groupMore.transform, x + 52f + groupW, 18f, 44f, 48f);
+                x += 116f + groupW;
             }
             if (step)
             {
                 float lw = page == 1 ? 200f : 110f;
                 ShopPage.Place(allLabel.rectTransform, x, 18f, lw, 48f); allLabel.alignment = TextAlignmentOptions.MidlineLeft;
-                x += lw + 6f;
+                if (!tight) x += lw + 6f;
                 ShopPage.Place((RectTransform)lessAll.transform, x, 18f, 44f, 48f);
                 ShopPage.Place(allValue.rectTransform, x + 48f, 18f, 80f, 48f); allValue.alignment = TextAlignmentOptions.Center;
                 ShopPage.Place((RectTransform)moreAll.transform, x + 132f, 18f, 44f, 48f);
                 x += 196f;
             }
             float right = width - 20f;
-            if (step) { right -= 260f; ShopPage.Place((RectTransform)main.transform, right, 16f, 260f, 52f); }
-            if (page == 2 && undo != null) { right -= 172f; ShopPage.Place((RectTransform)second.transform, right, 18f, 160f, 48f); }
+            if (step) { right -= mainW; ShopPage.Place((RectTransform)main.transform, right, 16f, mainW, 52f); }
+            if (page == 2 && undo != null) { right -= undoW + gap; ShopPage.Place((RectTransform)second.transform, right, 18f, undoW, 48f); }
+            info.gameObject.SetActive(right - x - 16f >= 60f);
             ShopPage.Place(info.rectTransform, x, 8f, Mathf.Max(40f, right - x - 16f), BarH - 16f); info.alignment = TextAlignmentOptions.MidlineLeft;
             allLabel.text = page == 1 ? T("Reserve für alle", "Reserve for all") : T("Markt", "Market");
             allValue.text = page == 1 ? Store.Reserve.ToString() : (Store.Percent >= 0 ? "+" : "−") + Math.Abs(Store.Percent) + " %";
-            groupValue.text = group < 0 ? T("Alle Warengruppen", "All product groups") : Loc.CategoryPlural((PartCategory)group);
+            if (choose) Fit(groupValue, GroupName(group), groupW);
         }
 
         private void Columns()
@@ -302,6 +339,7 @@ namespace Tikiz.StockManager
                 w = new[] { 260f, 100f, 100f, 170f, 100f, 130f, 0f }; keep = new[] { 0, 2, 1, 3, 4, 5, 9 };
             }
             float room = width - 52f, sum;
+            float[] more = Extra(w);
             for (int c = 0; c < Cols; c++) { colW[c] = w[c]; colOn[c] = w[c] > 0f; }
             while (true)
             {
@@ -310,6 +348,11 @@ namespace Tikiz.StockManager
                 if (room - sum >= 280f || worst < 0) break;
                 colOn[worst] = false;
             }
+            // Long headers get only what the product column can spare, no column goes away for them
+            float want = 0f;
+            for (int c = 0; c < Cols; c++) if (colOn[c]) want += more[c];
+            float part = want > 0f ? Mathf.Clamp01((room - sum - 280f) / want) : 0f;
+            for (int c = 0; c < Cols; c++) if (colOn[c]) { colW[c] += more[c] * part; sum += more[c] * part; }
             productW = Mathf.Max(120f, room - sum);
             float x = 24f + productW;
             for (int c = 0; c < Cols; c++)
@@ -320,7 +363,7 @@ namespace Tikiz.StockManager
                 ShopPage.Place(heads[c].rectTransform, x, 0f, colW[c] - 12f, HeadH);
                 bool mid = Stepper(c) || Field(c);
                 heads[c].alignment = mid ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineRight;
-                heads[c].text = Marked(titles[c], c);
+                Fit(heads[c], Marked(titles[c], c), colW[c] - 12f);
                 heads[c].color = sortCol[page] == c ? ShopPage.Text : ShopPage.Muted;
                 x += colW[c];
             }
@@ -899,8 +942,10 @@ namespace Tikiz.StockManager
             if (os == null || !os.Ready || os.OrderPending) { Say(T("Der Stock Store ist gerade nicht bereit.", "The Stock Store is not ready right now.")); return; }
             if (Plugin.needPlanner.Value && !Stock.Shop.IsUnlocked(301)) { Say(T("Dafür brauchst du das Upgrade Lagerplaner.", "This needs the stock planner upgrade.")); return; }
             Stock.Collect(os.Deliveries, os.Cart);
-            int added = Stock.ToCart(os.Cart, out int open, out bool full);
-            string rest = open > 0 ? " " + T("Offen: ", "Left: ") + open + " " + (full ? T("Kartons, dafür fehlen Lagerfächer oder Platz in der Lieferung.", "cartons, not enough storage bays or room in the delivery.") : T("Kartons, die Lieferung ist voll. Nach dem Kauf noch einmal drücken.", "cartons, the delivery is full. Press again after buying.")) : "";
+            ShopProgress shop = Stock.Shop;
+            long money = shop.FreeBuildActive ? long.MaxValue : Math.Max(0L, Math.Min(shop.CashCents, shop.AvailableCashCents) - os.Cart.SubtotalCents(os.Deliveries.SupplierPrice) - os.Deliveries.FeeForCartons(os.Cart.TotalCartons));
+            int added = Stock.ToCart(os.Cart, out int open, out bool full, money, os.CartCap, os.Deliveries);
+            string rest = open > 0 ? " " + T("Offen: ", "Left: ") + open + " " + (full ? T("Kartons, dafür fehlen Lagerfächer, Geld oder Platz im Warenkorb.", "cartons, not enough storage bays, money or room in the cart.") : T("Kartons, der Warenkorb ist voll oder das Geld reicht nicht. Nach dem Kauf noch einmal drücken.", "cartons, the cart is full or the money is not enough. Press again after buying.")) : "";
             if (added == 0) { Say((open > 0 ? T("Nichts hinzugefügt.", "Nothing added.") : T("Es fehlt nichts.", "Nothing is missing.")) + rest); Refresh(); return; }
             Say(T("Im Warenkorb: ", "In the cart: ") + added + " " + T("Kartons.", "cartons.") + rest);
             StoreSiteController site = space.AppComponent<StoreSiteController>("Stock Store");

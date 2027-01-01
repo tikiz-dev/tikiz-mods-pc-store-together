@@ -234,8 +234,19 @@ namespace Tikiz.StockManager
                 r.anchorMin = r.anchorMax = new Vector2(1f, 1f); r.pivot = new Vector2(1f, search.pivot.y);
                 r.anchoredPosition = new Vector2(0f, search.anchoredPosition.y); r.sizeDelta = new Vector2(w, search.rect.height > 0f ? search.rect.height : 48f);
                 search.offsetMin = new Vector2(0f, search.offsetMin.y); search.offsetMax = new Vector2(-(w + 12f), search.offsetMax.y);
+                ShowWithSearch(__instance);
             }
             catch (Exception e) { Plugin.L.LogWarning("Parts sort button: " + e.Message); }
+        }
+
+        // On the page with the build plans the game hides its search field: the sort button goes with it
+        private static void ShowWithSearch(PcPartsStoreApp app)
+        {
+            if (!partsButtons.TryGetValue(app, out Button b) || b == null) return;
+            RectTransform search = SearchRoot(app);
+            bool show = on.Value && search != null && search.gameObject.activeSelf;
+            if (!show && list != null && anchor == (RectTransform)b.transform) Close();
+            if (b.gameObject.activeSelf != show) b.gameObject.SetActive(show);
         }
 
         private static void Repaint(PcPartsStoreApp app)
@@ -248,6 +259,7 @@ namespace Tikiz.StockManager
         {
             try
             {
+                ShowWithSearch(__instance);
                 var all = Cards.GetValue(__instance) as System.Collections.IList;
                 ShopProgress shop = PartsShop(__instance);
                 if (all == null || shop == null || shop.Parts == null) return;

@@ -14,7 +14,7 @@ using Tikiz.Common;
 namespace Tikiz.StockManager
 {
     // Three more pages in the game's Stock Manager: reorder with a reserve, all prices in one place, lost sales.
-    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.6.0.0")]
+    [BepInPlugin("tikiz.stockmanager", "Tikiz Stock Manager", "1.6.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource L;
@@ -62,7 +62,7 @@ namespace Tikiz.StockManager
         private void Update()
         {
             Store.Tick();
-            if (history.Value && enabled) History.Tick();
+            if (history.Value && enabled) History.Tick(); else History.Leave();
             SortMenu.Tick();
             ScannerKey.Tick();
             if (!autoPrice.Value || Time.unscaledTime < nextAuto) return;
@@ -82,6 +82,7 @@ namespace Tikiz.StockManager
 
         private void OnSwitch(bool on)
         {
+            if (!on) { Store.Leave(); History.Leave(); }
             foreach (Pages p in Resources.FindObjectsOfTypeAll<Pages>()) if (p != null) p.Switched();
         }
 

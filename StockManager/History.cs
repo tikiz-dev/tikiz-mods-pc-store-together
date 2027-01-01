@@ -40,6 +40,8 @@ namespace Tikiz.StockManager
             Save();
         }
 
+        internal static void Leave() { if (slot >= 0) { Save(); slot = -1; } }
+
         private static void Look(StoreCareer c)
         {
             ShopGoals goals = c.Goals;
@@ -86,11 +88,12 @@ namespace Tikiz.StockManager
         private static void Load()
         {
             First.Clear(); Earlier.Clear(); Sold.Clear(); dirty = false; begun = false;
-            if (slot < 0 || !File.Exists(FilePath(slot))) return;
-            begun = true;
+            if (slot < 0) return;
             try
             {
-                foreach (string line in File.ReadAllLines(FilePath(slot)))
+                string[] lines = SlotFile.Read(FilePath(slot), Plugin.L);
+                begun = lines.Length > 0;
+                foreach (string line in lines)
                 {
                     string[] f = line.Split(' ');
                     if (f.Length == 4 && f[0] == "first") { int id = int.Parse(f[1]); First[id] = int.Parse(f[2]); if (f[3] == "1") Earlier.Add(id); }
@@ -118,7 +121,7 @@ namespace Tikiz.StockManager
                     foreach (KeyValuePair<int, int> d in p.Value)
                         // Only the last days; days after today come from a save that was not kept
                         if (today <= 0 || (d.Key > today - Keep && d.Key <= today)) b.AppendLine("sold " + p.Key + " " + d.Key + " " + d.Value);
-                File.WriteAllText(FilePath(slot), b.ToString());
+                SlotFile.Write(FilePath(slot), b.ToString());
             }
             catch (Exception e) { Plugin.L.LogWarning("History file: " + e.Message); }
         }

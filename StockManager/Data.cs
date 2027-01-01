@@ -59,13 +59,16 @@ namespace Tikiz.StockManager
             if (dirty && Time.unscaledTime >= saveAt) Save();
         }
 
+        // Switched off: what is open is saved, and at the next Tick the file of the shop that is loaded then is read
+        internal static void Leave() { Save(); slot = -1; }
+
         private static void Load()
         {
             own.Clear(); Lost.Clear(); Reserve = 1; Percent = 10; dirty = false;
-            if (slot < 0 || !File.Exists(FilePath(slot))) return;
+            if (slot < 0) return;
             try
             {
-                foreach (string line in File.ReadAllLines(FilePath(slot)))
+                foreach (string line in SlotFile.Read(FilePath(slot), Plugin.L))
                 {
                     string[] f = line.Split(' ');
                     if (f.Length == 2 && f[0] == "reserve") Reserve = int.Parse(f[1]);
@@ -93,7 +96,7 @@ namespace Tikiz.StockManager
                     int day = int.Parse(l.Key.Substring(0, l.Key.IndexOf(' ')));
                     if (today > 0 && (day <= today - 7 || day > today)) Lost.Remove(l.Key); else b.AppendLine("lost " + l.Key + " " + l.Value);
                 }
-                File.WriteAllText(FilePath(slot), b.ToString());
+                SlotFile.Write(FilePath(slot), b.ToString());
             }
             catch (Exception e) { Plugin.L.LogWarning("Settings file: " + e.Message); }
         }
