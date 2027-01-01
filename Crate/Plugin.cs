@@ -30,7 +30,7 @@ namespace Tikiz.Crate
     // While the crate is selected, one of its items is in the hand, so shelving, dropping and all hints are the game's own.
     // These slots are never written to the save: there the items are ordinary packages next to the player.
     // Without this mod they simply lie on the floor after loading, nothing is lost.
-    [BepInPlugin("tikiz.crate", "Tikiz Crate", "1.4.0.2")]
+    [BepInPlugin("tikiz.crate", "Tikiz Crate", "1.6.1.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const int First = 10, Size = 10;
@@ -116,34 +116,40 @@ namespace Tikiz.Crate
         // Written together with the save, so a purchase that is not saved is not kept either
         private void Store(List<int> ids)
         {
-            string t = (Owned ? "owned\n" : "") + "boxes " + string.Join(",", ids);
-            if (t == lastText && FilePath == lastPath) return;
-            File.WriteAllText(FilePath, t); lastText = t; lastPath = FilePath;
+            string t = (Owned ? "owned\n" : "") + "boxes " + string.Join(",", ids), id = SlotFile.Id;
+            if (t == lastText && FilePath == lastPath && id == lastId) return;
+            SlotFile.Write(FilePath, t); lastText = t; lastPath = FilePath; lastId = id;
         }
 
-        private string lastText, lastPath, ownedPath;
+        private string lastText, lastPath, lastId, ownedPath, ownedId;
         private bool owned;
         private bool Owned
         {
             get
             {
-                if (ownedPath != FilePath) { ownedPath = FilePath; owned = File.Exists(FilePath) && File.ReadAllText(FilePath).Contains("owned"); }
+                string path = FilePath, id = SlotFile.Id;
+                // Without an id (on the way back to the menu) the shop is still the same: a crate that was just bought must not get lost.
+                // Remembered only after reading worked, a file that cannot be read does not count as "not bought".
+                if (ownedPath != path || (id.Length > 0 && ownedId != id))
+                {
+                    owned = Array.Exists(SlotFile.Read(path, L), l => l.Trim() == "owned");
+                    ownedPath = path; ownedId = id;
+                }
                 return owned;
             }
         }
 
-        private static void AfterRestore(NetworkRunner runner, bool __result)
+        private static void AfterRestore(StoreSaveData save, NetworkRunner runner, bool __result)
         {
             if (!__result || I == null || !I.safe) return;
-            try { I.Restore(runner); } catch (Exception e) { L.LogWarning("Crate after loading: " + e); }
+            try { I.Restore(save, runner); } catch (Exception e) { L.LogWarning("Crate after loading: " + e); }
         }
 
-        private void Restore(NetworkRunner runner)
+        private void Restore(StoreSaveData save, NetworkRunner runner)
         {
             lastText = null; ownedPath = null; active = false;
-            if (!File.Exists(FilePath)) return;
             var ids = new HashSet<int>();
-            foreach (string line in File.ReadAllLines(FilePath))
+            foreach (string line in SlotFile.Read(FilePath, L, save))
                 if (line.StartsWith("boxes ")) foreach (string q in line.Substring(6).Split(',')) if (int.TryParse(q, out int id)) ids.Add(id);
             if (ids.Count == 0) return;
             PlayerController me = StoreCareer.Instance != null ? StoreCareer.Instance.LocalPlayer : null;
@@ -417,7 +423,7 @@ namespace Tikiz.Crate
         private void Buy()
         {
             if (!Ready || Owned || !Shop.MasterDebit(price.Value * 100L, "other_purchase")) return;
-            owned = true; ownedPath = FilePath; lastText = null;
+            owned = true; lastText = null;
             L.LogInfo("Crate bought");
         }
     }

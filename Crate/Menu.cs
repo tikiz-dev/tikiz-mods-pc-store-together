@@ -23,7 +23,7 @@ namespace Tikiz.Crate
     public sealed partial class Plugin
     {
         private static readonly AccessTools.FieldRef<CarryHotbarHud, RectTransform> HudRoot = AccessTools.FieldRefAccess<CarryHotbarHud, RectTransform>("root");
-        private TMP_Text count;
+        private TMP_Text count, title;
         private Image picture, face;
         private RectTransform cell;
         private CanvasGroup border;
@@ -56,7 +56,7 @@ namespace Tikiz.Crate
                 TMP_Text k = Put(cell, "Key", KeyText(key.Value), new Vector2(0f, 1f), new Vector2(5f, -2f), new Vector2(40f, 22f), TextAlignmentOptions.TopLeft);
                 key.SettingChanged += delegate { if (k != null) k.text = KeyText(key.Value); };
                 count = Put(cell, "Count", "", Vector2.one, new Vector2(-5f, -2f), new Vector2(64f, 22f), TextAlignmentOptions.TopRight);
-                Put(cell, "Name", T("KISTE", "CRATE"), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(104f, 28f), TextAlignmentOptions.Center);
+                title = Put(cell, "Name", "", new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(104f, 28f), TextAlignmentOptions.Center);
                 shown = false;
             }
             List<CarriedObject> inside = Inside(player);
@@ -65,6 +65,9 @@ namespace Tikiz.Crate
             if (!show) return;
             string t = inside.Count + " / " + Size;
             if (count.text != t) count.text = t;
+            // Not only when the tile is made: the language can change while the game runs
+            string n = T("KISTE", "CRATE");
+            if (title.text != n) title.text = n;
             CarriedObject held = CarriedObject.CarriedByPlayer(player);
             CarriedObject top = InCrate(held, player) ? held : Pick(player, lastPart);
             Sprite s = top != null && top.InventoryPicture != null ? top.InventoryPicture : Icon.Crate;
