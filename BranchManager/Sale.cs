@@ -42,7 +42,6 @@ namespace Tikiz.BranchManager
             ownPrices.Clear();
             try
             {
-                if (!System.IO.File.Exists(f)) return;
                 foreach (string line in SlotFile.Read(f, L))
                 {
                     string[] x = line.Split(' ');
@@ -61,9 +60,8 @@ namespace Tikiz.BranchManager
             foreach (PcMobility m in SceneSet<PcMobility>.Active) if (m != null && m.Assembly != null) here.Add(m.Assembly.MachineId);
             foreach (int id in new List<int>(ownPrices.Keys)) if (!here.Contains(id)) ownPrices.Remove(id);
             var b = new System.Text.StringBuilder();
-            b.Append(SlotFile.Head);
             foreach (KeyValuePair<int, int> q in ownPrices) b.Append(q.Key).Append(' ').Append(q.Value).Append('\n');
-            try { System.IO.File.WriteAllText(PriceFile, b.ToString()); } catch (System.Exception e) { L.LogWarning("Prices: " + e.Message); }
+            try { SlotFile.Write(PriceFile, b.ToString()); } catch (System.Exception e) { L.LogWarning("Prices: " + e.Message); }
         }
 
         // Set by her: remembered, or exactly what one of the markups gives (prices from before she remembered them)

@@ -37,22 +37,48 @@ namespace Tikiz.BranchManager
         private void LoadOwn()
         {
             string f = OwnFile;
-            if (ownOf == f) return;
+            if (ownOf == f && (ownRead || Time.unscaledTime < ownNext)) return;
+            bool again = ownOf == f;   // the file was locked, what has been added since then stays
             ownOf = f;
-            ownBuilt.Clear();
+            if (!again) ownBuilt.Clear();
             try
             {
-                if (!System.IO.File.Exists(f)) return;
+                ownRead = false;
                 foreach (string line in SlotFile.Read(f, L)) if (int.TryParse(line.Trim(), out int id)) ownBuilt.Add(id);
+                ownRead = true;
             }
-            catch (Exception e) { L.LogWarning("Own builds: " + e.Message); }
+            catch (Exception e)
+            {
+                ownNext = Time.unscaledTime + 2f;
+                if (!again) L.LogWarning("Own builds, trying again: " + e.Message);
+                return;
+            }
+            // After loading the game goes on counting from the highest number that is still there, so the number of a PC that was sold
+            // can go to one the player builds. Only those stay that are in the shop now.
+            if (ownBuilt.Count == 0) return;
+            var here = new HashSet<int>();
+            foreach (PcMobility pc in SceneSet<PcMobility>.Active)
+            {
+                if (pc == null || pc.Assembly == null) continue;
+                // A PC that is not set up yet has no number to compare: forget none then, the next loading sorts it out
+                if (!pc.Assembly.IsDocumentReady) { L.LogInfo("Own builds: a PC is not ready yet, all " + ownBuilt.Count + " numbers are kept"); return; }
+                if (pc.Assembly.TradeInId == 0 && pc.Assembly.RepairJobId == 0) here.Add(pc.Assembly.MachineId);
+            }
+            int noted = ownBuilt.Count;
+            ownBuilt.IntersectWith(here);
+            if (ownBuilt.Count < noted) L.LogInfo("Own builds: " + ownBuilt.Count + " of " + noted + " are still in the shop");
         }
 
+        private bool ownRead;
+        private float ownNext;
+
+        // Together with the save, so the numbers always belong to the PCs in it. Sold ones stay until the next loading: an older save may still have them.
         private void SaveOwn()
         {
-            var b = new System.Text.StringBuilder(SlotFile.Head);
+            if (ownOf == null || ownOf != OwnFile || (ownBuilt.Count == 0 && (!ownRead || !System.IO.File.Exists(ownOf)))) return;
+            var b = new System.Text.StringBuilder();
             foreach (int id in ownBuilt) b.Append(id).Append('\n');
-            try { System.IO.File.WriteAllText(OwnFile, b.ToString()); } catch (Exception e) { L.LogWarning("Own builds: " + e.Message); }
+            try { WriteChanged(ownOf, b.ToString()); } catch (Exception e) { L.LogWarning("Own builds: " + e.Message); }
         }
 
         // A PC she has started herself
@@ -145,13 +171,38 @@ namespace Tikiz.BranchManager
             return caseId != 0;
         }
 
-        private bool OwnOpen { get { return buildOwn.Value && canStart && Spawn != null && engine != null && canCarry && Shop.CustomBuildingUnlocked; } }
+        private bool OwnOpen { get { return buildOwn.Value && ownRead && canStart && Spawn != null && engine != null && canCarry && Shop.CustomBuildingUnlocked; } }
 
         // New ones in the storage for a PC of her own: customer jobs come first
         private int OwnFree(int part) { return engine.FreeNew(part, JobNeed(part)); }
 
         // How many new PCs are ordered together: all that are missing, but only one at a time while a bought PC still waits for its place
-        private int OwnSets() { int n = OwnMissing(); return n > 1 && BoughtHere() > 0 ? 1 : n; }
+        private int OwnSets()
+        {
+            int n = OwnMissing();
+            if (n > 1 && BoughtHere() > 0) n = 1;
+            return n > 0 && OwnPlan(out _, out int caseId, out List<int> parts) ? Licensed(caseId, parts, n, out _) : n;
+        }
+
+        // How many of these PCs she can get everything for: a part without a licence cannot be ordered, so there only counts what the shop has already
+        private int Licensed(int caseId, List<int> parts, int sets, out string lacks)
+        {
+            lacks = "";
+            DeliveryService d = Delivery;
+            var all = new Dictionary<int, int>();
+            Add(all, caseId, 1);
+            foreach (int id in parts) Add(all, id, 1);
+            foreach (KeyValuePair<int, int> q in all)
+            {
+                PartDefinition p = Shop.Parts.GetOrNull(q.Key);
+                if (p == null || Shop.WorkshopPartUnlocked(p)) continue;
+                int have = OwnFree(q.Key) + OwnBoxes(q.Key) + (d != null ? d.IncomingUnits(q.Key) : 0) + (Pulls ? InStock(q.Key) : 0);
+                if (have / q.Value >= sets) continue;
+                sets = Math.Max(0, have / q.Value);
+                lacks = T("Noch nicht freigeschaltet", "Not unlocked yet") + ": " + p.displayName;
+            }
+            return sets;
+        }
 
         // What the next PCs of the plan still need from the supplier, with everything in the storage, in boxes and on the way taken off
         private Dictionary<int, int> OwnNeeds(int sets = 0)
@@ -162,6 +213,7 @@ namespace Tikiz.BranchManager
             if (OwnMissing() == 0) { ownWhy = T("genug da", "enough of them"); return need; }
             if (!OwnPlan(out _, out int caseId, out List<int> parts)) { ownWhy = T("keine Vorlage mit Gehäuse gespeichert", "no build plan with a case saved"); return need; }
             if ((ownWhy = BenchAutopilot.Plugin.Weak(Shop.Parts, parts)).Length > 0) return need;
+            if (Licensed(caseId, parts, 1, out string locked) == 0) { ownWhy = locked; return need; }
             if (sets <= 0) sets = OwnSets();
             DeliveryService d = Delivery;
             var all = new Dictionary<int, int>();
@@ -197,7 +249,8 @@ namespace Tikiz.BranchManager
         {
             if (!OwnOpen || OwnMissing() == 0 || !OwnPlan(out _, out int caseId, out List<int> parts) || BenchAutopilot.Plugin.Weak(Shop.Parts, parts).Length > 0) return;
             var all = new Dictionary<int, int>();
-            int sets = Math.Max(1, OwnSets());
+            int sets = OwnSets();
+            if (sets <= 0) return;
             Add(all, caseId, sets);
             foreach (int id in parts) Add(all, id, sets);
             foreach (KeyValuePair<int, int> q in all) if (OwnFree(q.Key) < q.Value) into.Add(q.Key);
@@ -212,6 +265,7 @@ namespace Tikiz.BranchManager
             if (!OwnPlan(out _, out caseId, out List<int> parts)) return OwnWait(T("keine Vorlage mit Gehäuse gespeichert", "no build plan with a case saved"));
             string weak = BenchAutopilot.Plugin.Weak(Shop.Parts, parts);
             if (weak.Length > 0) return OwnWait(weak);
+            if (Licensed(caseId, parts, 1, out string locked) == 0) return OwnWait(locked);
             var all = new Dictionary<int, int>();
             foreach (int id in parts) Add(all, id, 1);
             if (!s.CanConsumePart(caseId, PartCondition.New, 0) || OwnFree(caseId) < 1) return OwnWait(T("das Gehäuse ist noch nicht im Lager", "the case is not in the storage yet"), "case " + caseId);
@@ -232,7 +286,6 @@ namespace Tikiz.BranchManager
                 KeyValuePair<int, string> b = Crew.Built.Dequeue();
                 LoadOwn();
                 ownBuilt.Add(b.Key);
-                SaveOwn();
                 L.LogInfo("New PC for sale started by the workshop crew: machine " + b.Key + ", " + b.Value);
             }
             if (Time.unscaledTime < crewNext) return;
@@ -296,7 +349,6 @@ namespace Tikiz.BranchManager
             if (pc == null || pc.Assembly == null || pc.Assembly.RepairJobId != 0 || pc.Assembly.TradeInId != 0) { L.LogInfo("No new PC on the bench"); NotNow(-7, 120f); yield break; }
             LoadOwn();
             ownBuilt.Add(pc.Assembly.MachineId);
-            SaveOwn();
             engine.Pin(pc.Assembly, plan);
             OwnWorth(caseId, parts, out long cost, out long worth);
             Did(T("Neuer PC für den Verkauf begonnen: ", "New PC for sale started: ") + plan + T(", Teile ", ", parts ") + Money(cost) + T(", empfohlener Preis etwa ", ", recommended price about ") + Money(worth));

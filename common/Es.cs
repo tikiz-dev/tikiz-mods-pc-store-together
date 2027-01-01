@@ -798,7 +798,7 @@ namespace Tikiz
             { "The game sends most customers (3 of 4, except for finished PCs) to the product that has gone unsold the longest, but only if its price is at most the market price. If it is above, the Prices page shows a hint with a button, and Set prices gives this product at most the market price.", "El juego envía a la mayoría de los clientes (3 de 4, salvo para PCs terminados) al producto que lleva más tiempo sin venderse, pero solo si su precio no supera el precio de mercado. Si está por encima, la página Precios muestra un aviso con un botón, y Fijar precios le da a este producto como máximo el precio de mercado." },
             { "The game takes at most ", "El juego acepta como máximo " },
             { "The game takes at most 12 bought PCs that are not sold yet. After that nobody can buy, you neither, and no sellers come into the shop. With this switch it is 24, the save holds no more. It also counts when you buy yourself and the branch manager's buying is off.", "El juego acepta como máximo 12 PCs comprados que aún no se han vendido. Después nadie puede comprar, tú tampoco, y no entran vendedores en la tienda. Con este interruptor son 24, la partida guardada no admite más. También vale si compras tú y la compra de la gerente está desactivada." },
-            { "The helper no longer carries single items by hand. He packs all single items of the same product within 3 m into a new carton and then puts it away like a delivery. Every new carton costs the normal price of an empty carton. If the money is not there, the items stay where they are.", "El ayudante ya no lleva los objetos sueltos a mano. Empaca todos los objetos sueltos del mismo producto en 3 m a la redonda en una caja nueva y la guarda como una entrega. Cada caja nueva cuesta el precio normal de una caja vacía. Si no hay dinero, los objetos se quedan donde están." },
+            { "The helper packs all single items of the same product within 3 m into a new carton and then puts it away like a delivery. Every new carton costs the normal price of an empty carton. If the money is not there, the items stay where they are. If no bay is free, he puts them by hand into a carton on a rack that still has room. Parts for the workshop he takes there, once he has learnt that.", "El ayudante empaca todos los objetos sueltos del mismo producto en 3 m a la redonda en una caja nueva y la guarda como una entrega. Cada caja nueva cuesta el precio normal de una caja vacía. Si no hay dinero, los objetos se quedan donde están. Si no hay ningún hueco libre, los mete a mano en una caja empezada del estante. Las piezas para el taller las lleva allí si lo ha aprendido." },
             { "The intro is never shown.", "La intro nunca se muestra." },
             { "The intro plays until you press any key.", "La intro se reproduce hasta que pulses cualquier tecla." },
             { "The job is gone.", "El trabajo ya no está." },
@@ -1447,6 +1447,9 @@ namespace Tikiz
             { ", you order them", ", los pides tú" },
             { "Gets bought PCs from the PC storage shelf ready for sale. The branch manager orders missing parts only if bought PCs are switched on for her too. Off: while the crew is on duty nobody gets them ready.", "Prepara para la venta los PC comprados del estante de PC. La gerente solo pide las piezas que faltan si los PC comprados también están activados para ella. Desactivado: mientras el taller está de servicio, nadie los prepara." },
             { "the last delivery is kept for customer goods", "la última entrega se reserva para pedidos de clientes" },
+            { "Building PCs", "Montar PC" },
+            { "Selling PCs", "Vender PC" },
+            { "CRATE", "CAJÓN" },
         };
     }
 }

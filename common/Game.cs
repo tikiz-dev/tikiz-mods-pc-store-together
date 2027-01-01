@@ -130,28 +130,149 @@ namespace Tikiz.Common
     }
 
     // Our files next to the save are named after the slot. The first line says which shop they belong to, so a new shop in a slot
-    // that was cleared does not take over the staff of the old one. Files from before that line are accepted.
+    // that was cleared does not take over the data of the old one. What belongs to another shop is put aside under the id of that
+    // shop and comes back with it, nothing is deleted. Files from before that line belong to the shop that is loaded first, but
+    // not to one that has only just been started. An older save of the same shop has the same id.
     internal static class SlotFile
     {
-        internal static string Id { get { PcStore.Shop.StoreCareer c = PcStore.Shop.StoreCareer.Instance; return c != null ? c.AnalyticsCareerId ?? "" : ""; } }
+        private const string Mark = "career ";
+        // The save the shop was read from. Still empty for a shop started in this session.
+        private static readonly System.Reflection.FieldInfo ReadFrom = AccessTools.Field(typeof(StoreCareer), "readFrom");
+        // Which shop each file was last read for. On the way back to the menu the game no longer knows the id.
+        private static readonly Dictionary<string, string> readFor = new Dictionary<string, string>();
+        // Files that could not be read (locked by another program): not written either, or an empty list would replace what is in them.
+        private static readonly HashSet<string> unread = new HashSet<string>();
 
-        internal static string Head { get { return Id.Length > 0 ? "career " + Id + "\n" : ""; } }
+        internal static string Id { get { StoreCareer c = StoreCareer.Instance; return c != null ? c.AnalyticsCareerId ?? "" : ""; } }
 
-        internal static string[] Read(string path, BepInEx.Logging.ManualLogSource log)
+        internal static string Head { get { return Line(Id); } }
+
+        // The lines without the one with the id, empty if there is no file for this shop. To be called at every loading, also if the file is missing.
+        // save: needed while the game is still restoring a save, it sets the id of the shop only at the end of that.
+        internal static string[] Read(string path, BepInEx.Logging.ManualLogSource log, StoreSaveData save = null)
         {
-            string[] all = System.IO.File.ReadAllLines(path);
-            string id = Id;
-            foreach (string l in all)
-                if (l.StartsWith("career ", StringComparison.Ordinal) && id.Length > 0 && l.Substring(7).Trim() != id)
+            string id = Valid(save != null ? save.analyticsCareerId : Id);
+            readFor[path] = id;
+            unread.Add(path);
+            if (id.Length > 0)
+            {
+                string owner = System.IO.File.Exists(path) ? Owner(path) : id;
+                if (owner != id && (Foreign(owner, save) || (owner.Length > 0 && System.IO.File.Exists(path + "." + id))))   // or its own file lies aside
                 {
-                    System.IO.File.Copy(path, path + ".old", true);
-                    log.LogInfo(System.IO.Path.GetFileName(path) + " belongs to another shop and is not used");
-                    return new string[0];
+                    Aside(path, owner);
+                    log.LogInfo(System.IO.Path.GetFileName(path) + " belongs to another shop and is put aside");
                 }
-            return all;
+                string mine = path + "." + id;
+                if (!System.IO.File.Exists(path) && System.IO.File.Exists(mine))
+                {
+                    System.IO.File.Move(mine, path);
+                    log.LogInfo(System.IO.Path.GetFileName(path) + " of this shop is used again");
+                }
+                // The id goes in right away, not only with the next change
+                if (System.IO.File.Exists(path) && Owner(path) != id)
+                    try { Claim(path, id); } catch (Exception e) { log.LogWarning(System.IO.Path.GetFileName(path) + " could not be marked: " + e.Message); }
+            }
+            string[] lines = System.IO.File.Exists(path) ? Lines(path) : new string[0];
+            unread.Remove(path);
+            return lines;
+        }
+
+        // For the file of another mod: the same lines, but nothing is moved or changed
+        // unmarked: a file without an id counts too. For an older version of the other mod that is running and writes it that way.
+        internal static string[] Peek(string path, bool unmarked = false)
+        {
+            string id = Valid(Id), mine = path + "." + id;
+            bool here = System.IO.File.Exists(path), aside = id.Length > 0 && System.IO.File.Exists(mine);
+            string owner = here ? Owner(path) : "";
+            if (aside && (!here || (owner.Length > 0 && owner != id))) return Lines(mine);   // its own file lies aside
+            return !here || (id.Length > 0 && owner != id && !(unmarked && owner.Length == 0) && Foreign(owner, null)) ? new string[0] : Lines(path);
+        }
+
+        // Writes the text under the id of the shop it was read for
+        internal static void Write(string path, string text, System.Text.Encoding encoding = null)
+        {
+            if (unread.Contains(path)) return;
+            if (!readFor.TryGetValue(path, out string id) || id.Length == 0) id = Valid(Id);
+            if (System.IO.File.Exists(path))
+            {
+                string owner = Owner(path);
+                if (id.Length == 0) id = owner;
+                else if (owner.Length > 0 && owner != id) Aside(path, owner);
+            }
+            System.IO.File.WriteAllText(path, Line(id) + text, encoding ?? new System.Text.UTF8Encoding(false));
+        }
+
+        private static string Line(string id) { return id.Length > 0 ? Mark + id + "\n" : ""; }
+
+        private static string Valid(string id) { return id != null && Guid.TryParseExact(id, "N", out _) ? id : ""; }
+
+        private static string Owner(string path)
+        {
+            using (var r = new System.IO.StreamReader(path))
+            {
+                string first = r.ReadLine();
+                return first != null && first.StartsWith(Mark, StringComparison.Ordinal) ? Valid(first.Substring(Mark.Length).Trim()) : "";
+            }
+        }
+
+        private static string[] Lines(string path) { return Array.FindAll(System.IO.File.ReadAllLines(path), l => !l.StartsWith(Mark, StringComparison.Ordinal)); }
+
+        // owner: the id in the file, another one than that of the shop, or none
+        private static bool Foreign(string owner, StoreSaveData save)
+        {
+            StoreCareer c = StoreCareer.Instance;
+            if (owner.Length == 0) return save == null && c != null && c.ActiveSlot > 0 && ReadFrom != null && ReadFrom.GetValue(c) == null;
+            // A shop from before the game had ids gets a new one each time a save without an id is loaded: then the other id may be its own.
+            // As soon as the save has one, the shop keeps it for good.
+            return save != null || (c != null && (c.AnalyticsOrigin == "new" || SavedWithId(c)));
+        }
+
+        // Whether the save the shop was loaded from already had this id. The game keeps a copy of it before it saves for the first time.
+        private static string idAsked;
+        private static bool idSaved;
+
+        private static bool SavedWithId(StoreCareer c)
+        {
+            try
+            {
+                string f = StoreSaveStorage.LoadedPath(c.ActiveSlot);
+                if (!System.IO.File.Exists(f)) return false;
+                string asked = c.AnalyticsCareerId + " " + f + " " + System.IO.File.GetLastWriteTimeUtc(f).Ticks;
+                if (asked == idAsked) return idSaved;
+                idSaved = StoreSaveStorage.TryReadFile(f, out StoreSaveData d, out _) && d != null && d.analyticsCareerId == c.AnalyticsCareerId;
+                idAsked = asked;
+                return idSaved;
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static void Aside(string path, string owner)
+        {
+            string to = path + "." + owner;
+            if (owner.Length == 0) to = Free(path + ".old");
+            else if (System.IO.File.Exists(to)) System.IO.File.Move(to, Free(to + ".old"));
+            System.IO.File.Move(path, to);
+        }
+
+        private static string Free(string path) { string p = path; for (int n = 2; System.IO.File.Exists(p); n++) p = path + n; return p; }
+
+        // Puts the id into the first line and leaves everything else as it is. If there is another id, a copy stays under that one.
+        private static void Claim(string path, string id)
+        {
+            string owner = Owner(path);
+            string to = path + "." + owner;
+            if (owner.Length > 0 && System.IO.File.Exists(to)) System.IO.File.Move(to, Free(to + ".old"));
+            if (owner.Length > 0) System.IO.File.Copy(path, to);
+            byte[] all = System.IO.File.ReadAllBytes(path), head = System.Text.Encoding.UTF8.GetBytes(Line(id));
+            int start = all.Length >= 3 && all[0] == 0xEF && all[1] == 0xBB && all[2] == 0xBF ? 3 : 0, rest = start;
+            if (owner.Length > 0) while (rest < all.Length && all[rest++] != '\n') { }
+            var text = new byte[start + head.Length + all.Length - rest];
+            Array.Copy(all, 0, text, 0, start);
+            Array.Copy(head, 0, text, start, head.Length);
+            Array.Copy(all, rest, text, start + head.Length, all.Length - rest);
+            System.IO.File.WriteAllBytes(path, text);
         }
     }
-
     // Which product groups a carton rack is meant for. Chosen in the window of the storage plan, also followed by the smart helpers.
     // One bit per product group of the game, a rack without an entry takes everything.
     internal static class RackPlan

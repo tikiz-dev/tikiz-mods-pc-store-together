@@ -45,6 +45,32 @@ namespace Tikiz.BranchManager
                 && !shelf.Definition.customPcDisplay && !shelf.Definition.cartonStorage && shelf.Definition.slots != null;
         }
 
+        // Stock she found no way to, a carton or a shelf, and until when she does not look for a way again. It stays uncounted half a minute
+        // longer, so what lies there does not cover an order again before she has had another look.
+        private readonly Dictionary<int, float> stockNoWay = new Dictionary<int, float>(), stockMissed = new Dictionary<int, float>();
+
+        private bool CutOff(Component c, float longer) { return stockNoWay.TryGetValue(Key(c), out float t) && Time.time < t + longer; }
+
+        // Only the second time in ten minutes counts: once can be a trolley in the way, and between two looks she may build a whole PC.
+        // When the five minutes are over one look is enough.
+        private void NoWayTo(Component c, int part)
+        {
+            int k = Key(c);
+            if (!CutOff(c, 180f))
+            {
+                if (!stockMissed.TryGetValue(k, out float t) || Time.time - t > 600f) { stockMissed[k] = Time.time; return; }
+                if (Time.time - t < 4f) return;
+            }
+            stockNoWay[k] = Time.time + 300f; stockSeenAt = -100f;
+            L.LogInfo("From stock: no way to part " + part + " at " + c.transform.position + ", for five minutes it is ordered instead");
+        }
+
+        // A carton she can take units out of. In a rack that is packed for moving nobody gets at them.
+        private bool PullCarton(StockBoxMobility m, int part) { return StockCarton(m, part) && !m.IsPackedInRack; }
+
+        // She fetches parts from the stock at all
+        private bool Pulls { get { return fromStock != null && fromStock.Value && parcels.Value && canCarry; } }
+
         // How many units of a part the shop has as stock: in cartons and on the sales shelves. Counted every two seconds at most.
         private readonly Dictionary<int, int> stockSeen = new Dictionary<int, int>();
         private float stockSeenAt = -100f;
@@ -55,10 +81,10 @@ namespace Tikiz.BranchManager
             if (stockSeen.TryGetValue(part, out int seen)) return seen;
             int n = 0;
             // cartons an accepted business order needs are not taken for the workshop
-            if (!BizKeeps(part)) foreach (StockBoxMobility m in SceneBoxes()) if (StockCarton(m, part)) n += m.Box.Count;
+            if (!BizKeeps(part)) foreach (StockBoxMobility m in SceneBoxes()) if (PullCarton(m, part) && !CutOff(m, 30f)) n += m.Box.Count;
             foreach (ShelfUnit shelf in SceneSet<ShelfUnit>.Active)
             {
-                if (!SalesShelf(shelf)) continue;
+                if (!SalesShelf(shelf) || CutOff(shelf, 30f)) continue;
                 for (int i = 0; i < shelf.Definition.slots.Length; i++) if (shelf.SlotPartId(i) == part) n += shelf.SlotCount(i);
             }
             stockSeen[part] = n;
@@ -68,7 +94,7 @@ namespace Tikiz.BranchManager
         // What an order would ask for, less what the shop's own stock covers. Those units she fetches herself.
         private Dictionary<int, int> NotInStock(Dictionary<int, int> what)
         {
-            if (fromStock == null || !fromStock.Value || !parcels.Value || what.Count == 0) return what;
+            if (!Pulls || what.Count == 0) return what;
             var rest = new Dictionary<int, int>();
             foreach (KeyValuePair<int, int> q in what)
             {
@@ -96,7 +122,7 @@ namespace Tikiz.BranchManager
         // A part the workshop lacks lies in the shop's stock: she goes and takes it. Looked at every few seconds, not at every step.
         private bool PullFromStock(ShopProgress s)
         {
-            if (fromStock == null || !fromStock.Value || !parcels.Value || !canCarry || Time.time < pullNext) return false;
+            if (!Pulls || Time.time < pullNext) return false;
             pullNext = Time.time + 6f;
             if (Rack() == null) return false;
             Dictionary<int, int> lacking = Lacking();
@@ -127,22 +153,27 @@ namespace Tikiz.BranchManager
             foreach (StockBoxMobility m in SceneBoxes())
             {
                 if (BizKeeps(part)) break;
-                if (!StockCarton(m, part)) continue;
+                if (!PullCarton(m, part) || CutOff(m, 0f)) continue;
                 float d = (m.transform.position - body.transform.position).sqrMagnitude;
-                if (d < near && Spot(m.transform.position, m.transform, out _)) { near = d; carton = m; }
+                if (d >= near) continue;
+                // No free spot around it: a carton in a rack can be reached from where the helpers stand
+                if (Spot(m.transform.position, m.transform, out _) || (m.IsOnStorageRack && RackStand(m, out Vector3 stand) && Route(stand, out _))) { near = d; carton = m; }
+                else NoWayTo(m, part);
             }
-            if (carton != null) return true;
+            if (carton != null) { if (stockNoWay.Remove(Key(carton))) stockSeenAt = -100f; return true; }
             foreach (ShelfUnit u in SceneSet<ShelfUnit>.Active)
             {
-                if (!SalesShelf(u)) continue;
+                if (!SalesShelf(u) || CutOff(u, 0f)) continue;
                 for (int i = 0; i < u.Definition.slots.Length; i++)
                 {
                     if (u.SlotPartId(i) != part || u.SlotCount(i) <= 0) continue;
                     float d = (u.transform.position - body.transform.position).sqrMagnitude;
-                    if (d < near && Spot(u.transform.position, u.transform, out _)) { near = d; shelf = u; slot = i; }
+                    if (d >= near) break;
+                    if (Spot(u.transform.position, u.transform, out _)) { near = d; shelf = u; slot = i; } else NoWayTo(u, part);
                     break;
                 }
             }
+            if (shelf != null && stockNoWay.Remove(Key(shelf))) stockSeenAt = -100f;
             return shelf != null;
         }
 
@@ -152,7 +183,9 @@ namespace Tikiz.BranchManager
             if (!Source(part, out StockBoxMobility carton, out ShelfUnit shelf, out int slot)) yield break;
             Transform at = carton != null ? carton.transform : shelf.transform;
             yield return WalkTo(at.position, at);
-            if (!arrived) yield break;
+            if (!arrived && carton != null && carton.IsOnStorageRack && Figure() && RackStand(carton, out Vector3 before)) yield return Walk(before, carton.transform.position);
+            if (!arrived) { if (carton != null) NoWayTo(carton, part); else if (shelf != null) NoWayTo(shelf, part); yield break; }
+            stockMissed.Remove(Key(carton != null ? (Component)carton : shelf));
             stepAt = 1;
             yield return 0.8f;
             StockBoxSpawner spawner = SceneLookup.First<StockBoxSpawner>();
@@ -162,7 +195,7 @@ namespace Tikiz.BranchManager
             for (int i = 0; i < Math.Min(want, 8); i++)
             {
                 // the source again each time: the carton may be empty by now, somebody may have bought the last one
-                bool fromCarton = carton != null && StockCarton(carton, part);
+                bool fromCarton = carton != null && PullCarton(carton, part);
                 bool fromShelf = !fromCarton && shelf != null && SalesShelf(shelf) && shelf.SlotPartId(slot) == part && shelf.SlotCount(slot) > 0;
                 if (!fromCarton && !fromShelf) break;
                 // the single item first, then the unit leaves the stock: if the item cannot be made, the stock is unchanged

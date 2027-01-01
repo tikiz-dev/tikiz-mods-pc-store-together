@@ -18,7 +18,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.6.1.0")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.6.1.1")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -108,18 +108,25 @@ namespace Tikiz.BranchManager
         // ---------------------------------------------------------------- File
         private static string FileOf { get { return Path.Combine(Paths.ConfigPath, "tikiz.branchmanager.slot" + Career.ActiveSlot + ".txt"); } }
 
+        private float loadNext;
+        private string loadTold;
+
         private void Load()
         {
             string p = FileOf;
-            if (p == path) return;
-            path = p; hired = shift = false; paidDay = today = jobs = bought = orders = 0; spent = stockSpent = 0L; last = ""; since = 0f; version++;
+            if (p == path || Time.unscaledTime < loadNext) return;
+            path = null; hired = shift = false; paidDay = today = jobs = bought = orders = 0; spent = stockSpent = 0L; last = ""; since = 0f; version++;
             ResetSkills();
             asked.Clear(); told.Clear(); since8.Clear(); refused.Clear(); held.Clear(); tryNext.Clear(); homes.Clear(); mine.Clear(); empties.Clear();
-            if (!File.Exists(p)) return;
+            // Locked by another program: again in two seconds. Until then she is not there and cannot be hired a second time.
+            string[] lines;
+            try { lines = SlotFile.Read(p, L); }
+            catch (Exception e) { loadNext = Time.unscaledTime + 2f; if (loadTold != p) { loadTold = p; L.LogWarning("File, trying again: " + e.Message); } return; }
+            path = p; loadTold = null;
             try
             {
                 bool skilled = false;
-                foreach (string line in SlotFile.Read(p, L))
+                foreach (string line in lines)
                 {
                     if (line.StartsWith("name ", StringComparison.Ordinal)) { given = Clean(line.Substring(5)); continue; }
                     string[] f = line.Split(' ');
@@ -142,6 +149,7 @@ namespace Tikiz.BranchManager
             if (__result == null || I == null || I.path == null || __instance != Career) return;
             try
             {
+                I.SaveOwn();
                 I.WriteFile();
             }
             catch (Exception e) { L.LogWarning("File: " + e.Message); }
@@ -150,8 +158,14 @@ namespace Tikiz.BranchManager
         private void WriteFile()
         {
             if (path != FileOf || (!hired && !File.Exists(path))) return;
-            string t = SlotFile.Head + "hired " + (hired ? 1 : 0) + "\nshift " + (shift ? 1 : 0) + "\npaid " + paidDay + "\nday " + today + "\nstock " + stockSpent + "\n" + SkillLines();
-            if (!File.Exists(path) || File.ReadAllText(path) != t) File.WriteAllText(path, t);
+            string t = "hired " + (hired ? 1 : 0) + "\nshift " + (shift ? 1 : 0) + "\npaid " + paidDay + "\nday " + today + "\nstock " + stockSpent + "\n" + SkillLines();
+            WriteChanged(path, t);
+        }
+
+        // The game saves every few seconds, the file is only written if something in it has changed
+        private static void WriteChanged(string file, string text)
+        {
+            if (!File.Exists(file) || string.Join("\n", SlotFile.Peek(file)) != text.TrimEnd('\n')) SlotFile.Write(file, text);
         }
 
         private void OnSwitch(bool on)
@@ -161,7 +175,7 @@ namespace Tikiz.BranchManager
             Dismiss();
             if (sheet != null) { Destroy(sheet.gameObject); sheet = null; }
             // From here on the saves no longer write our file: note it now, together with a save, and read it again when switched on
-            try { if (Ready && path == FileOf) { WriteFile(); Career.Save(); } } catch (Exception e) { L.LogWarning("Switch: " + e.Message); }
+            try { if (Ready && path == FileOf) { SaveOwn(); WriteFile(); Career.Save(); } } catch (Exception e) { L.LogWarning("Switch: " + e.Message); }
             // The workshop crew goes on with the same notes about PCs, so only her own are dropped
             path = null; ownOf = null; pricesOf = null; Crew.Withdraw(); if (engine != null) engine.ForgetOwn();
             Crew.LastOne();
@@ -241,7 +255,9 @@ namespace Tikiz.BranchManager
                 if (!Ready) { since = 0f; wasReady = false; if (body != null) { Stop(); Dismiss(); } if ((Career == null || !Career.Initialized) && path != null) { path = null; Closed(); } return; }
                 if (!wasReady) { wasReady = true; if (Crew.Here) pickNext = Mathf.Max(pickNext, Time.time + 2f); }
                 if (engine != null) { if (!engine.Same(Shop)) { path = null; ownOf = null; } engine.JobsSelf = !orderParts.Value; }
-                Load(); LoadOwn();
+                Load();
+                if (path == null) { if (body != null) { Stop(); Dismiss(); } return; }
+                LoadOwn();
                 int day = Career.Clock.Day;
                 if (day != today) { today = day; jobs = bought = orders = 0; spent = stockSpent = 0L; version++; }
                 bool work = hired && shift && Unlocked && Career.Clock.Phase != ShopPhase.DailyReport && !(onlyOpen.Value && Career.Clock.Phase != ShopPhase.Open);
@@ -302,6 +318,7 @@ namespace Tikiz.BranchManager
         private void Page(StoreManagementApp app)
         {
             Load();
+            if (path == null) return;
             string what = Money(wage.Value * 100L) + T(" pro Tag mit erledigter Arbeit. Nimmt Aufträge an, kauft PCs an und bestellt Ware und Teile. Was genau, stellst du unter Einstellungen, Tikiz-Mods ein.", " per productive day. Accepts jobs, buys trade-in PCs and orders stock and parts. Choose what exactly under Settings, Tikiz-Mods.");
             string action, state = "";
             Action click;
@@ -333,7 +350,7 @@ namespace Tikiz.BranchManager
 
         private void Hire()
         {
-            if (!Ready || hired || !Unlocked || !Shop.MasterDebit(fee.Value * 100L, "staff_hire")) return;
+            if (!Ready || path == null || hired || !Unlocked || !Shop.MasterDebit(fee.Value * 100L, "staff_hire")) return;
             Shop.MasterRecordPurchase(StoreExpense.Other, fee.Value * 100L);
             hired = shift = true; version++;
             string name = given; ResetSkills(); given = name;

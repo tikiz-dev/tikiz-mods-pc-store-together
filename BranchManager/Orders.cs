@@ -41,8 +41,8 @@ namespace Tikiz.BranchManager
         {
             reserve.Clear(); reserveAll = Number(spare.Value);
             string p = Path.Combine(Paths.ConfigPath, "tikiz.stockmanager.slot" + Career.ActiveSlot + ".txt");
-            if (!File.Exists(p)) return;
-            foreach (string line in File.ReadAllLines(p))
+            bool runs = BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("tikiz.stockmanager", out BepInEx.PluginInfo info) && info.Instance != null && info.Instance.enabled;
+            foreach (string line in SlotFile.Peek(p, runs))
             {
                 string[] f = line.Split(' ');
                 if (f.Length == 2 && f[0] == "reserve") int.TryParse(f[1], out reserveAll);
@@ -77,12 +77,23 @@ namespace Tikiz.BranchManager
 
         private Dictionary<int, int> JobNeeds()
         {
-            ShopProgress s = Shop;
             var need = new Dictionary<int, int>();
+            foreach (Dictionary<int, int> job in NeedsByJob()) foreach (KeyValuePair<int, int> q in job) Add(need, q.Key, q.Value);
+            return need;
+        }
+
+        // The same job by job, in the order they were accepted
+        private List<Dictionary<int, int>> NeedsByJob()
+        {
+            ShopProgress s = Shop;
+            var all = new List<Dictionary<int, int>>();
             var open = new List<RepairJob>(); s.CopyRepairs(open);
+            open.Sort((a, b) => Turn(a).CompareTo(Turn(b)));
             foreach (RepairJob j in open)
             {
                 if (!j.InHand || (j.IsPerformanceContract && !ForList(s, j))) continue;
+                var need = new Dictionary<int, int>();
+                all.Add(need);
                 if (Shared.Needs.TryGetValue(j.Id, out int[] told) && j.Status == RepairStatus.InWorkshop && !j.Diagnosed)
                 {
                     foreach (int id in told) Add(need, id, 1);
@@ -96,18 +107,22 @@ namespace Tikiz.BranchManager
                     if (n > 0) Add(need, q.Key, n);
                 }
             }
-            return need;
+            return all;
+        }
+
+        // In the storage and free, in boxes or on the way
+        private static int JobStock(int part)
+        {
+            return Shop.AvailablePartCount(part, PartCondition.New) + Shop.PhysicalUnitsForJob(part) + Delivery.IncomingUnits(part);
         }
 
         private Dictionary<int, int> MissingRaw()
         {
-            ShopProgress s = Shop;
-            DeliveryService d = Delivery;
             Dictionary<int, int> need = JobNeeds();
             var missing = new Dictionary<int, int>();
             foreach (KeyValuePair<int, int> q in need)
             {
-                int n = q.Value - s.AvailablePartCount(q.Key, PartCondition.New) - s.PhysicalUnitsForJob(q.Key) - d.IncomingUnits(q.Key);
+                int n = q.Value - JobStock(q.Key);
                 if (n > 0) missing[q.Key] = Math.Min(n, 200);
             }
             return missing;
@@ -130,13 +145,78 @@ namespace Tikiz.BranchManager
 
         private static void Add(Dictionary<int, int> l, int id, int n) { l.TryGetValue(id, out int old); l[id] = old + n; }
 
+        // For all jobs in one order. If the money is not enough for all, for as many of those accepted first as it is enough, and if it is not even
+        // enough for the first one, for the next one it is enough for: that one brings money. Kept back is only what the first one costs.
         private bool DoJobParts()
         {
             if (!orderParts.Value) { held.Remove("jobs"); return false; }
             if (Throttled("jobs")) return false;
             held.Remove("jobs");
+            // With all deliveries on the way nothing is ordered (see Order), but the money is still kept back
+            DeliveryService d = Delivery;
+            if (d == null || !d.IsReady) return false;
             // The customer pays for these parts, so only the buffer holds them back and not the bills of the week
-            return Order("jobs", Missing(), T("Teile bestellt für ", "Parts ordered for "), Shop.AvailableCashCents - Cents(buffer.Value) - Ahead("jobs"));
+            long free = Shop.AvailableCashCents - Cents(buffer.Value) - Ahead("jobs");
+            // What each job lacks after those before it have had their share, and entry k of the sums is for the first k + 1 of them together.
+            // What she can take from the shop's own stock is not ordered.
+            var left = new Dictionary<int, int>();
+            var sum = new Dictionary<int, int>();
+            List<Dictionary<int, int>> parts = new List<Dictionary<int, int>>(), tries = new List<Dictionary<int, int>>();
+            foreach (Dictionary<int, int> need in NeedsByJob())
+            {
+                var lacks = new Dictionary<int, int>();
+                foreach (KeyValuePair<int, int> q in need)
+                {
+                    if (!left.TryGetValue(q.Key, out int have)) have = JobStock(q.Key) + (Pulls ? InStock(q.Key) : 0);
+                    left[q.Key] = Math.Max(0, have - q.Value);
+                    if (q.Value > have) lacks[q.Key] = Math.Min(q.Value - have, 200);
+                }
+                if (lacks.Count == 0) continue;
+                parts.Add(lacks);
+                foreach (KeyValuePair<int, int> q in lacks) { sum.TryGetValue(q.Key, out int old); sum[q.Key] = Math.Min(old + q.Value, 200); }
+                tries.Insert(0, new Dictionary<int, int>(sum));
+            }
+            for (int k = 1; k < parts.Count; k++) tries.Add(parts[k]);
+            // No delivery slot is free: what could be paid now is kept back too, or a PC would be bought with it before the slot is free.
+            // On top of that comes the first job the rest is not enough for, just as if the affordable ones had been ordered already.
+            if (d.OrdersInFlight >= d.MaxOrdersInFlight)
+                for (int i = 0; i < tries.Count; i++)
+                {
+                    long cost = Cost(tries[i]);
+                    if (cost <= 0L || cost > free) continue;
+                    long keep = cost;
+                    for (int k = 0; k < parts.Count; k++)
+                    {
+                        if (i < parts.Count ? k < parts.Count - i : k == i - parts.Count + 1) continue;   // is in this one already
+                        long more = Cost(parts[k]);
+                        if (more <= free - cost) continue;
+                        keep += more;
+                        break;
+                    }
+                    held["jobs"] = keep;
+                    jobsShort = "";   // something can be ordered as soon as a slot is free, so she goes then
+                    return false;
+                }
+            foreach (Dictionary<int, int> what in tries)
+            {
+                if (!Affordable("jobs", what, free, false) || !Order("jobs", what, T("Teile bestellt für ", "Parts ordered for "), free)) continue;
+                held.Remove("jobs"); tryNext.Remove("jobs");
+                return true;
+            }
+            foreach (Dictionary<int, int> what in parts) if (!Affordable("jobs", what, free, true)) break;
+            jobsShort = NeedKey();
+            return false;
+        }
+
+        // What was missing when she last looked for it in vain
+        private string jobsShort = "";
+
+        private string NeedKey()
+        {
+            var l = new List<string>();
+            foreach (KeyValuePair<int, int> q in Missing()) l.Add(q.Key + ":" + q.Value);
+            l.Sort(StringComparer.Ordinal);
+            return string.Join(",", l.ToArray());
         }
 
         // For all bought PCs that wait in one order. If the money is not enough for all, for as many as it is enough.
@@ -170,9 +250,9 @@ namespace Tikiz.BranchManager
             long free = Free - Ahead("own");
             for (int k = OwnSets(); k > 0; k--)
             {
-                Dictionary<int, int> own = OwnNeeds(k);
+                Dictionary<int, int> own = NotInStock(OwnNeeds(k));
                 if (own.Count == 0) return false;
-                if (!Affordable("own", NotInStock(own), free, k == 1)) continue;
+                if (!Affordable("own", own, free, k == 1)) continue;
                 if (!Order("own", own, k == 1 ? T("Teile für einen neuen PC bestellt, ", "Parts for a new PC ordered, ") : T("Teile für ", "Parts for ") + k + T(" neue PCs bestellt, ", " new PCs ordered, "), free)) continue;
                 held.Remove("own");
                 return true;
@@ -230,31 +310,51 @@ namespace Tikiz.BranchManager
         // last: there is no smaller one, so the money is kept back for this one.
         private bool Affordable(string post, Dictionary<int, int> what, long free, bool last)
         {
-            DeliveryService d = Delivery;
-            ShopProgress s = Shop;
-            if (d == null || what.Count == 0) return true;
-            long sum = 0L;
-            int cartons = 0;
-            foreach (KeyValuePair<int, int> q in what)
-            {
-                PartDefinition p = s.Parts.GetOrNull(q.Key);
-                if (p == null || !s.WorkshopPartUnlocked(p)) continue;
-                sum += (long)s.WholesaleCents(p) * q.Value;
-                cartons += d.CartonsForLine(OrderRules.PackUnitLine(q.Key, q.Value));
-            }
-            int cap = Math.Max(1, s.DeliveryCartonCap);
-            for (int c = cartons; c > 0; c -= cap) sum += d.FeeForCartons(Math.Min(c, cap));
+            if (Delivery == null || what.Count == 0) return true;
+            long sum = Cost(what);
             if (sum <= free) return true;
             if (last) { held[post] = sum; tryNext[post] = Time.time + 20f; Tight(sum); }
             return false;
         }
 
+        // The parts together with the fees of all the deliveries they need
+        private long Cost(Dictionary<int, int> what)
+        {
+            DeliveryService d = Delivery;
+            ShopProgress s = Shop;
+            long sum = 0L;
+            var rest = new Dictionary<int, int>();
+            foreach (KeyValuePair<int, int> q in what)
+            {
+                PartDefinition p = s.Parts.GetOrNull(q.Key);
+                if (p == null || q.Value <= 0 || !s.WorkshopPartUnlocked(p)) continue;
+                sum += (long)s.WholesaleCents(p) * q.Value;
+                rest[q.Key] = q.Value;
+            }
+            // packed trip by trip the way Order does it, and the fee of each is the one the game takes
+            for (int trip = 0; rest.Count > 0 && trip < 50; trip++)
+            {
+                var lines = new List<int>();
+                int cartons = 0;
+                foreach (int id in new List<int>(rest.Keys))
+                {
+                    int n = rest[id], line = OrderRules.PackUnitLine(id, n), c = d.CartonsForLine(line);
+                    while (n > 1 && cartons + c > s.DeliveryCartonCap) { line = OrderRules.PackUnitLine(id, --n); c = d.CartonsForLine(line); }
+                    if (lines.Count >= OrderRules.MaxLinesPerOrder || cartons + c > s.DeliveryCartonCap) break;
+                    lines.Add(line); cartons += c;
+                    if ((rest[id] -= n) <= 0) rest.Remove(id);
+                }
+                if (lines.Count == 0) break;
+                sum += d.FeeFor(lines.ToArray(), lines.Count);
+            }
+            return sum;
+        }
+
+        // what: without what lies in the shop's own stock, she fetches that from there
         private bool Order(string post, Dictionary<int, int> what, string text, long free)
         {
             DeliveryService d = Delivery;
             if (d == null || !d.IsReady || d.OrdersInFlight >= d.MaxOrdersInFlight) return false;
-            // what lies in the shop's own stock is not ordered, she fetches it from there
-            what = NotInStock(what);
             if (what.Count == 0) return false;
             ShopProgress s = Shop;
             var lines = new List<int>();
@@ -271,7 +371,7 @@ namespace Tikiz.BranchManager
                 lines.Add(line); cartons += c; units += n;
                 list += (list.Length > 0 ? ", " : "") + (n > 1 ? n + "x " : "") + p.displayName;
             }
-            if (lines.Count == 0) return false;
+            if (lines.Count == 0) { tryNext[post] = Time.time + 20f; return false; }   // nothing of it can be ordered: no reason to go to the office again and again
             if (!Place(d, lines.ToArray(), free, out long total))
             {
                 // Not enough money: it is kept back for this, and what comes after it in the order gets only the rest

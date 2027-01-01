@@ -291,12 +291,26 @@ namespace Tikiz.BranchManager
             return AtTheDesk(s, desk, till, till != null && till.HasPlayerAttendant(), true);
         }
 
+        // Parts are only worth the way if one of them can be ordered and the money kept back for them has come in. Otherwise she would
+        // leave the workbench for nothing every 20 seconds, just when the shop needs the PCs finished. Her usual round looks again anyway.
+        // If something else is missing than the last time, she looks once: that may be cheap enough.
+        private bool PartsToOrder()
+        {
+            if (Kept("jobs") > Shop.AvailableCashCents - Cents(buffer.Value) - Ahead("jobs") && NeedKey() == jobsShort) return false;
+            foreach (int part in Missing().Keys)
+            {
+                PartDefinition p = Shop.Parts.GetOrNull(part);
+                if (p != null && Shop.WorkshopPartUnlocked(p)) return true;
+            }
+            return false;
+        }
+
         // Work at the computer that customers wait for
         private bool Urgent(out string why)
         {
             ShopProgress s = Shop;
             why = "";
-            if (orderParts.Value && !Throttled("jobs") && Delivery != null && Delivery.IsReady && Delivery.OrdersInFlight < Delivery.MaxOrdersInFlight && Missing().Count > 0) { why = T("Teile bestellen", "order parts"); return true; }
+            if (orderParts.Value && !Throttled("jobs") && Delivery != null && Delivery.IsReady && Delivery.OrdersInFlight < Delivery.MaxOrdersInFlight && PartsToOrder()) { why = T("Teile bestellen", "order parts"); return true; }
             if (!takeJobs.Value) return false;
             int hand = 0;
             foreach (RepairJob j in jobsNow) if (j.InHand) hand++;

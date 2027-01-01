@@ -23,7 +23,7 @@ namespace Tikiz.Common
         private const string Mark = "tikiz.settingstab";
         // Raise by one whenever this file changes. The copy with the highest number draws the tab, whichever mod was loaded first,
         // so a single updated mod brings the newest settings page along and the others need no update.
-        private const int Level = 8;
+        private const int Level = 9;
         private static ManualLogSource log;
         private static ConfigEntryBase capture;
         private static readonly FieldInfo Panel = AccessTools.Field(typeof(SettingsPanel), "panel");
@@ -250,6 +250,23 @@ namespace Tikiz.Common
             t.rectTransform.sizeDelta = new Vector2(NavW - indent - 24f, h);
         }
 
+        // The list on the left, for its position after redrawing, and what was chosen then
+        private static ScrollRect navList;
+        private static string navFor;
+
+        // An area of the page that scrolls if its content is higher than the page
+        private static RectTransform Area(SettingsPanel owner, RectTransform root, string name, float x, float w, float gap, float high)
+        {
+            var area = (RectTransform)Scroll.Invoke(owner, new object[] { root, name, 0f, 600f, high });
+            var view = (RectTransform)area.parent;
+            var outer = (RectTransform)view.parent;
+            outer.anchoredPosition = new Vector2(x, 0f); outer.sizeDelta = new Vector2(w + gap + 12f, 600f);
+            view.sizeDelta = new Vector2(w, 600f); area.sizeDelta = new Vector2(w, area.sizeDelta.y);
+            var bar = (RectTransform)outer.Find("Scrollbar");
+            if (bar != null) { bar.anchoredPosition = new Vector2(w + gap, 0f); if (high <= 600.5f) { outer.GetComponent<ScrollRect>().verticalScrollbar = null; bar.gameObject.SetActive(false); } }
+            return area;
+        }
+
         private static void Draw(SettingsPanel owner)
         {
             List<PluginInfo> mods = Mods();
@@ -267,37 +284,47 @@ namespace Tikiz.Common
 
             // Left: the mods, and the parts of the one that is chosen
             int groups = sel != null && Switch.IsOn(sel.Instance) ? Groups(Options(sel)).FindAll(x => x.Length > 0).Count : 0;
-            float modH = Mathf.Min(44f, (600f - groups * 30f - (mods.Count + 1) * 4f) / (mods.Count + 1));
+            int lines = groups == 0 ? 0 : Groups(Options(sel)).Count;
+            // Never too flat to read and to hit: with many mods the list scrolls instead
+            float modH = Mathf.Clamp((600f - lines * 30f - (mods.Count + 1) * 4f) / (mods.Count + 1), 26f, 44f);
+            float listH = lines * 30f + (mods.Count + 1) * (modH + 4f);
+            // The game destroys the old page only at the end of the frame, so its position can still be read
+            bool again = navList != null && navFor == here;
+            float listY = navList != null ? navList.content.anchoredPosition.y : 0f, top = 0f, bottom = 0f;
+            RectTransform list = Area(owner, root, "Tikiz list", 0f, NavW, 4f, listH);
+            navList = list.GetComponentInParent<ScrollRect>(); navFor = here;
             float y = 0f;
             foreach (PluginInfo m in mods)
             {
                 string id = m.Metadata.GUID;
                 bool on = Switch.IsOn(m.Instance);
-                Nav(owner, root, id, Short(m) + (on ? "" : T("  (aus)", "  (off)")), y, modH, 0f, 20, m == sel && groups == 0, !on, delegate { Go(owner, id, id + " nav"); });
+                if (m == sel) { top = y; bottom = y + modH + lines * 30f; }
+                Nav(owner, list, id, Short(m) + (on ? "" : T("  (aus)", "  (off)")), y, modH, 0f, 20, m == sel && groups == 0, !on, delegate { Go(owner, id, id + " nav"); });
                 y += modH + 4f;
                 if (m != sel || groups == 0) continue;
                 foreach (string g in Groups(Options(m)))
                 {
                     string to = id + "/" + g;
                     // (options without a group stood under an empty entry when the mod also had groups, Stock Manager 17.12.2026)
-                    Nav(owner, root, to, g.Length == 0 ? T("Allgemein", "General") : GroupName(g), y - 2f, 28f, 20f, 17, g == group, false, delegate { Go(owner, to, to + " nav"); });
+                    if (here == to) { top = y; bottom = y + 30f; }
+                    Nav(owner, list, to, g.Length == 0 ? T("Allgemein", "General") : GroupName(g), y - 2f, 28f, 20f, 17, g == group, false, delegate { Go(owner, to, to + " nav"); });
                     y += 30f;
                 }
             }
-            Nav(owner, root, "report", T("Problem melden", "Report a problem"), y, modH, 0f, 20, here == "report", false, delegate { Go(owner, "report", "report nav"); });
+            if (sel == null) { top = y; bottom = y + modH; }
+            Nav(owner, list, "report", T("Problem melden", "Report a problem"), y, modH, 0f, 20, here == "report", false, delegate { Go(owner, "report", "report nav"); });
+
+            // What was just chosen is in sight, otherwise the list stays where it was
+            if (!again) listY = Mathf.Min(Mathf.Max(listY, bottom - 600f), top);
+            list.anchoredPosition = new Vector2(0f, Mathf.Clamp(listY, 0f, Mathf.Max(0f, listH - 600f)));
 
             // Right: one card
             var rows = new List<ConfigEntryBase>();
             if (sel != null && Switch.IsOn(sel.Instance)) foreach (ConfigEntryBase e in Options(sel)) if (Group(e) == group) rows.Add(e);
             float high = sel == null ? 640f : 84f + 16f;   // Meldeseite: Formular plus Mod-Knoepfe, mit Scrollen
             foreach (ConfigEntryBase e in rows) high += RowHeight(e);
-            var area = (RectTransform)Scroll.Invoke(owner, new object[] { root, "Tikiz page", 0f, 600f, high });
-            var view = (RectTransform)area.parent;
-            var outer = (RectTransform)view.parent;
-            outer.anchoredPosition = new Vector2(PageX, 0f); outer.sizeDelta = new Vector2(744f, 600f);
-            view.sizeDelta = new Vector2(PageW + 8f, 600f); area.sizeDelta = new Vector2(PageW + 8f, area.sizeDelta.y);
-            var bar = (RectTransform)outer.Find("Scrollbar");
-            if (bar != null) { bar.anchoredPosition = new Vector2(732f, 0f); if (high <= 600f) { outer.GetComponent<ScrollRect>().verticalScrollbar = null; bar.gameObject.SetActive(false); } }
+            // Created last, so the game keeps the position of this one by itself
+            RectTransform area = Area(owner, root, "Tikiz page", PageX, PageW + 8f, 12f, high);
             if (sel == null) { Problem(area, mods); return; }
 
             Title(owner, area, sel, GroupName(group));
