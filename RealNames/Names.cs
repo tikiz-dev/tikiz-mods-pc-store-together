@@ -23,6 +23,11 @@ namespace Tikiz.RealNames
 1013|Lian Li|Lian Li O11 Dynamic EVO XL
 1014|Corsair|Corsair 7000D Airflow
 1015|ASUS|ASUS ROG Hyperion GR701
+1016|NZXT|NZXT H9 Elite
+1017|Lian Li|Lian Li O11 Vision
+1018|ASUS|ASUS ROG Strix Helios GX601
+1019|Corsair|Corsair 9000D RGB Airflow
+1020|be quiet!|be quiet! Light Base 900 FX White
 2300|ASUS|ASUS H110M-K D3
 2301|GIGABYTE|GIGABYTE GA-B150M-D3H DDR3
 2302|ASUS|ASUS Z170-P D3
