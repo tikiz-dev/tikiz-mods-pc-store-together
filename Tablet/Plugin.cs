@@ -20,7 +20,7 @@ namespace Tikiz.Tablet
     // The shop computer from anywhere, like a tablet in your pocket: one key opens the same screen you get at the desk, without walking there.
     // A second key goes straight to one app (the employees by default), a third one to the settings of the Tikiz mods.
     // Nothing new is drawn: it is the computer of the game, only without the way to it.
-    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.6.0.0")]
+    [BepInPlugin("tikiz.tablet", "Tikiz Tablet", "1.6.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -173,9 +173,11 @@ namespace Tikiz.Tablet
                     {
                         var g = new GameObject("Tikiz tablet camera");
                         DontDestroyOnLoad(g);
-                        g.transform.position = new Vector3(0f, -2000f, 0f);   // far from the shop: only the tablet is in its view
+                        // under the shop, only the tablet is in its view. Not further down: at 2000 m a place can only be told to a quarter of a pixel in height,
+                        // and a list at its end was pushed up and down by that in every frame
+                        g.transform.position = new Vector3(0f, -30f, 0f);
                         uiCam = g.AddComponent<Camera>();
-                        uiCam.nearClipPlane = 0.01f; uiCam.farClipPlane = 10f;
+                        uiCam.nearClipPlane = 0.01f; uiCam.farClipPlane = 4f;
                         var ud = uiCam.GetUniversalAdditionalCameraData();
                         ud.renderType = CameraRenderType.Base; ud.renderPostProcessing = false;
                         uiCam.clearFlags = CameraClearFlags.SolidColor; uiCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
