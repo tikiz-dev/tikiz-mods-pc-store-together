@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -16,7 +17,7 @@ namespace Tikiz.TrolleyBay
     // A fixed parking bay for the two box trolleys. Left anywhere else they stay where they are.
     // Let go near the bay, a trolley slides into its own place, both side by side. When a save is loaded, both start in the bay.
     // Every move goes through the game's own MasterMoveTo, so boxes on the trolley ride along and nothing is spawned or removed.
-    [BepInPlugin("tikiz.trolleybay", "Tikiz Trolley Bay", "1.6.0.0")]
+    [BepInPlugin("tikiz.trolleybay", "Tikiz Trolley Bay", "1.6.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private static ManualLogSource L;
@@ -25,7 +26,7 @@ namespace Tikiz.TrolleyBay
         private static ConfigEntry<Key> setKey;
         private const float Zone = 2.2f, Apart = 0.45f, Settle = 0.6f;
 
-        private static bool known; private static int knownSlot = -1;
+        private static bool known, own, tested; private static int knownSlot = -1;   // own: set with the key, never moved by the mod
         private static Vector3 center; private static float yaw;
         private static readonly Vector3[] lastSeen = new Vector3[3];
         private static readonly float[] stillSince = new float[3];
@@ -45,26 +46,37 @@ namespace Tikiz.TrolleyBay
             L.LogInfo("Tikiz Trolley Bay ready");
         }
 
+        // Switched off in the settings: the frame goes and nothing stays half done. Switched on: Update draws it again.
+        private void OnSwitch(bool on)
+        {
+            if (frame != null) Destroy(frame);
+            frame = null; litSlot = 0; slotLines[1].Clear(); slotLines[2].Clear();
+            for (int i = 1; i <= 2; i++) { slideFrom[i] = 0; wasCarried[i] = false; stillSince[i] = Time.time; }
+            next = 0f; knownSlot = -1;   // another shop may have been loaded meanwhile
+        }
+
         private static StoreCareer Career { get { return StoreCareer.Instance; } }
         private static string FileOf(int slot) { return Path.Combine(Paths.ConfigPath, "tikiz.trolleybay.slot" + slot + ".txt"); }
 
-        private static void Load(int slot)
+        // save: while the game is still restoring it, the shop has no id of its own yet
+        private static void Load(int slot, StoreSaveData save = null)
         {
-            knownSlot = slot; known = false;
+            knownSlot = slot; known = false; own = false; tested = false; blockedSince = 0f;
             try
             {
-                string f = FileOf(slot);
-                if (!File.Exists(f)) return;
-                string[] p = File.ReadAllText(f).Trim().Split(' ');
+                string[] l = SlotFile.Read(FileOf(slot), L, save);
+                if (l.Length == 0) return;
+                string[] p = l[0].Trim().Split(' ');
                 center = new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture), float.Parse(p[2], CultureInfo.InvariantCulture));
                 yaw = float.Parse(p[3], CultureInfo.InvariantCulture); known = true;
+                own = p.Length > 4 && p[4] == "own";
             }
             catch (Exception e) { L.LogWarning("Bay file: " + e.Message); }
         }
 
         private static void Save(int slot)
         {
-            try { File.WriteAllText(FileOf(slot), string.Format(CultureInfo.InvariantCulture, "{0:0.###} {1:0.###} {2:0.###} {3:0.#}", center.x, center.y, center.z, yaw)); }
+            try { SlotFile.Write(FileOf(slot), string.Format(CultureInfo.InvariantCulture, "{0:0.###} {1:0.###} {2:0.###} {3:0.#}{4}", center.x, center.y, center.z, yaw, own ? " own" : "")); }
             catch (Exception e) { L.LogWarning("Bay file: " + e.Message); }
         }
 
@@ -81,12 +93,15 @@ namespace Tikiz.TrolleyBay
             {
                 StoreCareer c = Career;
                 if (!atLoad.Value || I == null || !I.enabled || save == null || save.boxTrolleys == null || c == null || c.ActiveSlot <= 0) return;
-                Load(c.ActiveSlot);
+                Load(c.ActiveSlot, save);
+                // A save from before the shops had ids: the shop gets its id only now, Update reads the file once more and marks it with that
+                if (!Guid.TryParseExact(save.analyticsCareerId, "N", out _)) knownSlot = -1;
                 if (!known) return;
                 foreach (SavedBoxTrolley t in save.boxTrolleys)
                 {
                     if (t == null || t.index < 1 || t.index > 2) continue;
                     t.position = Spot(t.index); t.rotation = Quaternion.Euler(0f, yaw, 0f);
+                    t.staffOwes = false;   // it is put away already, no helper has to fetch it out of the bay again
                 }
                 L.LogInfo("Trolleys start in the bay");
             }
@@ -105,6 +120,7 @@ namespace Tikiz.TrolleyBay
                 {
                     next = Time.unscaledTime + 0.25f;
                     if (!known) { Guess(c); return; }
+                    if (!tested) Test(c);
                     if (mark.Value && (frame == null || markedAt != center || markedYaw != yaw)) Mark();
                     else if (!mark.Value && frame != null) { Destroy(frame); frame = null; }
                 }
@@ -253,6 +269,7 @@ namespace Tikiz.TrolleyBay
             foreach (var (owner, offset, length, turn) in sides)
             {
                 GameObject line = Instantiate(template, frame.transform);
+                line.name = "Tikiz bay line";   // with the name of the original it would count as a street leftover (Rack Fix)
                 foreach (Collider col in line.GetComponentsInChildren<Collider>(true)) Destroy(col);
                 Vector3 at = center + face * offset; at.y = ground + templateLift;
                 // the line mesh runs along its own x or z axis: turn it so it runs along the side, and stretch it to the side's length
@@ -305,9 +322,68 @@ namespace Tikiz.TrolleyBay
             BoxTrolley t = BoxTrolley.Find(1);
             if (t == null || !t.Ready || !t.HasStateAuthority) return;
             BoxTrolleySpawner s = BoxTrolleySpawner.For(t.Runner);
-            if (s == null || !s.FindDeliverySpot(t, out Vector3 p, out float y)) return;
-            center = p; yaw = y; known = true; Save(c.ActiveSlot);
+            if (s == null) return;
+            // The game looks for room for one trolley. Here two stand side by side, so both places have to be free, or the game pushes a trolley out again.
+            if (!s.SearchDeliverySpot(t, (at, turn) => Free(s, t, at, turn, true), out Vector3 p, out float y) && !s.SearchDeliverySpot(t, (at, turn) => Free(s, t, at, turn, false), out p, out y)
+                && !s.FindDeliverySpot(t, out p, out y)) return;
+            center = p; yaw = y; known = true; own = false; tested = true; Save(c.ActiveSlot);
             L.LogInfo(string.Format(CultureInfo.InvariantCulture, "Bay beside the delivery pallet at {0:0.##} {1:0.##}", p.x, p.z));
+        }
+
+        private static readonly MethodInfo CanPark = AccessTools.Method(typeof(BoxTrolley), "CanParkAt");
+
+        // Room for a trolley at both places of a bay here? all: also nothing movable in the way and reachable on foot
+        private static bool Free(BoxTrolleySpawner s, BoxTrolley t, Vector3 at, float turn, bool all)
+        {
+            Vector3 right = Quaternion.Euler(0f, turn, 0f) * Vector3.right * Apart;
+            return Free(s, t, at - right, turn, at.y, all) && Free(s, t, at + right, turn, at.y, all);
+        }
+
+        private static bool Free(BoxTrolleySpawner s, BoxTrolley t, Vector3 at, float turn, float floor, bool all)
+        {
+            if (!BoxTrolley.TryGroundUnder(at, floor, out float y) || Mathf.Abs(y - floor) > 0.05f) return false;
+            at.y = y;
+            return !Stuck(t, at, turn) && (!all || s.SpotValid(t, at, turn, out _));
+        }
+
+        // Scenery stands here, or it is a place the game keeps clear: it moves every trolley away again
+        private static bool Stuck(BoxTrolley t, Vector3 at, float turn)
+        {
+            return t.OverlapsStatic(at, turn) || CanPark != null && !(bool)CanPark.Invoke(t, new object[] { at, turn, null });
+        }
+
+        // Once after loading: a bay the mod chose before it looked at both places gets a new spot. One set with the key stays.
+        private static float blockedSince;
+
+        private static void Test(StoreCareer c)
+        {
+            if (own) { tested = true; return; }
+            bool ready = false, blocked = false;
+            for (int i = 1; i <= 2; i++)
+            {
+                BoxTrolley t = BoxTrolley.Find(i);
+                if (t == null || !t.Ready || !t.HasStateAuthority) continue;
+                ready = true;
+                Vector3 at = Spot(i); at.y = t.UncarriedPosition.y;
+                if (Mathf.Abs(at.y - center.y) > 0.5f) at.y = center.y;
+                blocked |= Stuck(t, at, yaw);
+            }
+            if (!ready) return;
+            if (!blocked) { tested = true; return; }
+            if (blockedSince == 0f) { blockedSince = Time.time; return; }
+            if (Time.time - blockedSince < 3f) return;   // the shop may still be building itself up
+            L.LogInfo("The bay is blocked by scenery, looking for another place");
+            known = false; Guess(c);
+            if (!known) { known = tested = true; return; }
+            if (!atLoad.Value) return;
+            for (int i = 1; i <= 2; i++)
+            {
+                BoxTrolley t = BoxTrolley.Find(i);
+                if (t == null || !t.Ready || !t.HasStateAuthority || t.IsPushed || t.IsFalling || TrolleyClaim.Busy(t, "bay")) continue;
+                Vector3 at = Spot(i); at.y = t.UncarriedPosition.y;
+                if (Mathf.Abs(at.y - center.y) > 0.5f) at.y = center.y;
+                t.MasterMoveTo(at, yaw); lastSeen[i] = at; stillSince[i] = Time.time;
+            }
         }
 
         private static void SetHere(StoreCareer c)
@@ -319,7 +395,7 @@ namespace Tikiz.TrolleyBay
             BoxTrolley t = BoxTrolley.Find(1) ?? BoxTrolley.Find(2);
             float floor = t != null && t.Ready ? t.UncarriedPosition.y : cam.transform.position.y - 1.6f;
             center = cam.transform.position + f.normalized * 1.2f; center.y = floor;
-            yaw = Quaternion.LookRotation(f).eulerAngles.y; known = true; Save(c.ActiveSlot);
+            yaw = Quaternion.LookRotation(f).eulerAngles.y; known = own = tested = true; Save(c.ActiveSlot);
             for (int i = 1; i <= 2; i++) stillSince[i] = -10f;
             L.LogInfo(string.Format(CultureInfo.InvariantCulture, "Bay set at {0:0.##} {1:0.##}, facing {2:0}", center.x, center.z, yaw));
         }

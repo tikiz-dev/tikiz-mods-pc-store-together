@@ -23,7 +23,7 @@ namespace Tikiz.Common
         private const string Mark = "tikiz.settingstab";
         // Raise by one whenever this file changes. The copy with the highest number draws the tab, whichever mod was loaded first,
         // so a single updated mod brings the newest settings page along and the others need no update.
-        private const int Level = 9;
+        private const int Level = 10;
         private static ManualLogSource log;
         private static ConfigEntryBase capture;
         private static readonly FieldInfo Panel = AccessTools.Field(typeof(SettingsPanel), "panel");
@@ -235,7 +235,56 @@ namespace Tikiz.Common
             foreach (ConfigEntryBase c in all) { string n = Tag(c, "needs:"); if (n != null && n.TrimStart('!') == e.Definition.Key) Below(all, c, l, depth + 1); }
         }
 
-        private static void Go(SettingsPanel owner, string where, string focus) { here = where; noticeFor = ""; Focus.SetValue(owner, focus); Rebuild.Invoke(owner, null); }
+        private static void Go(SettingsPanel owner, string where, string focus)
+        {
+            // The game keeps the scroll position when it builds the page again, another page starts at its top
+            if (here != where && pageView != null && pageView.content != null) { pageView.StopMovement(); pageView.content.anchoredPosition = Vector2.zero; }
+            here = where; noticeFor = ""; Focus.SetValue(owner, focus); Rebuild.Invoke(owner, null);
+        }
+
+        // The page on the right
+        private static ScrollRect pageView;
+
+        // ---- How high a text really gets, in the font, size and width it is drawn with. Remembered per text, width and language.
+        private static readonly Dictionary<string, float> highs = new Dictionary<string, float>();
+        private static Transform probeIn;
+        private static TMP_Text probe, probeBold;
+
+        private static float High(string text, int size, float width, bool bold)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            string id = PcStore.Localization.Loc.CurrentCode + "/" + size + (bold ? "b/" : "/") + width + "/" + text;
+            if (highs.TryGetValue(id, out float high)) return high;
+            TMP_Text t = bold ? probeBold : probe;
+            if (t == null)
+            {
+                // Same way as every text of the page, so it has the same font. Empty, gone after drawing.
+                t = Put(probeIn, "Tikiz measure", "", size, 0f, 0f, width, 10f, bold, Ink);
+                if (bold) probeBold = t; else probe = t;
+            }
+            t.enableAutoSizing = false; t.fontSize = size; t.textWrappingMode = TextWrappingModes.Normal;
+            // One unit narrower than drawn: a line that only just fits never breaks differently on the page
+            high = Mathf.Ceil(t.GetPreferredValues(text, width - 1f, 0f).y);
+            if (high <= 0f) return size * 1.4f;   // font not ready yet, measured again next time
+            if (highs.Count > 600) highs.Clear();
+            highs[id] = high;
+            return high;
+        }
+
+        private static void DropProbes()
+        {
+            foreach (TMP_Text t in new[] { probe, probeBold }) if (t != null) { t.gameObject.SetActive(false); UnityEngine.Object.Destroy(t.gameObject); }
+            probe = probeBold = null; probeIn = null;
+        }
+
+        // A text of several lines at its full size, never shrunk
+        private static TMP_Text Lines(Transform parent, string name, string value, int size, float x, float y, float w, float h, bool bold, Color c)
+        {
+            TMP_Text t = Put(parent, name, value, size, x, y, w, h, bold, c);
+            t.enableAutoSizing = false; t.fontSize = size;
+            t.alignment = TextAlignmentOptions.TopLeft; t.textWrappingMode = TextWrappingModes.Normal;
+            return t;
+        }
 
         // One line on the left
         private static void Nav(SettingsPanel owner, RectTransform parent, string id, string text, float y, float h, float indent, int size, bool on, bool faint, Action click)
@@ -269,8 +318,14 @@ namespace Tikiz.Common
 
         private static void Draw(SettingsPanel owner)
         {
-            List<PluginInfo> mods = Mods();
             var root = (RectTransform)Content.GetValue(owner);
+            probeIn = root;
+            try { DrawPage(owner, root); } finally { DropProbes(); }
+        }
+
+        private static void DrawPage(SettingsPanel owner, RectTransform root)
+        {
+            List<PluginInfo> mods = Mods();
             PluginInfo sel = null;
             foreach (PluginInfo m in mods) if (here == m.Metadata.GUID || here.StartsWith(m.Metadata.GUID + "/")) sel = m;
             if (sel == null && here != "report" && mods.Count > 0) { sel = mods[0]; here = sel.Metadata.GUID; }
@@ -321,21 +376,21 @@ namespace Tikiz.Common
             // Right: one card
             var rows = new List<ConfigEntryBase>();
             if (sel != null && Switch.IsOn(sel.Instance)) foreach (ConfigEntryBase e in Options(sel)) if (Group(e) == group) rows.Add(e);
-            float high = sel == null ? 640f : 84f + 16f;   // Meldeseite: Formular plus Mod-Knoepfe, mit Scrollen
-            foreach (ConfigEntryBase e in rows) high += RowHeight(e);
+            float top0 = sel == null ? 0f : TitleHeight(sel, GroupName(group)), total = 16f;
+            foreach (ConfigEntryBase e in rows) total += RowHeight(e);
+            float high = sel == null ? 640f : top0 + total;   // Meldeseite: Formular plus Mod-Knoepfe, mit Scrollen
             // Created last, so the game keeps the position of this one by itself
             RectTransform area = Area(owner, root, "Tikiz page", PageX, PageW + 8f, 12f, high);
+            pageView = area.GetComponentInParent<ScrollRect>();
             if (sel == null) { Problem(area, mods); return; }
 
             Title(owner, area, sel, GroupName(group));
             if (rows.Count == 0)
             {
-                Put(area, "Tikiz none", Switch.IsOn(sel.Instance) ? T("Hier gibt es nichts einzustellen.", "There is nothing to set here.") : T("Diese Mod ist aus.", "This mod is off."), 20, 0f, 92f, PageW, 40f, false, Muted);
+                Put(area, "Tikiz none", Switch.IsOn(sel.Instance) ? T("Hier gibt es nichts einzustellen.", "There is nothing to set here.") : T("Diese Mod ist aus.", "This mod is off."), 20, 0f, top0 + 8f, PageW, 40f, false, Muted);
                 return;
             }
-            float total = 16f;
-            foreach (ConfigEntryBase e in rows) total += RowHeight(e);
-            RectTransform card = SettingsPanel.Rect(area, "Tikiz card", 0f, 84f, PageW, total);
+            RectTransform card = SettingsPanel.Rect(area, "Tikiz card", 0f, top0, PageW, total);
             Face.Invoke(null, new object[] { card, Color.white, false });
             float at = 8f;
             for (int i = 0; i < rows.Count; i++)
@@ -353,12 +408,27 @@ namespace Tikiz.Common
             i.color = c; i.raycastTarget = false;
         }
 
+        // Name of the mod with its section, below it what the mod does, or why it cannot be switched off. Next to both the switch.
+        private const float TitleW = 590f;
+
+        private static string Head(PluginInfo m, string group) { return Short(m) + (group.Length > 0 && Switch.IsOn(m.Instance) ? ": " + group : ""); }
+
+        private static string Sub(PluginInfo m) { string id = m.Metadata.GUID; return noticeFor == id ? notice : About(id) + "  " + T("Version ", "Version ") + m.Metadata.Version; }
+
+        private static float NameHeight(PluginInfo m, string group) { return Mathf.Max(40f, High(Head(m, group), 26, TitleW, true) + 4f); }
+
+        private static float SubHeight(PluginInfo m) { return Mathf.Max(30f, High(Sub(m), 17, TitleW, false) + 6f); }
+
+        // Where the card below begins: 84 with one line each
+        private static float TitleHeight(PluginInfo m, string group) { return NameHeight(m, group) + SubHeight(m) + 14f; }
+
         private static void Title(SettingsPanel owner, RectTransform area, PluginInfo m, string group)
         {
             string id = m.Metadata.GUID;
             bool on = Switch.IsOn(m.Instance);
-            Put(area, id + " name", Short(m) + (group.Length > 0 && on ? ": " + group : ""), 26, 0f, 0f, 590f, 40f, true, Ink);
-            Put(area, id + " about", noticeFor == id ? notice : About(id) + "  " + T("Version ", "Version ") + m.Metadata.Version, 17, 0f, 40f, 590f, 30f, false, Muted);
+            float nameH = NameHeight(m, group), subH = SubHeight(m);
+            Lines(area, id + " name", Head(m, group), 26, 0f, 0f, TitleW, nameH, true, Ink).alignment = TextAlignmentOptions.MidlineLeft;
+            Lines(area, id + " about", Sub(m), 17, 0f, nameH, TitleW, subH, false, Muted).alignment = TextAlignmentOptions.MidlineLeft;
             Action flip = delegate
             {
                 noticeFor = "";
@@ -390,17 +460,14 @@ namespace Tikiz.Common
 
         private static bool Wide(ConfigEntryBase e) { return !(e.BoxedValue is bool) || Tag(e, "names:") != null; }
 
-        private static int HelpLines(ConfigEntryBase e)
-        {
-            string h = Help(e);
-            if (h == null) return 0;
-            float w = LabelWidth(e) - (Tag(e, "needs:") != null ? 24f : 0f);
-            return Mathf.Clamp(Mathf.CeilToInt(h.Length * 7.4f / w), 1, 3);
-        }
+        private static float TextWidth(ConfigEntryBase e) { return LabelWidth(e) - (Tag(e, "needs:") != null ? 24f : 0f); }
+
+        // Measured, so every line of the help has its place. 0 without a help.
+        private static float HelpHeight(ConfigEntryBase e) { return High(Help(e), 15, TextWidth(e), false); }
 
         private static float LabelWidth(ConfigEntryBase e) { return Ordered(e) ? 660f : Wide(e) ? 372f : 580f; }
 
-        private static float HeadHeight(ConfigEntryBase e) { int n = HelpLines(e); return n == 0 ? 44f : 46f + n * 19f; }
+        private static float HeadHeight(ConfigEntryBase e) { float h = HelpHeight(e); return h <= 0f ? 44f : 48f + h; }
 
         private static float RowHeight(ConfigEntryBase e) { return HeadHeight(e) + (Ordered(e) ? Items(e).Length * 40f + 8f : 0f); }
 
@@ -474,18 +541,12 @@ namespace Tikiz.Common
         private static void Row(SettingsPanel owner, RectTransform card, PluginInfo m, string id, ConfigEntryBase e, float y, bool child)
         {
             float high = RowHeight(e), x = child ? 44f : 20f;
-            int lines = HelpLines(e);
-            float head = HeadHeight(e);
+            float help = HelpHeight(e);
             RectTransform row = SettingsPanel.Rect(card, id + " row", 0f, y, PageW, high);
             if (child) Bar(row, 24f, 6f, 3f, high - 12f, Lavender);
-            float w = LabelWidth(e) - (child ? 24f : 0f);
-            Put(row, id + " label", Name(e), 20, x, lines > 0 ? 8f : 2f, w, lines > 0 ? 28f : 40f, true, Ink).textWrappingMode = TextWrappingModes.NoWrap;
-            if (lines > 0)
-            {
-                TMP_Text t = Put(row, id + " help", Help(e), 15, x, 36f, w, lines * 19f + 2f, false, Muted);
-                t.alignment = TextAlignmentOptions.TopLeft; t.textWrappingMode = TextWrappingModes.Normal;
-                t.fontSizeMin = 12f;
-            }
+            float w = TextWidth(e);
+            Put(row, id + " label", Name(e), 20, x, help > 0f ? 8f : 2f, w, help > 0f ? 28f : 40f, true, Ink).textWrappingMode = TextWrappingModes.NoWrap;
+            if (help > 0f) Lines(row, id + " help", Help(e), 15, x, 36f, w, help + 2f, false, Muted);
             if (Ordered(e)) { OrderList(owner, row, id, e, x, HeadHeight(e)); return; }
             float mid = high / 2f;
             Action after = delegate { if (HasDependents(m, e)) Rebuild.Invoke(owner, null); };

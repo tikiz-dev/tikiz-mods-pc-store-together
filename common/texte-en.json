@@ -576,7 +576,7 @@
 "Shows what is missing on the shelves and puts it into the cart.",
 "Sign above the shelf",
 "Signs above the racks for cartons too.",
-"Since game update 1.4.0, manhole covers and parking lot markings stay inside when the shop grows. They are hidden.",
+"When the shop grows, manhole covers and parking lot markings stay inside. They are hidden.",
 "Single items lying on the floor go onto the sales shelf if it needs them, otherwise into a carton of the same product on a storage rack. If all of its cartons are full, the helper starts a new one in a free bay.",
 "Size of the tablet (%)",
 "Skip the daily report",
