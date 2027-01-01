@@ -18,7 +18,7 @@ using Tikiz.Common;
 namespace Tikiz.RackSigns
 {
     // Signs above the PC storage shelves. Only drawn, nothing in the save file. Text and colour per shelf are kept in a text file in BepInEx\config.
-    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.4.4.1")]
+    [BepInPlugin("tikiz.racksigns", "Tikiz Rack Signs", "1.6.1.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const float Reach = 4f, Width = 0.78f, Height = 0.17f, Depth = 0.025f, BaseHeight = 0.3f;
@@ -44,7 +44,7 @@ namespace Tikiz.RackSigns
             L.LogInfo("Tikiz Rack Signs ready");
         }
 
-        private static string SlotFile(int s) { return Path.Combine(Paths.ConfigPath, "tikiz.racksigns.slot" + s + ".txt"); }
+        private static string SignFile(int s) { return Path.Combine(Paths.ConfigPath, "tikiz.racksigns.slot" + s + ".txt"); }
 
         private static string UseFile(int s) { return Path.Combine(Paths.ConfigPath, "tikiz.racksigns.use.slot" + s + ".txt"); }
 
@@ -111,16 +111,22 @@ namespace Tikiz.RackSigns
         private void Load()
         {
             signs.Clear();
+            packed.Clear();
             RackUse.All.Clear();
-            if (slot >= 0 && File.Exists(UseFile(slot)))
-                foreach (string line in File.ReadAllLines(UseFile(slot)))
-                {
-                    string[] f = line.Split(' ');
-                    if (f.Length == 2 && int.TryParse(f[0], out int shelf) && RackUse.Parse(f[1], out int use) && use != 0) RackUse.All[shelf] = use;
-                }
-            if (slot < 0 || !File.Exists(SlotFile(slot))) return;
-            foreach (string line in File.ReadAllLines(SlotFile(slot)))
+            if (slot < 0) return;
+            // On its own: if this file is locked, the signs must be read all the same, or the next sign would be saved without the others
+            string[] uses = new string[0];
+            try { uses = SlotFile.Read(UseFile(slot), L); } catch (Exception e) { L.LogWarning("Purposes: " + e.Message); }
+            foreach (string line in uses)
             {
+                string[] f = line.Split(' ');
+                if (f.Length == 2 && int.TryParse(f[0], out int shelf) && RackUse.Parse(f[1], out int use) && use != 0) RackUse.All[shelf] = use;
+            }
+            foreach (string line in SlotFile.Read(SignFile(slot), L))
+            {
+                // "box <carton> <shelf>": a shelf that is packed up (Move.cs). Older versions skip the line.
+                string[] f = line.Split(' ');
+                if (f.Length == 3 && f[0] == "box" && int.TryParse(f[1], out int box) && int.TryParse(f[2], out int was)) { packed[box] = was; continue; }
                 int cut = line.IndexOf(' ');
                 if (cut > 0 && int.TryParse(line.Substring(0, cut), out int id)) signs[id] = line.Substring(cut + 1);
             }
@@ -131,10 +137,11 @@ namespace Tikiz.RackSigns
             if (SendToHost()) return;
             var b = new StringBuilder();
             foreach (KeyValuePair<int, string> s in signs) b.AppendLine(s.Key + " " + s.Value);
-            File.WriteAllText(SlotFile(slot), b.ToString(), new UTF8Encoding(true));
+            foreach (KeyValuePair<int, int> s in packed) b.AppendLine("box " + s.Key + " " + s.Value);
+            SlotFile.Write(SignFile(slot), b.ToString(), new UTF8Encoding(true));
             b.Clear();
             foreach (KeyValuePair<int, int> s in RackUse.All) b.AppendLine(s.Key + " m" + s.Value);
-            if (b.Length > 0 || File.Exists(UseFile(slot))) File.WriteAllText(UseFile(slot), b.ToString());
+            if (b.Length > 0 || File.Exists(UseFile(slot))) SlotFile.Write(UseFile(slot), b.ToString());
         }
 
         private void OnSwitch(bool on) { Close(); if (!on) { Clear(); RackUse.All.Clear(); } slot = -2; next = 0f; }
