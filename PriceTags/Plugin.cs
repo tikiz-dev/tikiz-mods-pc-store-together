@@ -27,7 +27,7 @@ namespace Tikiz.PriceTags
     // the same colours for the big category signs above the shelves, the PC price tags and spec cards on the PC displays, and the
     // normal price with the change in percent on the tag when your price differs from it.
     // 1.4.5.0 (game update 16.12.2026, customers go for the slowest seller): "N d unsold" on the tag, red above the normal price.
-    [BepInPlugin("tikiz.pricetags", "Tikiz Price Tags", "1.4.5.0")]
+    [BepInPlugin("tikiz.pricetags", "Tikiz Price Tags", "1.6.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -409,20 +409,45 @@ namespace Tikiz.PriceTags
                 if (!show && slow == null)
                 {
                     brand.enableAutoSizing = false; brand.fontSize = brandSize[brand];
+                    if (brandWrap.TryGetValue(brand, out var was)) { brand.textWrappingMode = was.Key; brand.overflowMode = was.Value; }
                     brand.text = part.brand;
                     return;
                 }
-                brand.enableAutoSizing = true; brand.fontSizeMax = brandSize[brand]; brand.fontSizeMin = brandSize[brand] * 0.55f;
                 string line = slow ?? "";
                 if (show)
                 {
                     string money = MoneyFormat.Localized(normal, "$", 100, Loc.Culture);
                     string ch = pct < 0 ? "<s>" + money + "</s>  <b>−" + (-pct) + " %</b>" : money + "  <b>+" + pct + " %</b>";
-                    line = slow != null ? ch + "  ·  " + slow : ch;
+                    // Both in one line were too long and shrank until nobody could read them: with the note only the percent stays, the new price stands next to it
+                    line = slow != null ? "<b>" + (pct < 0 ? "−" : "+") + Mathf.Abs(pct) + " %</b>  ·  " + slow : ch;
                 }
                 brand.text = line;
+                Room(brand);
             }
             catch (Exception e) { L.LogWarning("Price change: " + e.Message); }
+        }
+
+        private static readonly Dictionary<TMP_Text, KeyValuePair<TextWrappingModes, TextOverflowModes>> brandWrap = new Dictionary<TMP_Text, KeyValuePair<TextWrappingModes, TextOverflowModes>>();
+        private static readonly Dictionary<TMP_Text, TMP_Text> priceOf = new Dictionary<TMP_Text, TMP_Text>();
+
+        // The field for the brand is narrow, a longer note wrapped in it and shrank to half its size. The line may use everything up to the price that is really written there.
+        private static void Room(TMP_Text brand)
+        {
+            if (!brandWrap.ContainsKey(brand)) brandWrap[brand] = new KeyValuePair<TextWrappingModes, TextOverflowModes>(brand.textWrappingMode, brand.overflowMode);
+            brand.enableAutoSizing = false; brand.fontSize = brandSize[brand]; brand.textWrappingMode = TextWrappingModes.NoWrap; brand.overflowMode = TextOverflowModes.Overflow;
+            if (!priceOf.TryGetValue(brand, out TMP_Text price) || price == null)
+            {
+                for (Transform up = brand.transform.parent; up != null && price == null; up = up.parent)
+                    foreach (TMP_Text t in up.GetComponentsInChildren<TMP_Text>(true)) if (t.name == "Slot Price") { price = t; break; }
+                priceOf[brand] = price;
+            }
+            float left = brand.rectTransform.rect.xMin + brand.margin.x, room = brand.rectTransform.rect.width, need = brand.GetPreferredValues(brand.text, 100000f, 100000f).x;
+            if (price != null)
+            {
+                price.ForceMeshUpdate(true);
+                if (price.textBounds.size.x > 0f) room = Mathf.Max(room, (brand.transform.InverseTransformPoint(price.transform.TransformPoint(price.textBounds.min)).x - left) * 0.94f);
+            }
+            if (need > room && need > 0f) brand.fontSize = brandSize[brand] * Mathf.Max(0.55f, room / need);
         }
 
         // After a change in the settings: every tag on the shelf once more, with the product the shelf shows there
