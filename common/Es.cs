@@ -1472,6 +1472,10 @@ namespace Tikiz
             { "Navy", "Azul marino" },
             { "Forest green", "Verde bosque" },
             { "Wine red", "Rojo vino" },
+            { "fetches a PC from the arrivals", "recoge un PC de las llegadas" },
+            { "Puts PCs from the desk and the arrivals on the PC storage shelf when they cannot go to a bench right away.", "Lleva los PC del mostrador y de las llegadas al estante de PC cuando no pueden ir enseguida a un banco." },
+            { "Arrivals: ", "Llegadas: " },
+            { "brings in: ", "trae adentro: " },
             { "Plum", "Ciruela" },
         };
     }

@@ -265,6 +265,12 @@ namespace Tikiz.BranchManager
                 foreach (PcMobility pc in SceneSet<PcMobility>.Active) if (Left(pc, desk) && load != pc) left++;
                 if (left > 0) todo.Add(T("Tresen: ", "Desk: ") + T("räumt auf: ", "clears the desk: ") + left + (left == 1 ? " PC" : " PCs"));
             }
+            if (tidy.Value && canCarry)
+            {
+                int outside = 0;
+                foreach (PcMobility pc in SceneSet<PcMobility>.Active) if (pc != null && load != pc && FromArrivals(pc, crew, room, out _, out _)) outside++;
+                if (outside > 0) todo.Add(T("Anlieferung: ", "Arrivals: ") + (Time.time < shelfWait ? T("kein Weg zum PC-Regal", "no way to the PC storage shelf") : T("holt herein: ", "brings in: ") + outside + (outside == 1 ? " PC" : " PCs")));
+            }
             Area("Verkauf", "Sale");
             if (SaleOpen)
             {

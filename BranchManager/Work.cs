@@ -44,7 +44,7 @@ namespace Tikiz.BranchManager
             trash = Config.Entry("Workshop", "EmptyCartons", true, "Leere Kartons", "Empty cartons", group: "6|Werkstatt|Workshop", help: "Nach dem Einlagern.|After storing the parts.", needs: "Parcels", names: "True=Zum Müll bringen/Take to the bin;False=Verschwinden/Disappear");
             benches = Config.Entry("Workshop", "Benches", true, "Kunden-PCs reparieren", "Repair customer PCs", group: "6|Werkstatt|Workshop", help: "Arbeitet die Aufträge an der Werkbank ab.|Works through the jobs at the workbench.");
             ownPcs = Config.Entry("Workshop", "OwnPcs", true, "Angekaufte PCs bearbeiten", "Work on bought PCs", group: "7|Angekaufte PCs|Bought PCs", help: "Bereitet angekaufte PCs auf oder baut sie nach deiner Vorlage um, bis sie in den Verkauf können.|Refurbishes bought PCs or rebuilds them from your build plan until they can go on sale.");
-            tidy = Config.Entry("Workshop", "TidyDesk", true, "Tresen frei räumen", "Clear the service desk", group: "6|Werkstatt|Workshop", help: "Stellt abgegebene und angekaufte PCs vom Tresen ins PC-Regal, wenn keine Werkbank frei ist.|Puts PCs left at the desk on the PC storage shelf when no bench is free.");
+            tidy = Config.Entry("Workshop", "TidyDesk", true, "Tresen frei räumen", "Clear the service desk", group: "6|Werkstatt|Workshop", help: "Stellt PCs vom Tresen und aus der Anlieferung ins PC-Regal, wenn sie nicht gleich auf eine Werkbank können.|Puts PCs from the desk and the arrivals on the PC storage shelf when they cannot go to a bench right away.");
             makeRoom = Config.Entry("Workshop", "MakeRoom", true, "Werkbank frei räumen", "Clear the workbench", group: "6|Werkstatt|Workshop", help: "Stellt fertige und wartende PCs ins PC-Regal, wenn die Werkbank gebraucht wird.|Puts finished and waiting PCs on the PC storage shelf when the bench is needed.");
             shelveDone = Choice("Workshop", "ShelveDone", "needed", "Fertige PCs ins Regal", "Finished PCs to the shelf", List("needed", "now"), group: "6|Werkstatt|Workshop", help: "Wann ein fertiger Kunden-PC von der Werkbank ins PC-Regal kommt. Hat ein Regal den Zweck dafür, kommt er immer sofort dorthin.|When a finished customer PC goes from the bench to the PC storage shelf. If a shelf is meant for finished PCs, it always goes there at once.", needs: "MakeRoom", names: "needed=Wenn die Werkbank gebraucht wird/When the bench is needed;now=Sofort/At once");
             orderPlan = Config.Entry("Workshop", "PlanParts", true, "Teile dafür bestellen", "Order the parts for it", group: "7|Angekaufte PCs|Bought PCs", help: "Bestellt, was den angekauften PCs noch fehlt.|Orders what the bought PCs still need.", needs: "OwnPcs");
@@ -411,6 +411,10 @@ namespace Tikiz.BranchManager
                 RepairJob order = default(RepairJob); int caseId = 0;
                 bool fresh = !crew && NewPc(s, out order, out caseId);
                 bool buildFirst = fresh && (next == null || Turn(order) < nextRank);
+                // Nearly full outside: others go in first. A repair alone makes one place, and the post fills it again at once
+                PcMobility toBench = !buildFirst && free != null && open > keep ? next : null; bool building = buildFirst && free != null && open > keep;
+                if (tidy.Value && Crowded() && FetchIn(crew, false, toBench, null, building)) { L.LogInfo("The arrivals are nearly full, one PC goes in first"); return true; }
+                if (tidy.Value && LongOutside(crew, toBench, next != null || fresh, building)) { L.LogInfo("A PC has waited outside for a while, it goes in first"); return true; }
                 if (!buildFirst && next != null && free != null && open > keep) { Begin(ToBench(next, free), T("bringt einen PC zur Werkbank", "carries a PC to the workbench")); return true; }
                 if (buildFirst && free != null && open > keep) { Begin(StartPc(order, caseId, free), T("holt ein Gehäuse für einen neuen PC", "fetches a case for a new PC")); return true; }
                 bool customer = next != null || fresh;
@@ -454,6 +458,8 @@ namespace Tikiz.BranchManager
                     Begin(ToShelf(pc, desk, shelf, slot), T("stellt einen PC vom Tresen ins Regal", "puts a PC from the desk on the shelf"));
                     return true;
                 }
+            // What came by post and cannot go on a bench now: its place out there is needed for the next one, and for the cartons
+            if (tidy.Value && canCarry && FetchIn(crew, free != null && open > keep)) return true;
             if (Offer(false)) return true;
             if (parcels.Value && canCarry)
             {
@@ -687,12 +693,12 @@ namespace Tikiz.BranchManager
 
         // A place for a PC that comes in. The last one on the shelves without a purpose stays free while PCs stand on the benches:
         // otherwise a finished one cannot leave its bench, and with all benches taken nobody gets on.
-        private bool StoreNew(PcMobility pc, string state, out ShelfUnit shelf, out int slot)
+        private bool StoreNew(PcMobility pc, string state, out ShelfUnit shelf, out int slot, bool keepOne = false)
         {
             if (!Store(pc, state, out shelf, out slot)) return false;
             if (RackUse.Of(shelf.InstanceId) != RackUse.Any || pc.IsBenched) return true;
-            bool taken = false;
-            if (makeRoom.Value || Crew.On)
+            bool taken = keepOne;
+            if (!taken && (makeRoom.Value || Crew.On))
                 foreach (BenchStation b in SceneSet<BenchStation>.Active)
                 {
                     // Only PCs somebody would put on the shelf: not one the player keeps on a bench for himself
@@ -1334,7 +1340,7 @@ namespace Tikiz.BranchManager
             bool free = false;
             foreach (BenchStation b in SceneSet<BenchStation>.Active) if (b.Available && PcMobility.OnBench(b.benchId) == null) free = true;
             PcMobility inn = free && !Crew.On ? null : Arrived(pallet);
-            if (inn != null && StoreNew(inn, Bench(inn.Assembly, false), out ShelfUnit shelf, out int slot)) yield return TakeIn(inn, shelf, slot);
+            if (inn != null && StoreNew(inn, Bench(inn.Assembly, false), out ShelfUnit shelf, out int slot) && Spot(shelf.transform.position, shelf.transform, out _)) yield return TakeIn(inn, shelf, slot);
         }
 
         // Where a PC stands: the middle of its case. The point a PC is moved by lies somewhere else, not the same for every case.
@@ -1368,6 +1374,44 @@ namespace Tikiz.BranchManager
             return Mathf.Abs(local.x) < reachX && Mathf.Abs(local.z) < reachZ;
         }
 
+        private static float arrivalsLook; private static readonly List<Transform> arrivals = new List<Transform>(); private static DeliveryPoint arrivalsBay;
+
+        // A PC that came by post and still stands where Tikiz Mail-in Repairs has put it: on the delivery pallet, or on its own pallet for arrivals
+        private static bool OnArrivals(PcMobility pc)
+        {
+            if (Time.unscaledTime >= arrivalsLook)
+            {
+                arrivalsLook = Time.unscaledTime + 3f; arrivals.Clear();
+                GameObject all = GameObject.Find("Tikiz post pallets");
+                if (all != null) foreach (Transform t in all.transform) if (t.name.StartsWith("Tikiz arrival", StringComparison.Ordinal)) arrivals.Add(t);
+                arrivalsBay = all != null && arrivals.Count == 0 ? SceneLookup.First<DeliveryPoint>() : null;   // no room for a pallet of their own: they stand on the delivery pallet
+            }
+            if (arrivals.Count == 0 && arrivalsBay == null || pc == null || handled.Contains(pc) || pc.Assembly == null || !pc.Assembly.IsDocumentReady || !Free1(pc) || pc.IsBenched || pc.IsOnDisplay || pc.IsAtShopDesk || pc.Assembly.IsTheShopPc || Current() == pc.Assembly) return false;
+            int job = pc.Assembly.RepairJobId;
+            if (job == 0 ? pc.Assembly.TradeInId == 0 : !Shop.TryRepair(job, out RepairJob j) || j.Status != RepairStatus.InWorkshop) return false;
+            foreach (Transform t in arrivals) if (t != null && Mathf.Abs(pc.transform.position.y - t.position.y) < 1f && OnPallet(t, pc)) return true;
+            return arrivalsBay != null && arrivalsBay.OnPallet(pc.transform.position);
+        }
+
+        // It goes to the shelf, unless it goes straight on to a bench. What is not hers to work on never takes the last place without a purpose.
+        private bool FromArrivals(PcMobility pc, bool crew, bool bench, out ShelfUnit shelf, out int slot, bool keepOne = false)
+        {
+            shelf = null; slot = 0;
+            if (!OnArrivals(pc)) return false;
+            string state = Bench(pc.Assembly, false); bool mine = Mine(pc);
+            return state != "done" && !(state == "start" && !crew && bench && mine) && StoreNew(pc, state, out shelf, out slot, keepOne || !mine);
+        }
+
+        // PCs the player has carried, or that have stood on a bench or a shelf already: put down on the pallet they stay there, somebody wants them so
+        private static readonly HashSet<PcMobility> handled = new HashSet<PcMobility>(); private static float handledLook;
+        private static void Handled()
+        {
+            if (Time.unscaledTime < handledLook) return;
+            handledLook = Time.unscaledTime + 0.5f;
+            handled.RemoveWhere(x => x == null);
+            foreach (PcMobility pc in SceneSet<PcMobility>.Active) if (pc != null && (pc.IsCarried || pc.IsBenched || pc.IsOnDisplay)) handled.Add(pc);
+        }
+
         private PcMobility Arrived(Transform pallet)
         {
             foreach (PcMobility o in SceneSet<PcMobility>.Active)
@@ -1383,12 +1427,84 @@ namespace Tikiz.BranchManager
             return null;
         }
 
+        // One PC from the arrivals to the shelf
+        private bool FetchIn(bool crew, bool bench, PcMobility not = null, PcMobility only = null, bool building = false)
+        {
+            bool blocked = false;
+            bool keepOne = building || (not != null && !not.IsOnDisplay);   // the bench is taken in a moment: one place stays free for what stands on it then
+            foreach (PcMobility pc in SceneSet<PcMobility>.Active)
+            {
+                if (pc == not || (only != null && pc != only) || Later(Key(pc)) || !FromArrivals(pc, crew, bench, out ShelfUnit shelf, out int slot, keepOne)) continue;
+                if (noWay.TryGetValue(shelf.InstanceId, out float until) && Time.time < until) { blocked = true; continue; }   // another PC may belong on a shelf she can reach
+                if (!Spot(shelf.transform.position, shelf.transform, out _)) { noWay[shelf.InstanceId] = Time.time + 30f; blocked = true; L.LogInfo("No way to the PC storage shelf"); continue; }
+                shelfWait = 0f;
+                Begin(TakeIn(pc, shelf, slot), T("holt einen PC von der Anlieferung", "fetches a PC from the arrivals"));
+                return true;
+            }
+            if (blocked) shelfWait = Time.time + 5f;
+            return false;
+        }
+
+        // Repairs come first, but in a busy workshop there is always another one. After three minutes outside a PC that cannot go
+        // to a bench has its turn, the one that has waited longest. Then repairs again, for a minute and a half at least.
+        private readonly Dictionary<PcMobility, float> outside = new Dictionary<PcMobility, float>(); private float outsideNext;
+        private bool LongOutside(bool crew, PcMobility not, bool customer, bool building)
+        {
+            foreach (PcMobility x in new List<PcMobility>(outside.Keys)) if (x == null || !OnArrivals(x)) outside.Remove(x);
+            foreach (PcMobility pc in SceneSet<PcMobility>.Active) if (pc != null && !outside.ContainsKey(pc) && OnArrivals(pc)) outside[pc] = Time.time;
+            if (Time.time < outsideNext) return false;
+            var late = new List<PcMobility>();
+            foreach (KeyValuePair<PcMobility, float> x in outside) if (Time.time - x.Value >= 180f) late.Add(x.Key);
+            late.Sort((a, b) => outside[a].CompareTo(outside[b]));
+            foreach (PcMobility pc in late)
+            {
+                // A bought PC gets a bench only when no customer waits for one, so it goes in as well
+                if (!FetchIn(crew, !(customer && pc.Assembly.RepairJobId == 0), not, pc, building)) continue;
+                outsideNext = Time.time + 90f;
+                outside[pc] = Time.time - 90f;   // if she does not get there, the others have their turn before she tries it again
+                return true;
+            }
+            return false;
+        }
+
+        // Two places or fewer left on the pallets for arrivals: in a busy workshop there is always another repair, and with a full pallet the post stands still
+        private static bool Crowded()
+        {
+            OnArrivals(null);   // reads the pallets again when it is time
+            int places = 0, taken = 0;
+            foreach (Transform t in arrivals)
+            {
+                if (t == null) continue;
+                foreach (Transform s in t) if (s.name == "slot" && s.gameObject.activeSelf && !(t.name == "Tikiz arrival places" && UnderCarton(s))) places++;
+                foreach (PcMobility pc in SceneSet<PcMobility>.Active) if (pc != null && !pc.IsCarried && !pc.IsBenched && !pc.IsOnDisplay && Mathf.Abs(pc.transform.position.y - t.position.y) < 1f && OnPallet(t, pc)) taken++;
+            }
+            return taken > 0 && places - taken <= 2;
+        }
+
+        // On the delivery pallet of the game cartons stand between the PCs
+        private static readonly Collider[] onPlace = new Collider[32];
+        private static bool UnderCarton(Transform place)
+        {
+            int n = Physics.OverlapBoxNonAlloc(place.position + Vector3.up * 0.3f, new Vector3(0.13f, 0.27f, 0.25f), onPlace, place.rotation, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                CarriedObject o = onPlace[i] != null ? onPlace[i].GetComponentInParent<CarriedObject>() : null;
+                if (o != null && !o.IsCarried && !(o is PcMobility)) return true;
+            }
+            return false;
+        }
+
+        private readonly Dictionary<int, float> noWay = new Dictionary<int, float>();   // shelves she cannot reach, until when she does not look again
+
+        private float shelfWait;   // until then the plan says that there is no way to the shelf
+
         private IEnumerator TakeIn(PcMobility pc, ShelfUnit shelf, int slot)
         {
+            Vector3 stood = pc.transform.position;   // somebody else may take it while she walks
             NotNow(Key(pc), 60f);
             Steps(T("nimmt einen PC von der Anlieferung mit", "takes a PC from the arrivals along"), T("trägt ihn ins Regal", "carries it to the shelf"));
             yield return WalkTo(pc.transform.position, Holder(pc));
-            if (!arrived || !Mine(pc) || pc.IsBenched || pc.IsOnDisplay || !PickUp(pc)) yield break;
+            if (!arrived || pc == null || (pc.transform.position - stood).sqrMagnitude > 0.04f || !(Mine(pc) || OnArrivals(pc)) || pc.IsBenched || pc.IsOnDisplay || !PickUp(pc)) yield break;
             stepAt = 1;
             yield return WalkTo(shelf.transform.position, shelf.transform);
             if (!arrived || !Holds(pc) || PcMobility.OnDisplay(shelf.InstanceId, slot) != null) yield break;

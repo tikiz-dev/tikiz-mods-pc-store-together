@@ -1434,6 +1434,10 @@ namespace Tikiz
             { "Wine red", "Bordeaux" },
             { "Plum", "Prune" },
             { "Yellow", "Jaune" },
+            { "fetches a PC from the arrivals", "va chercher un PC aux arrivées" },
+            { "Puts PCs from the desk and the arrivals on the PC storage shelf when they cannot go to a bench right away.", "Range les PC du comptoir et des arrivées sur l'étagère à PC quand ils ne peuvent pas aller tout de suite sur un établi." },
+            { "Arrivals: ", "Arrivées : " },
+            { "brings in: ", "rentre : " },
             { "White (game)", "Blanc (jeu)" },
         };
     }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -18,7 +18,7 @@ namespace Tikiz.BranchManager
 {
     // A branch manager: accepts repair jobs, buys trade-ins from the listings, orders stock and parts, and always leaves a cash buffer.
     // Everything goes through the game's own requests. Nothing is added to the save, hired or not is kept in a small file next to it.
-    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.6.1.1")]
+    [BepInPlugin("tikiz.branchmanager", "Tikiz Branch Manager", "1.6.1.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         internal static Plugin I;
@@ -246,6 +246,7 @@ namespace Tikiz.BranchManager
         {
             try { Watch(); } catch (Exception e) { L.LogWarning("View: " + e.Message); Unwatch(); }
             try { Trace(); } catch (Exception) { traceNext = Time.unscaledTime + 30f; }
+            try { if (Ready) Handled(); } catch (Exception) { handledLook = Time.unscaledTime + 30f; }
             try { Unnotified(); } catch (Exception e) { notifyLate = Time.unscaledTime + 30f; L.LogWarning("Notify: " + e.Message); }
             try { Monitor(); } catch (Exception e) { screenBroken = true; L.LogWarning("Monitor in the office: " + e.Message); }
             try { Sheet(); } catch (Exception e) { sheetNext = Time.unscaledTime + 10f; L.LogWarning("Plan: " + e); }
